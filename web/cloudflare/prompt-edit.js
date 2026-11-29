@@ -26,7 +26,7 @@ function photoPlan(text){
 }
 function videoPlan(text){
  const normalized=text.replace(/,/g,".");
- const m=/(?:trim|cut|potong|pangkas)\\s+(?:the\\s+clip\\s+)?(?:from|dari)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:s|sec|seconds|detik)?\\s+(?:to|through|until|sampai|hingga|-)\\s+(\\d+(?:\\.\\d+)?)\\s*(?:s|sec|seconds|detik)?/i.exec(normalized);
+ const m=/(?:trim|cut|potong|pangkas)\s+(?:the\s+clip\s+)?(?:from|dari)?\s*(\d+(?:\.\d+)?)\s*(?:s|sec|seconds|detik)?\s+(?:to|through|until|sampai|hingga|-)\s+(\d+(?:\.\d+)?)\s*(?:s|sec|seconds|detik)?/i.exec(normalized);
  if(!m)throw new Error("Instruksi video belum dikenali. Contoh: potong dari 1.5 sampai 8 detik.");
  const start=Number(m[1]),end=Number(m[2]);
  if(!(end>start&&end-start>=.1&&end<=3600))throw new Error("Rentang video tidak valid. OUT harus lebih besar dari IN dan durasi minimal 0,1 detik.");
@@ -42,7 +42,7 @@ function build(){
   latestUrl=(type==="photo"?"/editor.html":"/video.html")+"?"+params.toString();
   $("openEditor").href=latestUrl;$("openEditor").setAttribute("aria-disabled","false");
   $("openEditor").textContent=type==="photo"?"Open Photo Studio":"Open Video Studio";
-  $("plan").textContent=(type==="photo"?"PHOTO EDIT PLAN\\n":"VIDEO EDIT PLAN\\n")+Object.entries(plan.settings).map(([k,v])=>k.toUpperCase()+": "+v+([ "brightness","contrast","saturation"].includes(k)?"%":k==="start"||k==="end"?" s":"")).join("\\n")+"\\n\\nNilai akan dimuat ke editor. Periksa kembali hasilnya sebelum ekspor.";
+  $("plan").textContent=(type==="photo"?"PHOTO EDIT PLAN\n":"VIDEO EDIT PLAN\n")+Object.entries(plan.settings).map(([k,v])=>k.toUpperCase()+": "+v+([ "brightness","contrast","saturation"].includes(k)?"%":k==="start"||k==="end"?" s":"")).join("\n")+"\n\nNilai akan dimuat ke editor. Periksa kembali hasilnya sebelum ekspor.";
   $("details").textContent="Local-only settings · no media uploaded · no model inference · original file remains unchanged.";
   $("status").textContent="Edit plan created. Review the values, then open the editor.";
  }catch(error){latestUrl="";$("openEditor").href="#";$("openEditor").setAttribute("aria-disabled","true");$("plan").textContent="No valid plan yet."; $("details").textContent="";$("status").textContent=error.message;}
