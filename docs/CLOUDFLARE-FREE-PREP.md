@@ -15,7 +15,7 @@ ZERO uses one Cloudflare Worker with Static Assets for the first public test dep
 - Deploy script: `npm run deploy`.
 - Preview script: `npm run preview`.
 
-Cloudflare serves matching static assets before invoking the Worker by default. The Worker handles the health/status API and rejects other methods/unknown routes. The static workspace does not require a separate Pages project for the first test.
+Static Assets use `binding = "ASSETS"` and `run_worker_first = true`. Every request passes through the Worker so the dashboard, editors, and Prompt Studio receive the same security headers; the Worker then serves files through `env.ASSETS.fetch(request)`. This adds one lightweight Worker hop to static requests, which is the deliberate trade-off for consistent response hardening. The static workspace does not require a separate Pages project.
 
 ## Required Workers Builds settings
 
@@ -74,16 +74,16 @@ Official references:
 2. Open `/editor.html` and confirm the photo editor loads.
 3. Open `/video-editor.html` and confirm the video editor loads.
 4. `GET /healthz`: HTTP 200 and JSON service `zero-creative-studio`.
-5. `GET /api/status`: HTTP 200; cloud inference, private inference, and media upload must all be `false`.
-6. `POST /api/status`: HTTP 405.
-7. Unknown path: HTTP 404.
-8. Review account plan/billing; stop if any paid plan or charge appears.
+6. `GET /api/status`: HTTP 200; cloud inference, private inference, and media upload must all be `false`.
+7. `POST /api/status`: HTTP 405.
+8. Unknown API path: HTTP 404.
+9. Review account plan/billing; stop if any paid plan or charge appears.
 
 Never paste API tokens, passwords, or account credentials into chat or GitHub.
 
 ## Privacy and runtime boundaries
 
-- Static editor pages process media in the browser; no automatic media upload exists.
+- Static editor pages and Prompt Studio process user input in the browser; no automatic media upload or external AI call exists.\n- The Worker adds CSP, HSTS, frame-denial, MIME-sniffing, referrer, and Permissions-Policy headers to static and API responses.\n- `connect-src 'self'` prevents these static tools from silently calling third-party endpoints.
 - Public status endpoints must never expose credentials, personal data, user media, job payloads, or private metadata.
 - Private/sensitive media must never be routed to cloud.
 - The user's personal PC is not a worker.
