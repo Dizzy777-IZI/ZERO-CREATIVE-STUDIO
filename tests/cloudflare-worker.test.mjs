@@ -4,26 +4,42 @@ import { readFileSync } from "node:fs";
 import { Script, runInNewContext } from "node:vm";
 
 const source = readFileSync(new URL("../src/cloudflare/worker.js", import.meta.url), "utf8");
-const moduleSource = source.replace(/\bexport default\s+/, "globalThis.__worker = ");
+const moduleSource = source.replace(/\\bexport default\\s+/, "globalThis.__worker = ");
 assert.notEqual(moduleSource, source, "Cloudflare Worker default export exists");
 assert.doesNotThrow(() => new Script(moduleSource), "Cloudflare Worker entrypoint parses");
 
-const sandbox = { URL, Response };
+const sandbox = { URL, Response, Headers };
 runInNewContext(moduleSource, sandbox);
 const worker = sandbox.__worker;
+const assets = {
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (["/", "/index.html", "/editor.html", "/video-editor.html"].includes(path)) {
+      return new Response("<!doctype html><title>ZERO</title>", {
+        headers: { "content-type": "text/html; charset=utf-8" }
+      });
+    }
+    return new Response("Not Found", { status: 404, headers: { "content-type": "text/plain" } });
+  }
+};
+const env = { ASSETS: assets };
 
-test("GET /healthz returns a valid health response", async () => {
-  const response = await worker.fetch(new Request("https://zero.test/healthz"));
+test("GET /healthz returns a valid no-store health response with security headers", async () => {
+  const response = await worker.fetch(new Request("https://zero.test/healthz"), env);
   assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type"), /application\/json/);
+  assert.match(response.headers.get("content-type"), /application\\/json/);
   assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.match(response.headers.get("content-security-policy"), /default-src 'self'/);
   assert.deepEqual(await response.json(), { status: "ok", service: "zero-creative-studio" });
 });
 
 test("GET /api/status reports fail-closed Rp0 capabilities", async () => {
-  const response = await worker.fetch(new Request("https://zero.test/api/status"));
+  const response = await worker.fetch(new Request("https://zero.test/api/status"), env);
   const body = await response.json();
   assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(body.mode, "rp0");
   assert.equal(body.service, "zero-creative-studio");
   assert.equal(body.cloud_inference_enabled, false);
@@ -31,12 +47,32 @@ test("GET /api/status reports fail-closed Rp0 capabilities", async () => {
   assert.equal(body.media_upload_enabled, false);
 });
 
-test("non-GET requests are rejected and unknown routes return 404", async () => {
-  const methodResponse = await worker.fetch(new Request("https://zero.test/healthz", { method: "POST" }));
+test("static studio pages are served through ASSETS with security headers", async () => {
+  for (const path of ["/", "/index.html", "/editor.html", "/video-editor.html"]) {
+    const response = await worker.fetch(new Request("https://zero.test" + path), env);
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get("content-type"), /text\\/html/, path);
+    assert.equal(response.headers.get("cache-control"), "no-cache", path);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff", path);
+    assert.equal(response.headers.get("x-frame-options"), "DENY", path);
+    assert.match(response.headers.get("permissions-policy"), /camera=\\(\\)/, path);
+  }
+});
+
+test("non-GET API requests and unsupported static methods are rejected", async () => {
+  const methodResponse = await worker.fetch(new Request("https://zero.test/healthz", { method: "POST" }), env);
   assert.equal(methodResponse.status, 405);
   assert.deepEqual(await methodResponse.json(), { error: "method_not_allowed" });
 
-  const routeResponse = await worker.fetch(new Request("https://zero.test/not-found"));
+  const staticMethodResponse = await worker.fetch(new Request("https://zero.test/editor.html", { method: "POST" }), env);
+  assert.equal(staticMethodResponse.status, 405);
+});
+
+test("unknown API paths return JSON 404 and missing asset binding fails closed", async () => {
+  const routeResponse = await worker.fetch(new Request("https://zero.test/api/private"), env);
   assert.equal(routeResponse.status, 404);
   assert.deepEqual(await routeResponse.json(), { error: "not_found" });
+
+  const missingAssets = await worker.fetch(new Request("https://zero.test/"), {});
+  assert.equal(missingAssets.status, 503);
 });
