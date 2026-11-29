@@ -52,3 +52,13 @@ test("unified workspace shell exposes implemented tools and honest capability st
   assert.match(shell, /aria-label="Navigasi utama"/);
   assert.match(shell, /aria-current="page"/);
 });
+
+
+test("all creative tools provide a consistent route back to the unified workspace", () => {
+  const photo = readFileSync(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
+  const video = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
+  const prompt = readFileSync(new URL("../web/cloudflare/prompt-studio.html", import.meta.url), "utf8");
+  assert.match(photo, /href="\.\/studio\.html"/);
+  assert.match(video, /href="\.\/studio\.html"/);
+  assert.match(prompt, /href="\.\/studio\.html"/);
+});
