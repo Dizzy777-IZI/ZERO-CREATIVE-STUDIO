@@ -277,3 +277,22 @@ test("Chromium dashboard navigation works on mobile without inline-script CSP vi
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test("Chromium prompt workspace maps natural-language photo and video instructions to editor controls", async () => {
+  const page = await browser.newPage();
+  await page.goto(baseURL + "/prompt-workspace.html");
+  await page.locator("#prompt").fill("Increase brightness by 15%, contrast to 112%, saturation by 8%, warmth +6.");
+  await page.locator("#analyze").click();
+  assert.match(await page.locator("#plan").textContent(), /BRIGHTNESS: 115/);
+  assert.match(await page.locator("#plan").textContent(), /CONTRAST: 112/);
+  assert.match(await page.locator("#openEditor").getAttribute("href"), /editor\.html\?promptSource=zero/);
+  assert.match(await page.locator("#openEditor").getAttribute("href"), /brightness=115/);
+  await page.locator("#mediaType").selectOption("video");
+  await page.locator("#prompt").fill("Trim from 1.5 to 8 seconds.");
+  await page.locator("#analyze").click();
+  const videoHref = await page.locator("#openEditor").getAttribute("href");
+  assert.match(videoHref, /video\.html\?/);
+  assert.match(videoHref, /start=1\.5/);
+  assert.match(videoHref, /end=8/);
+  await page.close();
+});
