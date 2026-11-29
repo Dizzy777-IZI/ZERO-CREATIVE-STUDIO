@@ -14,6 +14,14 @@ const types = {
   ".jpg": "image/jpeg",
   ".webp": "image/webp"
 };
+const headerText = await readFile(resolve(root, "_headers"), "utf8");
+const securityHeaders = Object.fromEntries(
+  headerText.split(/\\r?\\n/).slice(1).map(line => line.trim()).filter(Boolean)
+    .map(line => {
+      const separator = line.indexOf(":");
+      return [line.slice(0, separator), line.slice(separator + 1).trim()];
+    })
+);
 const server = createServer(async (request, response) => {
   if (request.method !== "GET" && request.method !== "HEAD") {
     response.writeHead(405, { Allow: "GET, HEAD" }).end();
