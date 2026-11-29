@@ -8,7 +8,7 @@ This roadmap tracks implementation gates, not promises or assumed completion.
 | B | Routing core, job schema, and config integration | Deterministic router, validated job schema, config-driven capabilities, and unit tests | Complete — merged to main; CI passed on Python 3.11 and 3.12 |
 | C1 | Oracle Always Free preparation | OCI profile, strict zero-cost guardrails, and documentation validated | Complete — PR #4 merged; CI passed; no OCI resources created |
 | C2 | Private inference worker | Server selected, model licenses checked, health and offline-inference tests pass | Blocked — no separate inference worker or GPU budget |
-| C3 | Cloudflare free control plane | Static dashboard and read-only status Worker pass validation; owner deploys under Free plan | In preparation — scaffold in review; no account or deployment exists |
+| C3 | Cloudflare Worker UI and read-only control plane | Static assets, health/status routes, security headers, and non-deploying CI validation pass | Preview deployed for PR #14 head `3225f15` on 28 Nov 2026; browser E2E and account billing plan still need verification; not Production |\n| C4 | Browser-local photo editor and person mask | Local editing/export, manual mask, optional on-device person segmentation, privacy disclosure, and tests | Implemented in PR #14; Node/CI simulations pass; real browser model load/inference remains unverified |
 | D | Cloud adapter | Provider/API verified, consent gate and cost controls tested | Blocked — no approved provider or API budget |
 | E | Orchestration | Queue, progress, cancellation, previews, and exports tested end-to-end | Planned |
 | F | Production hardening | Auth, quotas, retention, monitoring, backup, security and recovery tests pass | Planned |
@@ -43,11 +43,11 @@ This roadmap tracks implementation gates, not promises or assumed completion.
 
 - No paid GPU server, hosted inference API, or cloud media upload is enabled.
 - Both engines are disabled in `ai-workflows/engine-routing.yaml`.
-- Development uses repository code, unit tests, and GitHub Actions; no model downloads or local AI runtime are required.
+- Server-side development uses repository code, unit tests, and GitHub Actions; browser-local person segmentation downloads its pinned runtime/model only after explicit consent.
 - A job requiring inference must be reported as unavailable until an engine is provisioned. It must never be silently redirected to another engine.
 - Do not enable Cloudflare Paid, paid add-ons, usage-based services, or paid storage.
 
-## Constraints to resolve before private inference
+## Browser-local editor verification still required\n\n- Open the latest Preview in a real browser and verify desktop/mobile layout, image open, editing, undo/redo, mask refinement, and export.\n- Verify first-use MediaPipe JS/WASM and model downloads, CORS/CSP behavior, model hash check, inference output, error recovery, and repeat runs.\n- Record browser/OS, console errors, download sizes, inference time, and memory observations.\n- Do not treat Node VM mocks or Wrangler dry-run as a real browser inference test.\n\n## Constraints to resolve before private inference
 
 - Separate worker location and monthly GPU budget.
 - Whether the first private worker is CPU-only or GPU-backed.
