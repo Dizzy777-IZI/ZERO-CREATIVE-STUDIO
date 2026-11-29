@@ -2,6 +2,9 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { mkdtemp, stat, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "playwright";
 
 let server;
@@ -150,4 +153,81 @@ test("photo edits recover from browser-local IndexedDB after reload", async () =
   await page.locator("#clearRecovery").click();
   await page.getByText(/Local recovery data cleared/).waitFor();
   await page.close();
+});
+
+
+test("Chromium trims a generated local clip and exports a non-empty WebM file", async () => {
+  const page = await browser.newPage({ acceptDownloads: true });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(baseURL + "/video.html");
+  const source = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 160;
+    canvas.height = 90;
+    const context = canvas.getContext("2d");
+    const stream = canvas.captureStream(20);
+    const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
+      .find(type => MediaRecorder.isTypeSupported(type));
+    if (!mime) throw new Error("No WebM MediaRecorder codec available for the browser test");
+    const recorder = new MediaRecorder(stream, { mimeType: mime });
+    const chunks = [];
+    recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+    const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+    recorder.start(100);
+    const started = performance.now();
+    await new Promise(resolve => {
+      const draw = now => {
+        context.fillStyle = now % 2 < 1 ? "#234" : "#678";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = "#fff";
+        context.fillRect((Math.floor(now / 20) % 120), 20, 24, 50);
+        if (now - started < 1400) requestAnimationFrame(draw);
+        else { recorder.stop(); resolve(); }
+      };
+      requestAnimationFrame(draw);
+    });
+    await stopped;
+    stream.getTracks().forEach(track => track.stop());
+    const blob = new Blob(chunks, { type: mime });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return { base64: btoa(binary), type: mime, size: blob.size };
+  });
+  assert.ok(source.size > 0, "synthetic source clip should contain encoded frames");
+  await page.locator("#videoFile").setInputFiles({
+    name: "zero-synthetic-source.webm",
+    mimeType: "video/webm",
+    buffer: Buffer.from(source.base64, "base64")
+  });
+  await page.waitForFunction(() => !document.querySelector("#start").disabled, null, { timeout: 15000 });
+  await page.locator("#start").evaluate(node => {
+    node.value = "0.1";
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.locator("#end").evaluate(node => {
+    node.value = "0.8";
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.equal(await page.locator("#export").isDisabled(), false);
+  const downloadPromise = page.waitForEvent("download", { timeout: 20000 });
+  await page.locator("#export").click();
+  const download = await downloadPromise;
+  assert.equal(await download.failure(), null);
+  assert.match(download.suggestedFilename(), /^zero-video-trim-.*\.webm$/);
+  const directory = await mkdtemp(join(tmpdir(), "zero-video-e2e-"));
+  const output = join(directory, download.suggestedFilename());
+  try {
+    await download.saveAs(output);
+    const result = await stat(output);
+    assert.ok(result.size > 0, "trimmed WebM output must not be empty");
+    await page.getByText(/Clip exported locally/).waitFor({ timeout: 10000 });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+    await page.close();
+  }
+  assert.deepEqual(errors, [], "video editor should not throw uncaught browser errors");
 });
