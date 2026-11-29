@@ -16,7 +16,7 @@ const types = {
 };
 const headerText = await readFile(resolve(root, "_headers"), "utf8");
 const securityHeaders = Object.fromEntries(
-  headerText.split(/\\r?\\n/).slice(1).map(line => line.trim()).filter(Boolean)
+  headerText.split(/\r?\n/).slice(1).map(line => line.trim()).filter(Boolean)
     .map(line => {
       const separator = line.indexOf(":");
       return [line.slice(0, separator), line.slice(separator + 1).trim()];
