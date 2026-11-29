@@ -536,3 +536,19 @@ test("inline photo editor script parses without syntax errors", () => {
   assert.ok(script, "inline editor script exists");
   assert.doesNotThrow(() => new Script(script));
 });
+
+test("video workspace is a local single-clip trim pipeline with bounded input and no upload path", async () => {
+  const videoPage = await readFile(new URL("../web/cloudflare/video.html", import.meta.url), "utf8");
+  const videoScript = await readFile(new URL("../web/cloudflare/video-editor.js", import.meta.url), "utf8");
+  assert.match(videoPage, /id="videoFile"/);
+  assert.match(videoPage, /id="start"/);
+  assert.match(videoPage, /id="end"/);
+  assert.match(videoPage, /id="export"/);
+  assert.match(videoScript, /MAX_BYTES=500\*1024\*1024/);
+  assert.match(videoScript, /video\.captureStream\(\)/);
+  assert.match(videoScript, /new MediaRecorder\(stream/);
+  assert.match(videoScript, /URL\.createObjectURL\(file\)/);
+  assert.match(videoScript, /URL\.revokeObjectURL/);
+  assert.doesNotMatch(videoScript, /fetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/);
+  assert.doesNotThrow(() => new Script(videoScript));
+});
