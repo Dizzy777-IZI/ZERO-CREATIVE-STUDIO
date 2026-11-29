@@ -12,9 +12,10 @@ ZERO uses one Cloudflare Worker with Static Assets for the first public test dep
 - Video editor: `video-editor.html`.
 - API: read-only `GET /healthz` and `GET /api/status`.
 - Wrangler config: root `wrangler.toml`.
-- Deploy command: `npm run deploy`.
+- Deploy script: `npm run deploy`.
+- Preview script: `npm run preview`.
 
-Cloudflare serves matching static assets before invoking the Worker by default. The Worker handles the health/status API and rejects other methods/unknown routes. The static workspace does not require a Pages project for the first test.
+Cloudflare serves matching static assets before invoking the Worker by default. The Worker handles the health/status API and rejects other methods/unknown routes. The static workspace does not require a separate Pages project for the first test.
 
 ## Required Workers Builds settings
 
@@ -27,13 +28,15 @@ For the existing Worker connected to this GitHub repository, verify:
 | Root directory | `/` |
 | Build command | Leave empty |
 | Deploy command | `npm run deploy` |
-| Version command | Leave empty unless Cloudflare requires a supported default |
+| Preview command | `npm run preview` |
 | Wrangler config | `wrangler.toml` at repository root |
 | Worker name | `zero-creative-studio` |
 
-The repository declares Wrangler in `devDependencies` and exposes the deploy script in `package.json`. CI installs the dependency and validates the complete bundle using `npm run deploy -- --dry-run`; this is a local validation only and does not deploy.
+The repository declares Wrangler in `devDependencies`; Cloudflare Workers Builds uses the project-local Wrangler version. The dependency range starts at `4.135.0`, the minimum version required by the current Worker Preview workflow. Do not replace the Preview command with the production Deploy command.
 
-Keep Preview Builds OFF until Cloudflare preview builds are verified. Re-enable only after the account produces a working preview URL. Protect preview deployments with Cloudflare Access only when an Access application/policy is already configured and tested; otherwise avoid locking out the owner.
+CI installs the dependency and validates the complete bundle using `npm run deploy -- --dry-run`; this is a local validation only and does not deploy. Preview builds are isolated from production, but their URL is public by default unless a Preview host is protected. Keep Preview Builds disabled until the account's preview host and access policy have been reviewed. If enabled, use the Preview command above and test the generated Preview URL before sharing it. Do not enable paid features or add a payment method to make previews work.
+
+Protect preview deployments with Cloudflare Access only when an Access application/policy is already configured and tested; otherwise avoid locking out the owner.
 
 ## Optional Pages deployment
 
@@ -60,6 +63,8 @@ Do not point Pages at the Worker root or use `wrangler deploy` as the Pages buil
 Official references:
 - https://developers.cloudflare.com/workers/static-assets/
 - https://developers.cloudflare.com/workers/static-assets/binding/
+- https://developers.cloudflare.com/workers/ci-cd/builds/configuration/
+- https://developers.cloudflare.com/workers/previews/get-started/
 - https://developers.cloudflare.com/workers/platform/limits/
 - https://developers.cloudflare.com/workers/platform/pricing/
 
