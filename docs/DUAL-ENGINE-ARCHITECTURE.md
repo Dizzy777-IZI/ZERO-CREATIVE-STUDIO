@@ -1,6 +1,6 @@
 # ZERO Dual-Engine Architecture
 
-Status: architecture baseline (not a deployed service).
+Status: server-side architecture baseline. The web UI has a separate Preview deployment with optional browser-local person segmentation; neither server-side engine is deployed.
 
 ## Goal
 
@@ -19,6 +19,18 @@ An inference worker can run models without outbound internet access after model 
 - It does **not** mean the complete ZERO application, browser, and job submission flow work with every network cable disconnected.
 - Model download, updates, telemetry checks, and package installation must happen in a separate, approved provisioning phase.
 - Do not claim air-gapped operation until network policy and runtime behavior have been tested.
+
+## Browser-local processing is a separate capability
+
+The current photo-editor Preview includes optional person segmentation that executes in the user's browser through a same-origin module worker. This is **client-side inference**, not the Private Local-Inference Engine described below:
+
+- The browser downloads a pinned MediaPipe JS/WASM runtime and person-segmentation model after an explicit consent action.
+- The selected image is passed to the same-origin browser worker and is not uploaded to ZERO or sent to Google's inference endpoint.
+- MediaPipe may send API usage/performance metrics to Google; this path must not be described as telemetry-free.
+- The model is person/portrait-specific and is not a general object segmentation model.
+- The browser needs network access for first-use runtime/model downloads. No offline/browser compatibility claim is made until tested.
+
+This capability does not enable either server-side engine in `ai-workflows/engine-routing.yaml`, and it does not provision a persistent owner-controlled worker. The browser may use the user's device CPU and memory during inference.
 
 ## High-level flow
 
