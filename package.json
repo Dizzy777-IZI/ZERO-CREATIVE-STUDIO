@@ -4,10 +4,12 @@
   "version": "0.1.0",
   "description": "ZERO Creative Studio Cloudflare Worker control plane",
   "scripts": {
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test:browser": "node --test tests/browser/photo-editor.e2e.mjs"
   },
   "devDependencies": {
-    "wrangler": "4.169.0"
+    "wrangler": "4.169.0",
+    "playwright": "1.56.1"
   },
   "engines": {
     "node": ">=20"
