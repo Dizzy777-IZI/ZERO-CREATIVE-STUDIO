@@ -48,7 +48,7 @@ test("GET /api/status reports fail-closed Rp0 capabilities", async () => {
 test("HEAD health and status routes return headers without a response body", async () => {
   for (const path of ["/healthz", "/api/status", "/missing"]) {\n    const expectedStatus = path === "/missing" ? 404 : 200;
     const response = await worker.fetch(new Request("https://zero.test" + path, { method: "HEAD" }), { ASSETS: assets });
-    assert.equal(response.status, 200);
+    assert.equal(response.status, expectedStatus);
     assert.equal(await response.text(), "");
   }
 });
