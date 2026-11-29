@@ -255,3 +255,19 @@ test("Chromium Creative Lab renders local generative artwork and composes a prom
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test("Chromium dashboard navigation works on mobile without inline-script CSP violations", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  const response = await page.goto(baseURL + "/");
+  assert.equal(response.status(), 200);
+  await page.locator("#menuToggle").click();
+  assert.equal(await page.locator("#menuToggle").getAttribute("aria-expanded"), "true");
+  assert.equal(await page.locator("#primaryNav").getByRole("link", { name: "Creative Lab" }).isVisible(), true);
+  await page.locator("#primaryNav").getByRole("link", { name: "Creative Lab" }).click();
+  await page.waitForURL("**/creative-lab.html");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
