@@ -854,9 +854,7 @@ function finishMaskPaint(event){
 }
 canvas.addEventListener("pointerup",finishMaskPaint);
 canvas.addEventListener("pointercancel",finishMaskPaint);
-$("brushSize").addEventListener("input",()=>{$("brushSizeValue").textContent=$("brushSize").value+" px";
-$("clearRecovery").addEventListener("click",()=>void clearRecovery());
-void restoreRecovery();});
+$("brushSize").addEventListener("input",()=>{$("brushSizeValue").textContent=$("brushSize").value+" px";});
 $("maskOverlay").addEventListener("change",()=>scheduleRender(false,false));
 $("aiSegment").addEventListener("click",runLocalPersonSegmentation);
 $("aiConsent").addEventListener("change",()=>{
@@ -1162,6 +1160,8 @@ async function runEditorSelfTest(){
 $("quality").disabled=$("format").value==="image/png";
 updateLabels();
 $("brushSizeValue").textContent=$("brushSize").value+" px";
+$("clearRecovery").addEventListener("click",()=>void clearRecovery());
+void restoreRecovery();
 if(new URLSearchParams(location.search).get("selftest")==="1")void runEditorSelfTest();
 })();</script>
 </body>
