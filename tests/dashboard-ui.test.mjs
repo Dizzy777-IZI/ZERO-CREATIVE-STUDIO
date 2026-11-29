@@ -13,6 +13,10 @@ test("studio dashboard exposes working local editors and prompt studio", () => {
   assert.match(html, /Prompt studio/);
 });
 
+test("dashboard markup contains no literal escaped newlines", () => {
+  assert.doesNotMatch(html, /\\\\n\\s*</);
+});
+
 test("dashboard communicates actual disabled AI and upload state", () => {
   assert.match(html, /Cloud AI engine/);
   assert.match(html, /Private AI engine/);
