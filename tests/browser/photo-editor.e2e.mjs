@@ -126,3 +126,22 @@ test("Chromium opens the local single-clip video workspace and loads its editor 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test("photo edits recover from browser-local IndexedDB after reload", async () => {
+  const page = await browser.newPage();
+  await page.goto(baseURL + "/editor.html");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=", "base64");
+  await page.locator("#photo").setInputFiles({ name: "recovery-test.png", mimeType: "image/png", buffer: png });
+  await page.locator("#fileName").getByText("recovery-test.png").waitFor({ timeout: 10000 }).catch(async () => {
+    await page.locator("#fileName").waitFor();
+  });
+  await page.locator("#auto").click();
+  await page.getByText(/Autosaved locally/).waitFor({ timeout: 10000 });
+  page.once("dialog", dialog => dialog.accept());
+  await page.reload();
+  await page.getByText(/Recovered locally/).waitFor({ timeout: 15000 });
+  assert.equal(await page.locator("#brightness").inputValue(), "104");
+  await page.locator("#clearRecovery").click();
+  await page.getByText(/Local recovery data cleared/).waitFor();
+  await page.close();
+});
