@@ -552,3 +552,56 @@ test("video workspace is a local single-clip trim pipeline with bounded input an
   assert.doesNotMatch(videoScript, /fetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/);
   assert.doesNotThrow(() => new Script(videoScript));
 });
+
+
+const promptEditSource = await readFile(new URL("../web/cloudflare/prompt-edit.js", import.meta.url), "utf8");
+function createPromptHarness() {
+  const ids = ["mediaType", "prompt", "analyze", "example", "clear", "status", "openEditor", "plan", "details"];
+  const elements = Object.fromEntries(ids.map(id => [id, {
+    value: id === "mediaType" ? "photo" : "",
+    textContent: "",
+    href: "",
+    attrs: {},
+    handlers: {},
+    addEventListener(type, callback) { this.handlers[type] = callback; },
+    setAttribute(name, value) { this.attrs[name] = value; }
+  }]));
+  const document = { getElementById(id) { return elements[id]; } };
+  new Script(promptEditSource).runInNewContext({ document, URLSearchParams });
+  return elements;
+}
+
+test("prompt edit converts Indonesian photo directions into bounded editor controls", () => {
+  const elements = createPromptHarness();
+  elements.prompt.value = "Naikkan brightness 15%, contrast ke 112%, saturasi 108%, warmth +6.";
+  elements.analyze.handlers.click();
+  const params = new URL(elements.openEditor.href, "https://zero.test");
+  assert.equal(params.pathname, "/editor.html");
+  assert.equal(params.searchParams.get("brightness"), "115");
+  assert.equal(params.searchParams.get("contrast"), "112");
+  assert.equal(params.searchParams.get("saturation"), "108");
+  assert.equal(params.searchParams.get("warmth"), "6");
+  assert.match(elements.plan.textContent, /PHOTO EDIT PLAN/);
+  assert.equal(elements.openEditor.attrs["aria-disabled"], "false");
+});
+
+test("prompt edit converts Indonesian video trim directions into valid in/out points", () => {
+  const elements = createPromptHarness();
+  elements.mediaType.value = "video";
+  elements.prompt.value = "Potong dari 1.5 sampai 8 detik.";
+  elements.analyze.handlers.click();
+  const params = new URL(elements.openEditor.href, "https://zero.test");
+  assert.equal(params.pathname, "/video.html");
+  assert.equal(params.searchParams.get("start"), "1.5");
+  assert.equal(params.searchParams.get("end"), "8");
+  assert.match(elements.plan.textContent, /VIDEO EDIT PLAN/);
+});
+
+test("prompt edit refuses unsupported instructions without enabling the editor link", () => {
+  const elements = createPromptHarness();
+  elements.prompt.value = "Turn this into a photorealistic dragon video.";
+  elements.analyze.handlers.click();
+  assert.equal(elements.openEditor.href, "#");
+  assert.equal(elements.openEditor.attrs["aria-disabled"], "true");
+  assert.match(elements.status.textContent, /Belum ada instruksi foto/);
+});
