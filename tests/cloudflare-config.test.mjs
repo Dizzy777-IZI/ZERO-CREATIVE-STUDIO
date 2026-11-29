@@ -9,6 +9,7 @@ test("Cloudflare Worker config serves static assets through the hardened Worker"
   for (const expected of [
     'name = "zero-creative-studio"',
     'main = "src/cloudflare/worker.js"',
+    'previews = {}',
     '[assets]',
     'directory = "./web/cloudflare"',
     'binding = "ASSETS"',
