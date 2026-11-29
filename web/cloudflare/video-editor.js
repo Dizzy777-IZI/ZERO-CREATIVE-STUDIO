@@ -35,14 +35,21 @@ $("videoFile").addEventListener("change",()=>{
  cleanup();file=next;duration=0;$("start").disabled=true;$("end").disabled=true;
  url=URL.createObjectURL(file);video.src=url;video.hidden=false;status("Loading local clip metadata…");
 });
-video.addEventListener("loadedmetadata",()=>{
- duration=Number.isFinite(video.duration)?video.duration:0;
- if(!duration||!video.videoWidth||!video.videoHeight){status("This video has no supported finite duration or dimensions.");file=null;update();return;}
+function applyMetadata(){
+ const seekEnd=video.seekable.length?video.seekable.end(video.seekable.length-1):0;
+ const bufferEnd=video.buffered.length?video.buffered.end(video.buffered.length-1):0;
+ const resolved=Number.isFinite(video.duration)&&video.duration>0?video.duration:Math.max(seekEnd,bufferEnd);
+ if(!Number.isFinite(resolved)||resolved<=0){status("Reading clip duration…");return false;}
+ duration=resolved;
  $("start").max=String(duration);$("end").max=String(duration);$("start").value="0";$("end").value=String(duration);
  $("start").disabled=false;$("end").disabled=false;
  $("meta").textContent=file.name+" · "+fmt(duration)+" · "+video.videoWidth+" × "+video.videoHeight;
- status("Clip ready. Set IN and OUT points, then preview or export.");update();
-});
+ status("Clip ready. Set IN and OUT points, then preview or export.");update();return true;
+}
+video.addEventListener("loadedmetadata",()=>{if(!video.videoWidth||!video.videoHeight){status("This video has no supported dimensions.");file=null;update();return;}applyMetadata();});
+video.addEventListener("durationchange",()=>{if(file&&duration===0)applyMetadata();});
+video.addEventListener("loadeddata",()=>{if(file&&duration===0)applyMetadata();});
+video.addEventListener("progress",()=>{if(file&&duration===0)applyMetadata();});
 video.addEventListener("error",()=>{if(file){status("The browser could not decode this video. Try MP4 or WebM.");file=null;update();}});
 $("start").addEventListener("input",()=>{if(+$("start").value>+$("end").value-.1)$("end").value=String(Math.min(duration,+$("start").value+.1));update();});
 $("end").addEventListener("input",()=>{if(+$("end").value<+$("start").value+.1)$("start").value=String(Math.max(0,+$("end").value-.1));update();});
