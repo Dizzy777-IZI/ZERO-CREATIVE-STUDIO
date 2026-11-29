@@ -4,12 +4,27 @@ import { Script, runInNewContext } from "node:vm";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 
-const html = await readFile(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
+const html = await readFile(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");\nconst landing = await readFile(new URL("../web/cloudflare/index.html", import.meta.url), "utf8");\nconst readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
 const wrangler = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
 const securityHeaders = await readFile(new URL("../web/cloudflare/_headers", import.meta.url), "utf8");
 const localAIWorker = await readFile(new URL("../web/cloudflare/ai/segmenter.worker.js", import.meta.url), "utf8");
 const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
 
+
+test("project status documents public visibility and the current Preview without stale deployment claims", () => {
+  assert.match(readme, /\*\*Visibility:\*\* Public/);
+  assert.match(readme, /Preview build and deployment/);
+  assert.match(readme, /PR #14 has \*\*not\*\* been merged/);
+  assert.doesNotMatch(readme, /Visibility:\*\* Private|no Cloudflare account, project, Worker, or Pages deployment exists/);
+});
+
+test("dashboard distinguishes browser-local AI from disabled server-side inference", () => {
+  assert.match(landing, /Local AI person selection/);
+  assert.match(landing, /usage\/performance metrics to Google/);
+  assert.match(landing, /Cloud inference and server media uploads remain disabled/);
+  assert.match(landing, /BROWSER-LOCAL PERSON AI AVAILABLE/);
+  assert.doesNotMatch(landing, /AI FEATURES NOT CONNECTED|PLANNED · NOT CONNECTED/);
+});
 
 test("Cloudflare serves static assets directly and invokes Worker first only for API and health routes", () => {
   assert.ok(wrangler.includes('run_worker_first = ["/healthz", "/api/*"]'));
