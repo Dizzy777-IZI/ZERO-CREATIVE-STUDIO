@@ -47,8 +47,8 @@ test("unified workspace shell exposes implemented tools and honest capability st
   assert.match(shell, /Private inference[\s\S]*Not provisioned/);
   assert.match(shell, /Media upload[\s\S]*Disabled/);
   assert.doesNotMatch(shell, /Generate image now|Generate video now|AI generation ready/i);
-  assert.match(styles, /@media\s*\\(max-width:\s*680px\\)/);
-  assert.match(styles, /@media\s*\\(prefers-reduced-motion:\s*reduce\\)/);
+  assert.match(styles, /@media\s*\(max-width:\s*680px\)/);
+  assert.match(styles, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   assert.match(shell, /aria-label="Navigasi utama"/);
   assert.match(shell, /aria-current="page"/);
 });
