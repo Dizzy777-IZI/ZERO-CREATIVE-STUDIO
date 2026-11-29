@@ -32,18 +32,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run browser photo editor safety tests
-        run: node --test tests/photo-editor-page.test.mjs
-      - name: Run browser video editor safety tests
-        run: node --test tests/video-editor-page.test.mjs
-      - name: Run Prompt Studio behavior and privacy tests
-        run: node --test tests/prompt-studio.test.mjs
-      - name: Run dashboard UI and privacy tests
-        run: node --test tests/dashboard-ui.test.mjs
-      - name: Run Cloudflare Worker smoke tests
-        run: node --test tests/cloudflare-worker.test.mjs
-      - name: Run Cloudflare deployment configuration tests
-        run: node --test tests/cloudflare-config.test.mjs
+      - name: Run complete Node.js regression suite
+        run: npm test
       - name: Validate Wrangler configuration and static assets bundle
         run: |
           npm install --ignore-scripts --no-audit --no-fund
