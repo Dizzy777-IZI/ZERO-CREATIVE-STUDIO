@@ -47,4 +47,4 @@ jobs:
       - name: Validate Wrangler configuration and static assets bundle
         run: |
           npm install --ignore-scripts --no-audit --no-fund
-          npm run deploy -- --dry-run
+          npm run build
