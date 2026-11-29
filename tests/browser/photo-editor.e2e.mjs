@@ -62,7 +62,7 @@ test("Chromium local AI worker downloads and verifies the pinned model, loads WA
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(baseURL + "/editor.html");
   const result = await page.evaluate(async () => {
-    const worker = new Worker("/ai/segmenter.worker.js", { type: "module" });
+    const worker = new Worker("/ai/segmenter.worker.js");
     const canvas = document.createElement("canvas");
     canvas.width = 64;
     canvas.height = 64;
@@ -135,7 +135,7 @@ test("photo edits recover from browser-local IndexedDB after reload", async () =
   await page.waitForFunction(() => document.querySelector("#fileName")?.textContent === "recovery-test.png", null, { timeout: 10000 });
   await page.locator("#auto").click();
   await page.getByText(/Autosaved locally/).waitFor({ timeout: 10000 });
-  page.once("dialog", dialog => dialog.accept());
+  page.on("dialog", dialog => dialog.accept());
   await page.reload();
   await page.getByText(/Recovered locally/).waitFor({ timeout: 15000 });
   assert.equal(await page.locator("#brightness").inputValue(), "104");
