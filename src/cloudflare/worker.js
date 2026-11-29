@@ -8,10 +8,11 @@ const STATUS = Object.freeze({
   service: SERVICE,
   mode: "rp0",
   deployment: "preview",
+  browser_local_person_segmentation_available: true,
   cloud_inference_enabled: false,
   private_inference_enabled: false,
   media_upload_enabled: false,
-  note: "Local-first UI and control API only; no inference worker is connected."
+  note: "The editor includes optional browser-local person segmentation; no server-side inference worker or cloud media upload is connected."
 });
 
 const JSON_SECURITY_HEADERS = Object.freeze({
