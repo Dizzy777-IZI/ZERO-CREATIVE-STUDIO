@@ -231,3 +231,27 @@ test("Chromium trims a generated local clip and exports a non-empty WebM file", 
   }
   assert.deepEqual(errors, [], "video editor should not throw uncaught browser errors");
 });
+
+test("Chromium Creative Lab renders local generative artwork and composes a prompt", async () => {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const response = await page.goto(baseURL + "/creative-lab.html");
+  assert.equal(response.status(), 200);
+  assert.equal(await page.title(), "Creative Lab — ZERO");
+  const initial = await page.locator("#art").evaluate(node => node.toDataURL("image/png"));
+  assert.ok(initial.startsWith("data:image/png;base64,"));
+  await page.locator("#theme").selectOption("topography");
+  await page.locator("#seed").fill("123456");
+  await page.locator("#generate").click();
+  assert.match(await page.locator("#artStatus").textContent(), /seed 123456/);
+  await page.locator("#subject").fill("a glass greenhouse above the clouds");
+  await page.locator("#style").selectOption("Dreamlike surrealism");
+  await page.locator("#compose").click();
+  const prompt = await page.locator("#promptOutput").textContent();
+  assert.match(prompt, /glass greenhouse above the clouds/);
+  assert.match(prompt, /Dreamlike surrealism/);
+  assert.match(prompt, /9:16|16:9/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
