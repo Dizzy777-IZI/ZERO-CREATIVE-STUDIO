@@ -36,3 +36,9 @@ test("repository ignores Wrangler output and local environment secrets", () => {
     assert.ok(gitignore.includes(expected), ".gitignore must contain " + expected);
   }
 });
+
+test("README tool list uses real Markdown line breaks", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  assert.doesNotMatch(readme, /\\n- \\*\\*/);
+  assert.match(readme, /Codec support depends on browser\.\n- \\*\\*Prompt Studio/);
+});
