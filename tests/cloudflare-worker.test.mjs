@@ -17,7 +17,7 @@ test("GET /healthz returns a valid health response", async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /application\/json/);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await response.json(), { status: "ok", service: "zero-control-api" });
+  assert.deepEqual(await response.json(), { status: "ok", service: "zero-creative-studio" });
 });
 
 test("GET /api/status reports fail-closed Rp0 capabilities", async () => {
@@ -25,6 +25,7 @@ test("GET /api/status reports fail-closed Rp0 capabilities", async () => {
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.mode, "rp0");
+  assert.equal(body.service, "zero-creative-studio");
   assert.equal(body.cloud_inference_enabled, false);
   assert.equal(body.private_inference_enabled, false);
   assert.equal(body.media_upload_enabled, false);
