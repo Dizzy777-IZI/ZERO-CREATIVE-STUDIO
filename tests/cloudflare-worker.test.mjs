@@ -39,9 +39,18 @@ test("GET /api/status reports fail-closed Rp0 capabilities", async () => {
   assert.equal(response.status, 200);
   assert.equal(body.service, "zero-creative-studio");
   assert.equal(body.mode, "rp0");
+  assert.equal(body.browser_local_person_segmentation_available, true);
   assert.equal(body.cloud_inference_enabled, false);
   assert.equal(body.private_inference_enabled, false);
   assert.equal(body.media_upload_enabled, false);
+});
+
+test("HEAD health and status routes return headers without a response body", async () => {
+  for (const path of ["/healthz", "/api/status"]) {
+    const response = await worker.fetch(new Request("https://zero.test" + path, { method: "HEAD" }), { ASSETS: assets });
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "");
+  }
 });
 
 test("static dashboard and photo editor requests are served by the asset binding", async () => {
