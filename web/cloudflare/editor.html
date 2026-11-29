@@ -632,7 +632,7 @@ function handleLocalAIWorkerMessage(event){
 }
 function createLocalAIWorker(){
  if(segmenterWorker)return segmenterWorker;
- const worker=new Worker("/ai/segmenter.worker.js",{type:"module",name:"ZERO local person segmentation"});
+ const worker=new Worker("/ai/segmenter.worker.js",{name:"ZERO local person segmentation"});
  worker.addEventListener("message",handleLocalAIWorkerMessage);
  worker.addEventListener("error",event=>{
   if(aiSegmentationTimeout){clearTimeout(aiSegmentationTimeout);aiSegmentationTimeout=null;}
