@@ -98,3 +98,23 @@ test("all local HTML asset and navigation references resolve inside the static w
     }
   }
 });
+
+test("static workspace pages keep unique IDs and valid explicit label targets", async () => {
+  const { readdirSync } = await import("node:fs");
+  const htmlDirectory = new URL("../web/cloudflare/", import.meta.url);
+  const pageNames = readdirSync(htmlDirectory).filter((name) => name.endsWith(".html"));
+
+  for (const pageName of pageNames) {
+    const page = readFileSync(new URL(pageName, htmlDirectory), "utf8");
+    const ids = [...page.matchAll(/\bid=["']([^"']+)["']/gi)].map((match) => match[1]);
+    assert.equal(new Set(ids).size, ids.length, pageName + " must not contain duplicate IDs");
+
+    for (const match of page.matchAll(/<label\b[^>]*\bfor=["']([^"']+)["']/gi)) {
+      assert.ok(
+        ids.includes(match[1]),
+        pageName + " has a label pointing to a missing control: " + match[1]
+      );
+    }
+  }
+});
+
