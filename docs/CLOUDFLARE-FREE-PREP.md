@@ -73,7 +73,8 @@ Official references:
 1. Open the Worker root URL and confirm the ZERO dashboard loads.
 2. Open `/editor.html` and confirm the photo editor loads.
 3. Open `/video-editor.html` and confirm the video editor loads.
-4. `GET /healthz`: HTTP 200 and JSON service `zero-creative-studio`.
+4. Open `/prompt-studio.html`, switch Image/Video modes, load the example, generate a prompt, and copy it. Confirm the page does not call external APIs.
+5. `GET /healthz`: HTTP 200 and JSON service `zero-creative-studio`.
 6. `GET /api/status`: HTTP 200; cloud inference, private inference, and media upload must all be `false`.
 7. `POST /api/status`: HTTP 405.
 8. Unknown API path: HTTP 404.
