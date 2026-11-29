@@ -83,7 +83,9 @@ test("Chromium local AI worker downloads and verifies the pinned model, loads WA
           classIndex: message.classIndex,
           width: message.width,
           height: message.height,
-          bytes: message.confidence.byteLength
+          bytes: message.confidence.byteLength,
+          min: Math.min(...new Uint8Array(message.confidence)),
+          max: Math.max(...new Uint8Array(message.confidence))
         });
       });
       worker.postMessage({ type: "SEGMENT_IMAGE", id: 1, photoSequence: 1, bitmap }, [bitmap]);
@@ -92,9 +94,10 @@ test("Chromium local AI worker downloads and verifies the pinned model, loads WA
     worker.terminate();
     return outcome;
   });
-  assert.equal(result.classIndex, 1);
+  assert.equal(result.classIndex, 0, "the pinned Selfie Segmenter exposes its person confidence map as its single mask");
   assert.ok(result.width > 0 && result.height > 0);
   assert.equal(result.bytes, result.width * result.height);
+  assert.ok(result.max > result.min, "the real model should return a non-uniform confidence mask");
   assert.deepEqual(errors, []);
   await page.close();
 });
