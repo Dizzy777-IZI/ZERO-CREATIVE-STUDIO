@@ -51,6 +51,9 @@ test("unified workspace shell exposes implemented tools and honest capability st
   assert.match(styles, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   assert.match(shell, /aria-label="Navigasi utama"/);
   assert.match(shell, /aria-current="page"/);
+  for (const label of ["Home", "Image Studio", "Video Studio", "Prompt Studio", "Classic overview"]) {
+    assert.ok(shell.includes('aria-label="' + label + '"'), "navigation must label " + label);
+  }
 });
 
 
