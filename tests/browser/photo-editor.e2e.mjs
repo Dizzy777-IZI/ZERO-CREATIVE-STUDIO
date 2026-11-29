@@ -43,7 +43,7 @@ test("Chromium loads the editor and completes the built-in photo editing self-te
   await page.close();
 });
 
-test("Chromium serves the same-origin AI module worker with JavaScript MIME and strict CSP", async () => {
+test("Chromium serves the same-origin AI worker with JavaScript MIME and strict CSP", async () => {
   const page = await browser.newPage();
   const response = await page.goto(baseURL + "/editor.html");
   assert.equal(response.status(), 200);
