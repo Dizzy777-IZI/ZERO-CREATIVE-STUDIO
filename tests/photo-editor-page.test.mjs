@@ -207,8 +207,14 @@ test("static assets receive a strict CSP and browser privacy protections", () =>
   assert.match(securityHeaders, /Permissions-Policy: camera=\(\), microphone=\(\), geolocation=\(\)/);
 });
 
-test("photo editor protects unsaved work and provides a lightweight vignette retouch control", () => {
-  assert.match(html, /automatic session recovery is not enabled yet/i);
+test("photo editor protects unsaved work and provides local IndexedDB session recovery", () => {
+  assert.match(html, /RECOVERY_DB_NAME="zero-photo-recovery"/);
+  assert.match(html, /indexedDB\.open\(RECOVERY_DB_NAME,RECOVERY_DB_VERSION\)/);
+  assert.match(html, /objectStore\("sessions"\)\.put\(\{id:RECOVERY_KEY,file,state:state\(\),fileName:file\.name,savedAt:Date\.now\(\)\}\)/);
+  assert.match(html, /async function restoreRecovery\(\)/);
+  assert.match(html, /async function clearRecovery\(\)/);
+  assert.match(html, /id="clearRecovery"/);
+  assert.match(html, /Your photos are never uploaded/);
   assert.match(script, /function hasUnsavedChanges\(\)/);
   assert.match(script, /window\.confirm\("Ada perubahan yang belum diekspor/);
   assert.match(script, /window\.addEventListener\("beforeunload",e=>\{\s*if\(hasUnsavedChanges\(\)\)/);
