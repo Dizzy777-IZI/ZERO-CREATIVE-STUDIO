@@ -12,6 +12,7 @@ function update(){
  $("selection").style.left=left+"%";$("selection").style.width=width+"%";
  $("export").disabled=!file||recording||end-start<MIN_CLIP_SECONDS;
  $("previewCut").disabled=!file||end-start<MIN_CLIP_SECONDS;
+ $("videoFile").disabled=recording;
 }
 function cleanup(){if(url){URL.revokeObjectURL(url);url=null;}video.removeAttribute("src");video.load();}
 $("videoFile").addEventListener("change",()=>{
