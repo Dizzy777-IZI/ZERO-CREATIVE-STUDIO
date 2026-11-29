@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Script, runInNewContext } from "node:vm";
+
+const html = readFileSync(new URL("../web/cloudflare/prompt-studio.html", import.meta.url), "utf8");
+const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+
+function createHarness() {
+  const elements = new Map();
+  const ids = ["imageMode","videoMode","outputType","motionField","durationField","fpsField","subject","action","environment","style","aspect","camera","lens","lighting","palette","mood","motion","duration","fps","extra","negative","result","negativeResult","copyPrompt","copyAll","status","build","example","reset"];
+  for (const id of ids) {
+    const listeners = {};
+    elements.set(id, {
+      id, value: "", hidden: false, disabled: false, textContent: "",
+      listeners, attributes: {}, classList: { toggle() {} },
+      addEventListener(type, callback) { listeners[type] = callback; },
+      setAttribute(name, value) { this.attributes[name] = value; }
+    });
+  }
+  elements.get("aspect").value = "9:16 vertical";
+  elements.get("duration").value = "5 seconds";
+  elements.get("fps").value = "24 fps cinematic";
+  const document = { getElementById(id) { return elements.get(id); } };
+  runInNewContext(script, { document, navigator: { clipboard: { writeText: async () => {} } } });
+  return elements;
+}
+
+test("Prompt Studio script parses and has no network or persistence calls", () => {
+  assert.ok(script, "inline Prompt Studio script exists");
+  assert.doesNotThrow(() => new Script(script));
+  assert.doesNotMatch(script, /fetch\s*\(|XMLHttpRequest|localStorage|sessionStorage|https?:\/\//i);
+});
+
+test("image prompt builder combines subject, style, framing, and negative prompt", () => {
+  const el = createHarness();
+  el.get("subject").value = "A cinematic portrait of an astronaut";
+  el.get("style").value = "Cinematic photorealism";
+  el.get("camera").value = "Close-up portrait";
+  el.get("negative").value = "blurry, watermark";
+  el.get("build").listeners.click();
+  const result = el.get("result").textContent;
+  assert.ok(result.includes("A cinematic portrait of an astronaut"));
+  assert.ok(result.includes("Cinematic photorealism"));
+  assert.ok(result.includes("Close-up portrait"));
+  assert.ok(result.includes("Aspect ratio 9:16 vertical"));
+  assert.equal(el.get("negativeResult").textContent, "blurry, watermark");
+  assert.equal(el.get("copyPrompt").disabled, false);
+});
+
+test("video mode exposes motion controls and includes temporal consistency instructions", () => {
+  const el = createHarness();
+  el.get("videoMode").listeners.click();
+  el.get("subject").value = "A red sports car";
+  el.get("motion").value = "slow tracking shot";
+  el.get("duration").value = "8 seconds";
+  el.get("build").listeners.click();
+  assert.equal(el.get("motionField").hidden, false);
+  assert.equal(el.get("durationField").hidden, false);
+  assert.ok(el.get("result").textContent.includes("slow tracking shot"));
+  assert.ok(el.get("result").textContent.includes("Duration: 8 seconds"));
+  assert.ok(el.get("result").textContent.includes("temporal consistency"));
+});

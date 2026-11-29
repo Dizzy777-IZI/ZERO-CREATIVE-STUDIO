@@ -11,7 +11,7 @@ This roadmap tracks implementation gates, not promises or assumed completion.
 | C3 | Cloudflare free control plane | Static dashboard served by named Worker; read-only API and Wrangler bundle validated | Repository implementation merged; live account deployment still unverified |
 | D1 | Browser photo editor | Local photo adjustments, preview, export, privacy checks | Implemented — local browser foundation; device QA still required |
 | D2 | Browser video editor | Local video preview, trim range, WebM export, privacy checks | Implemented — beta; codec and real-device QA still required |
-| D3 | AI editing adapter contract | Job contract, privacy gates, engine-disabled behavior, capability reporting | Specified; executable adapter not connected |
+| D3 | AI editing adapter contract | Job contract, privacy gates, engine-disabled behavior, capability reporting | Specified; executable adapter not connected |\n| D4 | Prompt Studio | Local image/video prompt builder, copy/export, no external calls | Implemented — prompt composition only; no AI generation API |
 | E | Orchestration | Queue, progress, cancellation, previews, and exports tested end-to-end | Planned |
 | F | Production hardening | Authentication, quotas, retention, monitoring, recovery, and end-to-end tests | In progress — edge response hardening and regression tests |
 
@@ -21,7 +21,7 @@ This roadmap tracks implementation gates, not promises or assumed completion.
 - Video editor beta: local MP4/WebM/MOV selection up to 200 MB, preview, one trim range, and WebM export via browser MediaRecorder where supported.
 - Both browser tools preserve the source file and do not upload media.
 - Browser codec support, memory behavior, and real-device exports require manual QA.
-- Video editing is not yet a multi-track timeline and does not include transitions, captions, audio mixing, or advanced effects.
+- Video editing is not yet a multi-track timeline and does not include transitions, captions, audio mixing, or advanced effects.\n- Prompt Studio builds structured English image/video prompts locally, including camera, lens, lighting, movement, aspect ratio, and negative prompts. It does not generate media or call an AI service.
 
 ## AI editing foundation
 
