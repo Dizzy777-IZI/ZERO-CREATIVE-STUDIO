@@ -59,7 +59,7 @@ input:not([type=range]):focus,select:focus,button:focus{outline:none;box-shadow:
  </nav>
  <div class="dropzone" id="dropzone"><div class="drop-icon">↥</div><strong>Drop your image here</strong><p>JPG, PNG, WebP, AVIF<br>Maximum 30 MB · 24 MP source</p><button class="btn" id="browse">Choose image</button></div>
  <div class="file-card"><div class="section-label">Current file</div><div class="file-title" id="fileName">No image selected</div><div class="file-meta" id="fileMeta">Your original stays on this device.</div></div>
- <p class="hint">ZERO processes photos locally. Your photos are never uploaded. Changes remain in this tab only. Export your work before leaving — automatic session recovery is not enabled yet.</p>
+ <p class="hint">ZERO processes photos locally. Your photos are never uploaded. Recovery saves the original photo and latest edit state in this browser only. You can clear that local recovery data at any time.</p><button class="btn" id="clearRecovery" type="button" style="width:100%;margin-top:8px">Clear local recovery</button><div class="file-meta" id="recoveryStatus" role="status">Local recovery is ready when you open a photo.</div>
 </aside>
 <main class="stage-area">
  <div class="stage-head"><div><div class="stage-title">Canvas</div><div class="stage-sub" id="canvasMeta">Ready for your next idea</div></div><div class="stage-tools"><button class="btn square" id="compare" title="Hold to compare original" disabled>◉</button><button class="btn square" id="fit" title="Fit canvas">⌗</button></div></div>
@@ -156,12 +156,76 @@ let loadSequence=0,lastDimensionEdited="width",exporting=false,savedStateSignatu
 let maskCanvas=null,maskOverlayCanvas=null,maskEffectiveCanvas=null,maskStrokes=[],maskApplied=false,maskInverted=false,maskRevision=0,maskPointer=null,lastGeometrySignature=null;
 let aiMaskData=null,segmenterWorker=null,aiSegmentationBusy=false,aiSegmentationRequestId=0,aiSegmentationTimeout=null;
 const AI_SEGMENTATION_TIMEOUT_MS=60000;
+const RECOVERY_DB_NAME="zero-photo-recovery",RECOVERY_DB_VERSION=1,RECOVERY_KEY="latest";
+let recoveryTimer=null,recoveryBusy=false,recoveryDisabled=false;
 const MAX_MASK_STROKES=120,MAX_MASK_POINTS_PER_STROKE=2000;
 function state(){
  return {values:Object.fromEntries(sliders.map(k=>[k,+$(k).value])),rotation,flipH,flipV,cropRatio,cropPanX,cropPanY,outW,outH,look,lookIntensity,maskStrokes,maskApplied,maskInverted,maskFeather:+$("maskFeather").value,maskRevision,aiMaskData,aiThreshold:+$("aiThreshold").value};
 }
 function currentStateSignature(){const snapshot=state();delete snapshot.maskStrokes;delete snapshot.aiMaskData;return JSON.stringify(snapshot);}
 function hasMaskSelection(){return !!aiMaskData||maskStrokes.length>0;}
+function openRecoveryDB(){
+ return new Promise((resolve,reject)=>{
+  if(!("indexedDB" in window)){reject(new Error("IndexedDB is unavailable."));return;}
+  const request=indexedDB.open(RECOVERY_DB_NAME,RECOVERY_DB_VERSION);
+  request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("sessions"))request.result.createObjectStore("sessions",{keyPath:"id"});};
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||new Error("Could not open local recovery storage."));
+ });
+}
+async function saveRecovery(){
+ if(!file||recoveryBusy||recoveryDisabled)return;
+ recoveryBusy=true;
+ try{
+  const db=await openRecoveryDB();
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction("sessions","readwrite");
+   tx.objectStore("sessions").put({id:RECOVERY_KEY,file,state:state(),fileName:file.name,savedAt:Date.now()});
+   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Local recovery write failed."));tx.onabort=()=>reject(tx.error||new Error("Local recovery write aborted."));
+  });
+  db.close();$("recoveryStatus").textContent="Autosaved locally · "+new Date().toLocaleTimeString();
+ }catch(error){
+  recoveryDisabled=true;$("recoveryStatus").textContent="Local recovery unavailable: "+(error.message||"storage error");
+ }finally{recoveryBusy=false;}
+}
+function scheduleRecoverySave(){
+ if(!file||recoveryDisabled)return;
+ if(recoveryTimer)clearTimeout(recoveryTimer);
+ recoveryTimer=setTimeout(()=>{recoveryTimer=null;void saveRecovery();},650);
+}
+async function restoreRecovery(){
+ try{
+  const db=await openRecoveryDB();
+  const record=await new Promise((resolve,reject)=>{
+   const request=db.transaction("sessions","readonly").objectStore("sessions").get(RECOVERY_KEY);
+   request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error);
+  });
+  db.close();
+  if(!record?.file||!record?.state)return;
+  if(!window.confirm("ZERO menemukan sesi foto yang tersimpan di browser ini. Pulihkan foto dan edit terakhir?"))return;
+  const baselineFile=record.file;
+  await loadFile(baselineFile,{skipConfirm:true});
+  if(file!==baselineFile)return;
+  const baseline=currentStateSignature();
+  applyState(record.state);
+  history=[state()];historyIndex=0;historyButtons();
+  savedStateSignature=baseline;
+  scheduleRender();
+  $("recoveryStatus").textContent="Recovered locally · "+new Date(record.savedAt||Date.now()).toLocaleString();
+  announce("Sesi foto lokal berhasil dipulihkan. Lanjutkan edit atau ekspor.");
+ }catch(error){$("recoveryStatus").textContent="Recovery could not be restored: "+(error.message||"unknown error");}
+}
+async function clearRecovery(){
+ if(recoveryTimer){clearTimeout(recoveryTimer);recoveryTimer=null;}
+ try{
+  const db=await openRecoveryDB();
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction("sessions","readwrite");tx.objectStore("sessions").delete(RECOVERY_KEY);
+   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });
+  db.close();$("recoveryStatus").textContent="Local recovery data cleared.";
+ }catch(error){$("recoveryStatus").textContent="Could not clear local recovery: "+(error.message||"unknown error");}
+}
+
 function hasUnsavedChanges(){return !!previewImage&&savedStateSignature!==null&&currentStateSignature()!==savedStateSignature;}
 function clamp01(value){return Math.max(0,Math.min(1,value));}
 function cropRect(w,h){
@@ -493,6 +557,7 @@ function pushHistory(){
  if(history.length>40)history.shift();
  historyIndex=history.length-1;
  historyButtons();
+ scheduleRecoverySave();
 }
 function syncSelections(){
  document.querySelectorAll("[data-preset]").forEach(x=>x.classList.toggle("selected",x.dataset.preset===look));
@@ -506,6 +571,7 @@ function applyState(s){
  maskStrokes=s.maskStrokes||[];maskApplied=!!s.maskApplied;maskInverted=!!s.maskInverted;aiMaskData=s.aiMaskData||null;$("aiThreshold").value=s.aiThreshold??45;$("maskFeather").value=s.maskFeather??0;maskRevision=s.maskRevision||0;lastGeometrySignature=geometrySignature();resizeMaskCanvasForCurrentGeometry();redrawMaskStrokes();
  $("fade").value=lookIntensity;syncSelections();syncCropInteraction();
  syncDimensionFields();updateLabels();scheduleRender();
+ scheduleRecoverySave();
 }
 function announce(message){
  const status=$("status");
@@ -788,7 +854,9 @@ function finishMaskPaint(event){
 }
 canvas.addEventListener("pointerup",finishMaskPaint);
 canvas.addEventListener("pointercancel",finishMaskPaint);
-$("brushSize").addEventListener("input",()=>{$("brushSizeValue").textContent=$("brushSize").value+" px";});
+$("brushSize").addEventListener("input",()=>{$("brushSizeValue").textContent=$("brushSize").value+" px";
+$("clearRecovery").addEventListener("click",()=>void clearRecovery());
+void restoreRecovery();});
 $("maskOverlay").addEventListener("change",()=>scheduleRender(false,false));
 $("aiSegment").addEventListener("click",runLocalPersonSegmentation);
 $("aiConsent").addEventListener("change",()=>{
