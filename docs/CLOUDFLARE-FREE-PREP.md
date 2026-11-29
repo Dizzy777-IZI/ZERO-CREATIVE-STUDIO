@@ -1,70 +1,87 @@
-# Cloudflare Free — ZERO control-plane preparation
+# Cloudflare Free — ZERO Creative Studio
 
-## Decision
+## Deployment architecture
 
-Cloudflare Pages + Workers is the temporary Rp0 hosting target for the lightweight
-dashboard and read-only control API. It is not a Linux VPS and is not an inference
-host. No Cloudflare account, project, Worker, Pages site, domain, or resource has
-been created by this repository change.
+ZERO uses one Cloudflare Worker with Static Assets for the first public test deployment.
 
-## Included scaffold
+- Worker name: `zero-creative-studio`.
+- Worker entry point: `src/cloudflare/worker.js`.
+- Static asset directory: `web/cloudflare`.
+- Root page: `index.html`.
+- Photo editor: `editor.html`.
+- Video editor: `video-editor.html`.
+- API: read-only `GET /healthz` and `GET /api/status`.
+- Wrangler config: root `wrangler.toml`.
+- Deploy command: `npm run deploy`.
 
-- `web/cloudflare/index.html`: static Indonesian dashboard preview.
-- `src/cloudflare/worker.js`: read-only `GET /healthz` and `GET /api/status`
-  endpoints. Other methods and paths are rejected.
-- `wrangler.toml`: minimal Workers configuration with no bindings, secrets,
-  routes, custom domains, storage, or paid features.
+Cloudflare serves matching static assets before invoking the Worker by default. The Worker handles the health/status API and rejects other methods/unknown routes. The static workspace does not require a Pages project for the first test.
 
-The public status response contains only non-sensitive capability flags. Do not
-add credentials, user media, personal data, job payloads, or private metadata to
-these endpoints.
+## Required Workers Builds settings
 
-## Free-tier guardrails
+For the existing Worker connected to this GitHub repository, verify:
 
-Cloudflare's current Workers Free documentation lists 100,000 requests/day,
-10 ms CPU time per invocation, and 128 MB memory. Pages Free currently lists
-500 builds/month and one concurrent build. Recheck official limits before use:
+| Setting | Required value |
+|---|---|
+| Repository | `Dizzy777-IZI/ZERO-CREATIVE-STUDIO` |
+| Production branch | `main` |
+| Root directory | `/` |
+| Build command | Leave empty |
+| Deploy command | `npm run deploy` |
+| Version command | Leave empty unless Cloudflare requires a supported default |
+| Wrangler config | `wrangler.toml` at repository root |
+| Worker name | `zero-creative-studio` |
+
+The repository declares Wrangler in `devDependencies` and exposes the deploy script in `package.json`. CI installs the dependency and validates the complete bundle using `npm run deploy -- --dry-run`; this is a local validation only and does not deploy.
+
+Keep Preview Builds OFF until Cloudflare preview builds are verified. Re-enable only after the account produces a working preview URL. Protect preview deployments with Cloudflare Access only when an Access application/policy is already configured and tested; otherwise avoid locking out the owner.
+
+## Optional Pages deployment
+
+Pages is not required for the first test. If a separate Pages project is created later, configure:
+
+| Setting | Value |
+|---|---|
+| Repository | `Dizzy777-IZI/ZERO-CREATIVE-STUDIO` |
+| Production branch | `main` |
+| Root directory | `web/cloudflare` |
+| Build command | Leave empty |
+| Build output directory | `.` |
+
+Do not point Pages at the Worker root or use `wrangler deploy` as the Pages build command.
+
+## Rp0 guardrails
+
+- Keep the account and Worker on the Free plan.
+- Do not enable Workers Paid, paid add-ons, paid storage, or usage-based services.
+- Do not add a payment method just to proceed.
+- If the console requires a payment method, shows a charge, or proposes an upgrade, stop.
+- Do not use paid APIs, paid GPU services, or trial credits.
+
+Official references:
+- https://developers.cloudflare.com/workers/static-assets/
+- https://developers.cloudflare.com/workers/static-assets/binding/
 - https://developers.cloudflare.com/workers/platform/limits/
-- https://developers.cloudflare.com/pages/platform/limits/
 - https://developers.cloudflare.com/workers/platform/pricing/
 
-The Workers Paid plan has a minimum monthly charge. Do not enable Paid, Workers
-Paid, paid add-ons, paid storage, or any usage-based service. Do not add a
-payment method just to proceed. If the console requires a payment method or
-shows a charge, stop and request review.
+## Smoke tests
 
-## Manual deployment gate
+1. Open the Worker root URL and confirm the ZERO dashboard loads.
+2. Open `/editor.html` and confirm the photo editor loads.
+3. Open `/video-editor.html` and confirm the video editor loads.
+4. `GET /healthz`: HTTP 200 and JSON service `zero-creative-studio`.
+5. `GET /api/status`: HTTP 200; cloud inference, private inference, and media upload must all be `false`.
+6. `POST /api/status`: HTTP 405.
+7. Unknown path: HTTP 404.
+8. Review account plan/billing; stop if any paid plan or charge appears.
 
-1. The owner creates/signs in to their Cloudflare account and confirms the
-   account is on the Free plan.
-2. Create a Pages project connected to this GitHub repository:
-   - Root directory: `web/cloudflare`
-   - Build command: none
-   - Build output directory: `.`
-3. Create a Worker from the repository using the root `wrangler.toml`, or
-   deploy with Wrangler after installing it on an owner-controlled environment.
-4. Do not add custom domains, storage bindings, queues, databases, secrets, or
-   paid products in this initial phase.
-5. Test `/healthz` and `/api/status`. Confirm the response keeps all inference
-   and media-upload flags false.
-6. Review the Cloudflare dashboard billing/plan page after setup. Stop if any
-   paid plan or charge is shown.
+Never paste API tokens, passwords, or account credentials into chat or GitHub.
 
-No deployment is performed by CI. Do not paste API tokens, passwords, or
-account credentials into chat or GitHub.
+## Privacy and runtime boundaries
 
-## Runtime boundaries
-
-- Suitable: static dashboard, lightweight read-only API, project health/status.
-- Not suitable: Linux shell/daemon, long-running jobs, GPU workloads, AI model
-  inference, video rendering, or persistent local filesystem processing.
-- AI inference remains unavailable until a separate private worker is
-  provisioned or a cloud provider is explicitly approved.
-- No automatic media upload or cloud fallback is permitted.
+- Static editor pages process media in the browser; no automatic media upload exists.
+- Public status endpoints must never expose credentials, personal data, user media, job payloads, or private metadata.
+- Private/sensitive media must never be routed to cloud.
 - The user's personal PC is not a worker.
-
-## Validation
-
-The Worker is deliberately small and has no external dependencies. Before
-deployment, validate JavaScript syntax and manually smoke-test both endpoints.
-A successful GitHub CI run does not prove that a Cloudflare deployment exists.
+- Cloudflare Workers is not a Linux VPS, GPU host, or long-running video renderer.
+- AI inference remains disabled until a separate approved engine is actually provisioned and tested.
+- GitHub CI success does not prove Cloudflare deployment success. A live URL and successful endpoint/browser checks are required.
