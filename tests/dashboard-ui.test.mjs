@@ -25,4 +25,5 @@ test("dashboard has responsive navigation and accessible page structure", () => 
   assert.match(html, /aria-label="Navigasi utama"/);
   assert.match(html, /@media\(max-width:680px\)/);
   assert.match(html, /<main class="main">/);
+  assert.doesNotMatch(html, /nav a:nth-child\\(n\\+3\\)\\s*\\{\\s*display:\\s*none/);
 });
