@@ -1,70 +1,62 @@
-# Cloudflare Free — ZERO control-plane preparation
+# Cloudflare Free — ZERO Worker status and guardrails
 
-## Decision
+## Current state — 29 November 2026
 
-Cloudflare Pages + Workers is the temporary Rp0 hosting target for the lightweight
-dashboard and read-only control API. It is not a Linux VPS and is not an inference
-host. No Cloudflare account, project, Worker, Pages site, domain, or resource has
-been created by this repository change.
+The repository is connected to the Cloudflare Worker service `zero-creative-studio`. The current branch Preview for PR #14 was reported by Cloudflare's GitHub integration as **Build: Success** and **Deployment: Success** for commit `3225f157526aba173de7c3b701547001dc3c5917` on 28 November 2026.
 
-## Included scaffold
+- [Open the latest recorded branch Preview](https://feat-serve-static-photo-editor-zero-creative-studio.jayagitasuryacandra98.workers.dev)
+- [Open PR #14](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/pull/14)
+- The Preview serves `web/cloudflare/` as static assets through Wrangler's `ASSETS` binding.
+- The Worker exposes read-only health/status routes. It does not receive user media, run server-side models, or host the video renderer.
+- PR #14 remains a draft and is not merged. No Production deployment was performed as part of this work.
+- Live browser behavior, first-use model inference, and the actual Cloudflare account billing plan have not been independently verified in this audit.
 
-- `web/cloudflare/index.html`: static Indonesian dashboard preview.
-- `src/cloudflare/worker.js`: read-only `GET /healthz` and `GET /api/status`
-  endpoints. Other methods and paths are rejected.
-- `wrangler.toml`: minimal Workers configuration with no bindings, secrets,
-  routes, custom domains, storage, or paid features.
+This is a Cloudflare Worker with static assets, not a Linux VPS, Oracle VM, GPU host, or long-running inference worker. Do not describe it as Pages hosting.
 
-The public status response contains only non-sensitive capability flags. Do not
-add credentials, user media, personal data, job payloads, or private metadata to
-these endpoints.
+## Repository build contract
+
+- Repository: `Dizzy777-IZI/ZERO-CREATIVE-STUDIO`
+- Production branch: `main`
+- Feature branch: `feat/serve-static-photo-editor`
+- Wrangler config: `wrangler.toml`
+- Worker name: `zero-creative-studio`
+- Entry point: `src/cloudflare/worker.js`
+- Static asset directory: `web/cloudflare`
+- Asset binding: `ASSETS`
+- Deploy script: `npm run deploy`
+- Wrangler version: pinned in root `package.json`
+
+GitHub Actions runs the Worker/editor tests and `wrangler deploy --dry-run`; that CI step does not publish a deployment. The Preview deployment above is reported separately by the Cloudflare GitHub integration.
 
 ## Free-tier guardrails
 
-Cloudflare's current Workers Free documentation lists 100,000 requests/day,
-10 ms CPU time per invocation, and 128 MB memory. Pages Free currently lists
-500 builds/month and one concurrent build. Recheck official limits before use:
+The repository's intent remains Rp0/month. The current Cloudflare account plan and billing state must be checked directly by the account owner; this document does not certify that the account is on Free.
+
+Do not enable Workers Paid, paid add-ons, paid storage, paid AI, or any usage-based service. Do not add a payment method just to proceed. If Cloudflare asks for an upgrade, payment method, or shows an unexpected charge, stop and review before continuing.
+
+Recheck official limits before relying on a free-tier quota:
 - https://developers.cloudflare.com/workers/platform/limits/
-- https://developers.cloudflare.com/pages/platform/limits/
 - https://developers.cloudflare.com/workers/platform/pricing/
 
-The Workers Paid plan has a minimum monthly charge. Do not enable Paid, Workers
-Paid, paid add-ons, paid storage, or any usage-based service. Do not add a
-payment method just to proceed. If the console requires a payment method or
-shows a charge, stop and request review.
+## Post-build and Preview checks
 
-## Manual deployment gate
+1. `GET /healthz` returns HTTP 200 and identifies `zero-creative-studio`.
+2. `GET /api/status` returns HTTP 200 and reports server-side cloud/private inference and media-upload flags as false. Browser-local segmentation is a separate editor capability.
+3. `HEAD` health/status requests return headers without a response body.
+4. POST requests are rejected with HTTP 405.
+5. Unknown paths return HTTP 404.
+6. `/`, `/editor.html`, and `/ai/segmenter.worker.js` are served from the static asset binding.
+7. Open the Preview in desktop and mobile browsers. Exercise image loading, edits, manual masking, AI consent, AI inference, undo/redo, and export.
+8. Check the Cloudflare account's plan and billing page before any further configuration.
 
-1. The owner creates/signs in to their Cloudflare account and confirms the
-   account is on the Free plan.
-2. Create a Pages project connected to this GitHub repository:
-   - Root directory: `web/cloudflare`
-   - Build command: none
-   - Build output directory: `.`
-3. Create a Worker from the repository using the root `wrangler.toml`, or
-   deploy with Wrangler after installing it on an owner-controlled environment.
-4. Do not add custom domains, storage bindings, queues, databases, secrets, or
-   paid products in this initial phase.
-5. Test `/healthz` and `/api/status`. Confirm the response keeps all inference
-   and media-upload flags false.
-6. Review the Cloudflare dashboard billing/plan page after setup. Stop if any
-   paid plan or charge is shown.
+## Runtime and privacy boundaries
 
-No deployment is performed by CI. Do not paste API tokens, passwords, or
-account credentials into chat or GitHub.
+- The dashboard and photo editor are static browser assets.
+- Standard image editing and export happen on the user's device.
+- Optional person segmentation runs in a browser worker after explicit consent. It downloads a pinned MediaPipe runtime/WASM and model from external hosts on first use; the image itself is not uploaded, but MediaPipe may transmit API usage/performance metrics.
+- The server-side private inference worker and cloud provider adapter remain disabled.
+- No automatic image upload or silent cloud fallback is permitted.
+- The user's personal PC is not a server-side inference worker.
+- Video timeline editing and rendering are not deployed.
 
-## Runtime boundaries
-
-- Suitable: static dashboard, lightweight read-only API, project health/status.
-- Not suitable: Linux shell/daemon, long-running jobs, GPU workloads, AI model
-  inference, video rendering, or persistent local filesystem processing.
-- AI inference remains unavailable until a separate private worker is
-  provisioned or a cloud provider is explicitly approved.
-- No automatic media upload or cloud fallback is permitted.
-- The user's personal PC is not a worker.
-
-## Validation
-
-The Worker is deliberately small and has no external dependencies. Before
-deployment, validate JavaScript syntax and manually smoke-test both endpoints.
-A successful GitHub CI run does not prove that a Cloudflare deployment exists.
+Never paste Cloudflare API tokens, passwords, or account credentials into chat or GitHub.
