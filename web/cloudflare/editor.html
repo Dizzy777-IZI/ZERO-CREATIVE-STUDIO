@@ -1158,6 +1158,13 @@ async function runEditorSelfTest(){
 }
 
 $("quality").disabled=$("format").value==="image/png";
+const promptEditParams=new URLSearchParams(location.search);
+for(const key of ["brightness","contrast","saturation","warmth"]){
+ if(!promptEditParams.has(key))continue;
+ const value=Number(promptEditParams.get(key));
+ const bounds={brightness:[0,200],contrast:[0,200],saturation:[0,200],warmth:[-50,50]}[key];
+ if(Number.isFinite(value)&&value>=bounds[0]&&value<=bounds[1]){$(key).value=String(value);$(key).dispatchEvent(new Event("input",{bubbles:true}));}
+}
 updateLabels();
 $("brushSizeValue").textContent=$("brushSize").value+" px";
 $("clearRecovery").addEventListener("click",()=>void clearRecovery());
