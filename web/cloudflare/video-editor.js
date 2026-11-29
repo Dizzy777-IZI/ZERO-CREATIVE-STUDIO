@@ -43,8 +43,14 @@ function applyMetadata(){
  duration=resolved;
  $("start").max=String(duration);$("end").max=String(duration);$("start").value="0";$("end").value=String(duration);
  $("start").disabled=false;$("end").disabled=false;
+ const promptParams=new URLSearchParams(location.search);
+ const requestedStart=Number(promptParams.get("start")),requestedEnd=Number(promptParams.get("end"));
+ if(promptParams.has("start")&&promptParams.has("end")&&Number.isFinite(requestedStart)&&Number.isFinite(requestedEnd)&&requestedStart>=0&&requestedEnd<=duration&&requestedEnd-requestedStart>=MIN_CLIP_SECONDS){
+  $("start").value=String(requestedStart);$("end").value=String(requestedEnd);
+  $("start").dispatchEvent(new Event("input",{bubbles:true}));$("end").dispatchEvent(new Event("input",{bubbles:true}));
+ }
  $("meta").textContent=file.name+" · "+fmt(duration)+" · "+video.videoWidth+" × "+video.videoHeight;
- status("Clip ready. Set IN and OUT points, then preview or export.");update();return true;
+ status("Clip ready. Review IN/OUT points, then preview or export.");update();return true;
 }
 video.addEventListener("loadedmetadata",()=>{if(!video.videoWidth||!video.videoHeight){status("This video has no supported dimensions.");file=null;update();return;}applyMetadata();});
 video.addEventListener("durationchange",()=>{if(file&&duration===0)applyMetadata();});
