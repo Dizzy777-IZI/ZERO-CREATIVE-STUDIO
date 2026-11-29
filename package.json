@@ -5,7 +5,8 @@
   "description": "ZERO Creative Studio static workspace and Cloudflare Worker control plane",
   "scripts": {
     "deploy": "wrangler deploy",
-    "preview": "wrangler preview"
+    "preview": "wrangler preview",
+    "test": "node --test"
   },
   "devDependencies": {
     "wrangler": "^4.135.0"
