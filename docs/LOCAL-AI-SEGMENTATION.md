@@ -11,7 +11,7 @@ This v1 model is specifically trained for people and portrait-style images. It i
 ## Privacy and network boundary
 
 - The user must press **Detect person locally** before the AI runtime or model is requested.
-- The browser starts the same-origin `/ai/segmenter.worker.js` module worker.
+- The browser starts the same-origin classic `/ai/segmenter.worker.js` dedicated worker.
 - The selected image is rendered to a capped preview canvas and transferred to that same-origin worker using `ImageBitmap`.
 - The worker performs inference locally with MediaPipe Tasks Vision using the CPU delegate.
 - The only cross-origin downloads in this path are the pinned MediaPipe JS/WASM runtime and the pinned model file. Requests use GET, omit credentials, and send no photo bytes.
@@ -38,7 +38,7 @@ Model source and metadata identify it as a 256 × 256 FP16 selfie/person segment
 
 - The model itself is 249,537 bytes (~250 KB). The pinned MediaPipe 1.2.3 WASM runtime is much larger (the package's published WebAssembly artifacts are about 14.7 MB each); it is lazy-loaded only after explicit consent and a click on Detect person locally.
 - First-use download size is therefore not limited to the 250 KB model and depends on which WASM binary the browser selects.
-- Inference is isolated in a dedicated worker to avoid running the model synchronously on the editor's UI thread.
+- Inference is isolated in a classic dedicated worker to avoid running the model synchronously on the editor's UI thread. This is intentional: MediaPipe's Emscripten WASM loader uses `importScripts`, which is unavailable in module workers; a real Chromium run exposed `ModuleFactory not set` with the module-worker approach.
 - The inference input uses the editor's capped preview dimensions, not the original full-resolution file.
 - The worker transfers a one-byte-per-pixel confidence map back to the editor.
 - The editor stores the AI confidence map as a compact byte array and composites it with the manual vector brush layer.
