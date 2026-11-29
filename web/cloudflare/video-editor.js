@@ -56,8 +56,10 @@ $("export").addEventListener("click",async()=>{
    setTimeout(()=>URL.revokeObjectURL(downloadURL),30000);
    status("Clip exported locally · "+(blob.size/1024/1024).toFixed(2)+" MB.");
   };
-  recording=true;update();video.pause();video.currentTime=start;
-  await new Promise((resolve,reject)=>{const ready=()=>{video.removeEventListener("seeked",ready);resolve();};video.addEventListener("seeked",ready,{once:true});video.addEventListener("error",()=>reject(new Error("Could not seek to trim start.")),{once:true});});
+  recording=true;update();video.pause();
+  if(Math.abs(video.currentTime-start)>.02){
+   await new Promise((resolve,reject)=>{const ready=()=>{video.removeEventListener("seeked",ready);resolve();};const failed=()=>reject(new Error("Could not seek to trim start."));video.addEventListener("seeked",ready,{once:true});video.addEventListener("error",failed,{once:true});video.currentTime=start;});
+  }
   recorder.start(250);await video.play();status("Recording selected range in this browser…");
   const stopAt=()=>{if(video.currentTime>=end){video.pause();if(recorder.state!=="inactive")recorder.stop();video.removeEventListener("timeupdate",stopAt);}};
   video.addEventListener("timeupdate",stopAt);
