@@ -247,11 +247,17 @@ test("Chromium Creative Lab renders local generative artwork and composes a prom
   assert.match(await page.locator("#artStatus").textContent(), /seed 123456/);
   await page.locator("#subject").fill("a glass greenhouse above the clouds");
   await page.locator("#style").selectOption("Dreamlike surrealism");
+  await page.locator("#negative").fill("blurry, watermark, distorted details");
   await page.locator("#compose").click();
   const prompt = await page.locator("#promptOutput").textContent();
   assert.match(prompt, /glass greenhouse above the clouds/);
   assert.match(prompt, /Dreamlike surrealism/);
+  assert.match(prompt, /Avoid: blurry, watermark, distorted details/);
   assert.match(prompt, /9:16|16:9/);
+  await page.locator("#preset").selectOption("product");
+  assert.match(await page.locator("#promptOutput").textContent(), /luxury skincare bottle/);
+  await page.locator("#clearPrompt").click();
+  assert.equal(await page.locator("#subject").inputValue(), "");
   assert.deepEqual(errors, []);
   await page.close();
 });
