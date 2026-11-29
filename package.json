@@ -4,10 +4,11 @@
   "version": "0.1.0",
   "description": "ZERO Creative Studio static workspace and Cloudflare Worker control plane",
   "scripts": {
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "preview": "wrangler preview"
   },
   "devDependencies": {
-    "wrangler": "^4.68.0"
+    "wrangler": "^4.135.0"
   },
   "engines": {
     "node": ">=20"
