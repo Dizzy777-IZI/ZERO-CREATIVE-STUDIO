@@ -75,7 +75,7 @@ test("all local HTML asset and navigation references resolve inside the static w
   for (const pageName of pageNames) {
     const pageUrl = new URL(pageName, htmlDirectory);
     const page = readFileSync(pageUrl, "utf8");
-    const pattern = /\\b(href|src|poster)\\s*=\\s*["']([^"']+)["']/gi;
+    const pattern = /\b(href|src|poster)\s*=\s*["']([^"']+)["']/gi;
     for (const match of page.matchAll(pattern)) {
       const attribute = match[1].toLowerCase();
       const value = match[2].trim();
