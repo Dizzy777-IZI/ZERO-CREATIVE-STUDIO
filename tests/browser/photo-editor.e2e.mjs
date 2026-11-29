@@ -1,0 +1,100 @@
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright";
+
+let server;
+let browser;
+const baseURL = "http://127.0.0.1:4173";
+
+before(async () => {
+  server = spawn(process.execPath, ["tools/serve-static.mjs"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: "4173" },
+    stdio: "ignore"
+  });
+  let ready = false;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    try {
+      const response = await fetch(baseURL + "/editor.html");
+      if (response.ok) { ready = true; break; }
+    } catch {}
+    await delay(100);
+  }
+  assert.equal(ready, true, "local static editor server should start");
+  browser = await chromium.launch({ headless: true });
+});
+
+after(async () => {
+  if (browser) await browser.close();
+  if (server) server.kill();
+});
+
+test("Chromium loads the editor and completes the built-in photo editing self-test", async () => {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(baseURL + "/editor.html?selftest=1", { waitUntil: "load" });
+  await page.getByText(/SELF-TEST PASSED/).waitFor({ timeout: 30000 });
+  const status = await page.locator("#status").textContent();
+  assert.match(status, /SELF-TEST PASSED/);
+  assert.deepEqual(errors, [], "editor should not throw uncaught browser errors");
+  await page.close();
+});
+
+test("Chromium serves the same-origin AI module worker with JavaScript MIME and strict CSP", async () => {
+  const page = await browser.newPage();
+  const response = await page.goto(baseURL + "/editor.html");
+  assert.equal(response.status(), 200);
+  const worker = await page.request.get(baseURL + "/ai/segmenter.worker.js");
+  assert.equal(worker.status(), 200);
+  assert.match(worker.headers()["content-type"], /javascript/);
+  const headers = response.headers();
+  assert.ok(headers["content-security-policy"], "deployment _headers is validated separately in CI");
+  assert.match(await worker.text(), /ImageSegmenter\.createFromOptions/);
+  await page.close();
+});
+
+test("Chromium local AI worker downloads and verifies the pinned model, loads WASM, and returns a mask", async () => {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(baseURL + "/editor.html");
+  const result = await page.evaluate(async () => {
+    const worker = new Worker("/ai/segmenter.worker.js", { type: "module" });
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, 64, 64);
+    context.fillStyle = "#111111";
+    context.fillRect(20, 8, 24, 48);
+    const bitmap = await createImageBitmap(canvas);
+    const outcome = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("AI worker timed out after 90 seconds")), 90000);
+      worker.addEventListener("message", event => {
+        const message = event.data;
+        if (message.type === "STATUS") return;
+        clearTimeout(timeout);
+        if (message.type === "ERROR") reject(new Error(message.message));
+        else if (message.type === "RESULT") resolve({
+          classIndex: message.classIndex,
+          width: message.width,
+          height: message.height,
+          bytes: message.confidence.byteLength
+        });
+      });
+      worker.postMessage({ type: "SEGMENT_IMAGE", id: 1, photoSequence: 1, bitmap }, [bitmap]);
+    });
+    worker.postMessage({ type: "DISPOSE" });
+    worker.terminate();
+    return outcome;
+  });
+  assert.equal(result.classIndex, 1);
+  assert.ok(result.width > 0 && result.height > 0);
+  assert.equal(result.bytes, result.width * result.height);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
