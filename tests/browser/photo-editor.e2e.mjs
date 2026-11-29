@@ -98,3 +98,31 @@ test("Chromium local AI worker downloads and verifies the pinned model, loads WA
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test("Chromium mobile viewport keeps the photo editor usable without horizontal overflow", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await page.goto(baseURL + "/editor.html");
+  const dimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth,
+    editorLoaded: !!document.querySelector("#preview"),
+    controlsVisible: !!document.querySelector("#aiConsent")
+  }));
+  assert.equal(dimensions.document, dimensions.viewport);
+  assert.equal(dimensions.editorLoaded, true);
+  assert.equal(dimensions.controlsVisible, true);
+  await page.close();
+});
+
+test("Chromium opens the local single-clip video workspace and loads its editor script", async () => {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const response = await page.goto(baseURL + "/video.html");
+  assert.equal(response.status(), 200);
+  assert.equal(await page.title(), "Video Studio — ZERO");
+  assert.equal(await page.locator("#videoFile").getAttribute("accept"), "video/mp4,video/webm,video/ogg,video/quicktime");
+  assert.equal(await page.locator("#export").isDisabled(), true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
