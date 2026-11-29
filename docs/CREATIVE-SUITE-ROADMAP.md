@@ -11,7 +11,7 @@ Build one simple creative workspace with a prompt-first entry point and dedicate
 | Module | Target capability | Current repository state | Completion gate |
 |---|---|---|---|
 | Dashboard | One entry point, clear tool status, responsive navigation | Static dashboard exists | All links resolve, current feature status is truthful |
-| Prompt Studio | Natural-language direction, prompt templates, editable plan, route into tools | Deterministic parser supports a small set of photo adjustments and video trim; bilingual parser improvements are in progress | Unit tests for supported grammar, clear rejection for unsupported requests, no false AI claims |
+| Prompt Studio | Natural-language direction, prompt templates, editable plan, route into tools | Deterministic parser supports basic English/Indonesian photo adjustments and video trim; automated parser tests added, awaiting CI execution | Unit tests for supported grammar, clear rejection for unsupported requests, no false AI claims |
 | Photo Studio | Adjustments, crop/transform, masks, undo/redo, export | Browser-local editor exists; manual mask and optional person segmentation are implemented | Real-device QA for import, editing, masking, export, recovery and memory limits |
 | Creative Lab | Local procedural art and prompt composition | Canvas-based procedural artwork and prompt composer exist | Seed reproducibility, export QA, accessibility and mobile QA |
 | AI image generation | Text-to-image, image variations, inpainting, background/object editing, upscale | Not connected; no inference engine enabled | Select a legally usable model, verify browser/hardware requirements, run actual local inference, document limits |
@@ -75,7 +75,7 @@ Build one simple creative workspace with a prompt-first entry point and dedicate
 
 ## Current next actions
 
-1. Validate the new bilingual prompt parser with automated tests.
+1. Run the newly added bilingual prompt parser tests in CI and fix any failures.
 2. Re-run the full CI suite on the latest PR head.
 3. Resolve the Chromium video metadata/export failure if it persists.
 4. Verify and publish a Preview for the latest commit.
