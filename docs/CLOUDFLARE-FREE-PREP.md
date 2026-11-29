@@ -84,7 +84,9 @@ Never paste API tokens, passwords, or account credentials into chat or GitHub.
 
 ## Privacy and runtime boundaries
 
-- Static editor pages and Prompt Studio process user input in the browser; no automatic media upload or external AI call exists.\n- The Worker adds CSP, HSTS, frame-denial, MIME-sniffing, referrer, and Permissions-Policy headers to static and API responses.\n- `connect-src 'self'` prevents these static tools from silently calling third-party endpoints.
+- Static editor pages and Prompt Studio process user input in the browser; no automatic media upload or external AI call exists.
+- The Worker adds CSP, HSTS, frame-denial, MIME-sniffing, referrer, and Permissions-Policy headers to static and API responses.
+- `connect-src 'self'` prevents these static tools from silently calling third-party endpoints.
 - Public status endpoints must never expose credentials, personal data, user media, job payloads, or private metadata.
 - Private/sensitive media must never be routed to cloud.
 - The user's personal PC is not a worker.
