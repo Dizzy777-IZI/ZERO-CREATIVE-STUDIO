@@ -88,6 +88,10 @@ test("all local HTML asset and navigation references resolve inside the static w
       }
       if (target.protocol !== "file:") continue;
       assert.ok(
+        target.href.startsWith(htmlDirectory.href),
+        pageName + " references a local path outside the static workspace: " + value
+      );
+      assert.ok(
         existsSync(target),
         pageName + " references a missing local asset: " + value
       );
