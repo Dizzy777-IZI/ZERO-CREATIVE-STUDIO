@@ -68,7 +68,6 @@ test("all creative tools provide a consistent route back to the unified workspac
 
 test("all local HTML asset and navigation references resolve inside the static workspace", async () => {
   const { readdirSync, existsSync } = await import("node:fs");
-  const { fileURLToPath } = await import("node:url");
   const htmlDirectory = new URL("../web/cloudflare/", import.meta.url);
   const pageNames = readdirSync(htmlDirectory).filter((name) => name.endsWith(".html"));
   assert.ok(pageNames.length > 0, "static workspace contains HTML entry points");
@@ -76,24 +75,22 @@ test("all local HTML asset and navigation references resolve inside the static w
   for (const pageName of pageNames) {
     const pageUrl = new URL(pageName, htmlDirectory);
     const page = readFileSync(pageUrl, "utf8");
-    for (const attribute of ["href", "src", "poster"]) {
-      const pattern = new RegExp(attribute + String.raw`\\s*=\\s*["']([^"']+)["']`, "gi");
-      for (const match of page.matchAll(pattern)) {
-        const value = match[1].trim();
-        if (!value || /^(?:[a-z][a-z0-9+.-]*:|\\/\\/)/i.test(value)) continue;
-        let target;
-        try {
-          target = new URL(value, pageUrl);
-        } catch {
-          assert.fail(pageName + " contains an invalid local " + attribute + " URL: " + value);
-        }
-        if (target.protocol !== "file:") continue;
-        assert.ok(
-          existsSync(fileURLToPath(target)),
-          pageName + " references a missing local asset: " + value
-        );
+    const pattern = /\\b(href|src|poster)\\s*=\\s*["']([^"']+)["']/gi;
+    for (const match of page.matchAll(pattern)) {
+      const attribute = match[1].toLowerCase();
+      const value = match[2].trim();
+      if (!value || /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith("//")) continue;
+      let target;
+      try {
+        target = new URL(value, pageUrl);
+      } catch {
+        assert.fail(pageName + " contains an invalid local " + attribute + " URL: " + value);
       }
+      if (target.protocol !== "file:") continue;
+      assert.ok(
+        existsSync(target),
+        pageName + " references a missing local asset: " + value
+      );
     }
   }
 });
-
