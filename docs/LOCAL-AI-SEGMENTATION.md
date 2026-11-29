@@ -49,3 +49,9 @@ Model source and metadata identify it as a 256 × 256 FP16 selfie/person segment
 The security policy intentionally permits only the pinned runtime host and Google model host for this feature. Do not add broad remote origins, cloud inference endpoints, image uploads, analytics, or telemetry to this path without a separate privacy and security review.
 
 The AI result is a starting selection, not a guaranteed perfect cutout. Refine hair, transparent objects, overlapping subjects, and difficult edges with the existing manual tools.
+
+## Scope and verification status
+
+This is a **browser-local editor capability**, not the separately managed Private Local-Inference Engine in the dual-engine architecture. It consumes the user's browser CPU/memory and requires first-use network downloads for the pinned runtime, WASM, and model. The image is processed inside the browser; MediaPipe usage/performance metrics may still be sent to Google after the user's explicit consent.
+
+The source tests include Node VM simulations with a mocked MediaPipe runtime/model, including valid-mask conversion, resource disposal, and oversized-stream rejection. GitHub Actions and Wrangler dry-run passed for the current PR head. These checks do **not** verify a real browser download, CORS/CSP behavior, actual model execution, browser compatibility, or inference performance. Those remain Preview browser-QA gates.
