@@ -1,25 +1,37 @@
 # ZERO Creative Studio
 
 **Owner:** Dizzy777-IZI  
-**Visibility:** Private  
-**Purpose:** AI-assisted production workspace for photo, video, graphic design, and social-media content.
+**Visibility:** Public  
+**Purpose:** A privacy-first creative workspace for photo, video, graphic design, and social-media production.
 
 ## Mission
 
 Turn creative briefs into reviewable, high-quality deliverables through repeatable workflows, careful quality control, and honest reporting of what was actually created and verified.
 
-## Dual-engine strategy
+## Processing architecture
 
-ZERO is designed around two complementary processing paths:
+ZERO's planned server-side architecture has two engines:
 
-- **Cloud Engine:** optional hosted generative services for capabilities that benefit from large hosted models or specialized APIs.
-- **Private Local-Inference Engine:** models execute on a separately managed, owner-controlled worker. This does not require installing AI runtimes or consuming RAM/VRAM on the owner's PC.
+- **Cloud Engine:** optional hosted generative services for capabilities that benefit from large hosted models or specialized APIs. It is disabled and no provider is configured.
+- **Private Local-Inference Engine:** models execute on a separately managed, owner-controlled worker. This worker is not provisioned.
 
-Private processing is the default. Source media must not be sent to a cloud provider without explicit per-job consent, and there is no silent cloud fallback. "Offline inference" means the private worker can run inference without outbound internet after provisioning; the complete job submission workflow still requires a controlled private connection.
+Source media must not be sent to a cloud provider without explicit per-job consent. There is no silent cloud fallback. "Offline inference" refers only to a provisioned private worker running without outbound internet during inference; it does not mean the complete web application works without a network.
 
-**Current infrastructure mode: Rp0/month.** Both engines are disabled in the runtime routing configuration. Cloudflare Pages + Workers is the temporary target for a static dashboard and lightweight read-only control API only. It is not a Linux VPS or an AI inference host. Real model inference remains unavailable until a separately managed worker or explicitly approved cloud provider is provisioned.
+The current photo editor also has a separate **browser-local processing path**. Its optional person-segmentation feature runs in the browser using a same-origin worker after the user explicitly consents. The pinned MediaPipe runtime/WASM and model are downloaded from external hosts on first use; the image itself is processed on-device and is not uploaded to ZERO or Google. MediaPipe may send API usage/performance metrics to Google. This browser feature is not the separately managed Private Local-Inference Engine and does not enable the server-side routing engines.
 
-See [Dual-Engine Architecture](docs/DUAL-ENGINE-ARCHITECTURE.md), [Routing Policy](ai-workflows/engine-routing.yaml), [Implementation Roadmap](docs/DUAL-ENGINE-ROADMAP.md), and [Cloudflare Free Preparation](docs/CLOUDFLARE-FREE-PREP.md).
+## Current status — 29 November 2026
+
+- Repository visibility is **Public**.
+- PR [#14](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/pull/14) is an open draft from `feat/serve-static-photo-editor` to `main`. Its latest recorded head is `3225f157526aba173de7c3b701547001dc3c5917`.
+- Cloudflare's GitHub integration recorded a successful **Preview build and deployment** for that commit. [Open the Preview](https://feat-serve-static-photo-editor-zero-creative-studio.jayagitasuryacandra98.workers.dev).
+- The Preview serves the static dashboard and photo editor through the Worker's `ASSETS` binding. The Worker exposes read-only `GET/HEAD /healthz` and `GET/HEAD /api/status` endpoints; writes, media uploads, and server-side inference are not enabled.
+- The browser photo editor includes local adjustments, creative looks, crop/rotate/flip, resize, undo/redo, manual masking, export, and optional person segmentation. The AI feature is portrait/person-only, requires explicit consent, and downloads a pinned runtime/model on first use.
+- GitHub Actions passed on Python 3.11 and 3.12, including routing tests, Worker smoke tests, editor safety tests, and Wrangler bundle dry-run validation.
+- The Preview has not yet passed a live browser end-to-end test in this audit. Actual model download/inference, browser compatibility, and the Cloudflare account's billing-plan state remain unverified.
+- PR #14 has **not** been merged. No Production deployment was performed as part of this work.
+- The separate private inference worker, hosted cloud engine, job queue/orchestrator, video timeline/rendering pipeline, and production creative pipeline are not deployed. The two server-side engines remain disabled under the Rp0/month constraint.
+
+See [Dual-Engine Architecture](docs/DUAL-ENGINE-ARCHITECTURE.md), [Routing Policy](ai-workflows/engine-routing.yaml), [Implementation Roadmap](docs/DUAL-ENGINE-ROADMAP.md), [Cloudflare Worker Build Contract](docs/CLOUDFLARE-WORKER-BUILD.md), and [Local AI Segmentation](docs/LOCAL-AI-SEGMENTATION.md).
 
 ## Workstreams
 
@@ -37,14 +49,11 @@ See [Dual-Engine Architecture](docs/DUAL-ENGINE-ARCHITECTURE.md), [Routing Polic
 ├── AGENTS.md
 ├── README.md
 ├── docs/
-│   ├── CLOUDFLARE-FREE-PREP.md
-│   ├── DUAL-ENGINE-ARCHITECTURE.md
-│   └── DUAL-ENGINE-ROADMAP.md
 ├── infra/
 ├── src/
 │   ├── cloudflare/worker.js
 │   └── zero_router/
-├── web/cloudflare/index.html
+├── web/cloudflare/
 ├── wrangler.toml
 ├── tests/
 ├── tools/
@@ -56,15 +65,11 @@ Directories receive executable implementation as concrete workflows and tools ar
 
 ## Production principles
 
-1. Inspect the brief, source assets, metadata, project instructions, and available tools before making changes.
+1. Inspect the brief, source assets, metadata, project instructions, dependencies, and available tools before making changes.
 2. Preserve original media; write derivatives and exports separately.
 3. Match the requested platform, format, language, and creative direction.
 4. Distinguish actual edits from generative reconstruction and recommendations.
 5. Respect privacy, licensing, copyright, and commercial usage rights.
 6. Verify current platform specifications when exact technical limits matter.
-7. Never claim an edit, render, build, test, or runtime behavior was completed unless it was actually performed and checked.
-8. Do not describe a workflow as offline unless all required models and dependencies run locally on the designated worker.
-
-## Current status
-
-Architecture and the privacy-first routing baseline are merged into `main`. Phase B includes a versioned job manifest, YAML policy loader, and schema/config validation. The expanded test suite passed in GitHub Actions on Python 3.11 and 3.12 (15 tests across the routing, job-schema, and config suites). Both engines are explicitly disabled under the current Rp0/month constraint. Cloudflare dashboard and Worker starter files are prepared in a feature branch; no Cloudflare account, project, Worker, or Pages deployment exists yet. No GPU worker, model runtime, job queue, production photo/video pipeline, or rendering service is deployed. See [the roadmap](docs/DUAL-ENGINE-ROADMAP.md).
+7. Never claim an edit, render, build, test, deployment, or runtime behavior was completed unless it was actually performed and checked.
+8. Do not describe a workflow as offline unless all required models, runtimes, and dependencies have been verified on the designated compute.
