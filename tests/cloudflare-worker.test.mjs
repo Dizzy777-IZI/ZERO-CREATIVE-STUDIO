@@ -14,7 +14,7 @@ const worker = sandbox.__worker;
 const assets = {
   async fetch(request) {
     const path = new URL(request.url).pathname;
-    if (["/", "/index.html", "/editor.html", "/video-editor.html"].includes(path)) {
+    if (["/", "/index.html", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"].includes(path)) {
       return new Response("<!doctype html><title>ZERO</title>", {
         headers: { "content-type": "text/html; charset=utf-8" }
       });
@@ -48,7 +48,7 @@ test("GET /api/status reports fail-closed Rp0 capabilities", async () => {
 });
 
 test("static studio pages are served through ASSETS with security headers", async () => {
-  for (const path of ["/", "/index.html", "/editor.html", "/video-editor.html"]) {
+  for (const path of ["/", "/index.html", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"]) {
     const response = await worker.fetch(new Request("https://zero.test" + path), env);
     assert.equal(response.status, 200, path);
     assert.ok(response.headers.get("content-type").includes("text/html"), path);
@@ -60,9 +60,11 @@ test("static studio pages are served through ASSETS with security headers", asyn
 });
 
 test("non-GET API requests and unsupported static methods are rejected", async () => {
-  const methodResponse = await worker.fetch(new Request("https://zero.test/healthz", { method: "POST" }), env);
-  assert.equal(methodResponse.status, 405);
-  assert.deepEqual(await methodResponse.json(), { error: "method_not_allowed" });
+  for (const path of ["/healthz", "/api/status"]) {
+    const methodResponse = await worker.fetch(new Request("https://zero.test" + path, { method: "POST" }), env);
+    assert.equal(methodResponse.status, 405, path);
+    assert.deepEqual(await methodResponse.json(), { error: "method_not_allowed" }, path);
+  }
 
   const staticMethodResponse = await worker.fetch(new Request("https://zero.test/editor.html", { method: "POST" }), env);
   assert.equal(staticMethodResponse.status, 405);
