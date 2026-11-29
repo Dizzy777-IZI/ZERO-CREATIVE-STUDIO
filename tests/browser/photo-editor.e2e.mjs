@@ -79,14 +79,19 @@ test("Chromium local AI worker downloads and verifies the pinned model, loads WA
         if (message.type === "STATUS") return;
         clearTimeout(timeout);
         if (message.type === "ERROR") reject(new Error(message.message));
-        else if (message.type === "RESULT") resolve({
-          classIndex: message.classIndex,
-          width: message.width,
-          height: message.height,
-          bytes: message.confidence.byteLength,
-          min: Math.min(...new Uint8Array(message.confidence)),
-          max: Math.max(...new Uint8Array(message.confidence))
-        });
+        else if (message.type === "RESULT") {
+          const values = new Uint8Array(message.confidence);
+          let min = 255, max = 0;
+          for (const value of values) { if (value < min) min = value; if (value > max) max = value; }
+          resolve({
+            classIndex: message.classIndex,
+            width: message.width,
+            height: message.height,
+            bytes: message.confidence.byteLength,
+            min,
+            max
+          });
+        }
       });
       worker.postMessage({ type: "SEGMENT_IMAGE", id: 1, photoSequence: 1, bitmap }, [bitmap]);
     });
