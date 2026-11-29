@@ -25,11 +25,11 @@ const JSON_SECURITY_HEADERS = Object.freeze({
   "cross-origin-resource-policy": "same-origin"
 });
 
-function json(body, status = 200) {
+function json(body, status = 200, headOnly = false) {
   const headers = new Headers(JSON_SECURITY_HEADERS);
   headers.set("content-type", "application/json; charset=utf-8");
   headers.set("cache-control", "no-store");
-  return new Response(JSON.stringify(body, null, 2), { status, headers });
+  return new Response(headOnly ? null : JSON.stringify(body, null, 2), { status, headers });
 }
 
 export default {
@@ -39,15 +39,15 @@ export default {
       return json({ error: "method_not_allowed" }, 405);
     }
     if (url.pathname === "/healthz") {
-      return json({ status: "ok", service: SERVICE });
+      return json({ status: "ok", service: SERVICE }, 200, request.method === "HEAD");
     }
     if (url.pathname === "/api/status") {
-      return json(STATUS);
+      return json(STATUS, 200, request.method === "HEAD");
     }
     if (env?.ASSETS && typeof env.ASSETS.fetch === "function") {
       const assetResponse = await env.ASSETS.fetch(request);
       if (assetResponse.status === 404) {
-        return json({ error: "not_found" }, 404);
+        return json({ error: "not_found" }, 404, request.method === "HEAD");
       }
       return assetResponse;
     }
