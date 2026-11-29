@@ -21,6 +21,12 @@ const assets = {
         headers: { "content-type": "text/html; charset=utf-8" }
       });
     }
+    if (path === "/ai/segmenter.worker.js") {
+      return new Response("static:" + path, {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      });
+    }
     return new Response("Not Found", { status: 404 });
   }
 };
@@ -63,6 +69,11 @@ test("static dashboard and photo editor requests are served by the asset binding
   const editor = await worker.fetch(new Request("https://zero.test/editor.html"), { ASSETS: assets });
   assert.equal(editor.status, 200);
   assert.equal(await editor.text(), "static:/editor.html");
+
+  const aiWorker = await worker.fetch(new Request("https://zero.test/ai/segmenter.worker.js"), { ASSETS: assets });
+  assert.equal(aiWorker.status, 200);
+  assert.match(aiWorker.headers.get("content-type"), /javascript/);
+  assert.equal(await aiWorker.text(), "static:/ai/segmenter.worker.js");
 });
 
 test("Worker-generated JSON responses carry restrictive security headers", async () => {
