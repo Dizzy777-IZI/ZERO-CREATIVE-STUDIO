@@ -12,8 +12,14 @@ test("Cloudflare Worker config serves the studio static files", () => {
   assert.match(wrangler, /^directory\s*=\s*"\.\/web\/cloudflare"$/m);
 });
 
-test("Cloudflare deploy script is pinned to the local Wrangler dependency", () => {
+test("Cloudflare deploy and preview scripts use the local Wrangler dependency", () => {
   assert.equal(pkg.scripts.deploy, "wrangler deploy");
+  assert.equal(pkg.scripts.preview, "wrangler preview");
   assert.ok(pkg.devDependencies.wrangler);
+  const minimum = pkg.devDependencies.wrangler.match(/\d+\.\d+\.\d+/)?.[0];
+  assert.ok(minimum, "Wrangler dependency must declare a minimum version");
+  const [major, minor] = minimum.split(".").map(Number);
+  assert.ok(major > 4 || (major === 4 && minor >= 135),
+    "Worker Preview requires Wrangler 4.135.0 or newer");
   assert.equal(pkg.engines.node, ">=20");
 });
