@@ -13,7 +13,7 @@ This repository's Worker is a read-only control plane. The checked-in Worker ser
 - Deploy command: `npm run deploy`
 - Build command: leave empty (no separate compile step)
 - Version command: leave empty unless Cloudflare requires a supported default
-- Preview Builds: the Cloudflare GitHub integration produced a successful branch Preview for PR #14 commit `3225f15`; the branch has since advanced to `91d0ecc`, and a newer Preview for that exact head is not yet confirmed. Retain branch-only Preview behavior while PR #14 is under review. The exact dashboard toggles and billing plan have not been independently inspected.
+- Preview Builds: the Cloudflare GitHub integration produced a successful branch Preview for PR #14 commit `3225f15`; the branch has since advanced beyond that commit, and a newer Preview for the current head is not yet confirmed. Retain branch-only Preview behavior while PR #14 is under review. The exact dashboard toggles and billing plan have not been independently inspected.
 
 The root `package.json` pins Wrangler and defines the deploy script. Cloudflare must install project dependencies before running the deploy command. CI runs the same deploy script with `--dry-run`, which validates the bundle without publishing it.
 
@@ -26,4 +26,4 @@ The root `package.json` pins Wrangler and defines the deploy script. Cloudflare 
 5. Confirm the Worker deployment in the correct Cloudflare account and inspect its build log.
 6. Confirm the account remains on the Free plan. Stop if the dashboard requires an upgrade, payment method, or paid add-on.
 
-Cloudflare's GitHub integration last reported a successful branch Preview build and deployment for commit `3225f15` on 28 November 2026. The current branch head is `91d0ecc`; no matching newer deployment record has been confirmed. This is not a Production deployment and does not prove browser-level functionality or confirm the account billing plan. The account owner must verify the dashboard settings and billing state before further configuration. Never commit API tokens, passwords, or Cloudflare credentials.
+Cloudflare's GitHub integration last reported a successful branch Preview build and deployment for commit `3225f15` on 28 November 2026. The branch has advanced since that deployment; no matching newer deployment record has been confirmed. This is not a Production deployment and does not prove browser-level functionality or confirm the account billing plan. The account owner must verify the dashboard settings and billing state before further configuration. Never commit API tokens, passwords, or Cloudflare credentials.
