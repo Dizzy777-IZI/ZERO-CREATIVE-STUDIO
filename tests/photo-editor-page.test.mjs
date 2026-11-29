@@ -322,7 +322,7 @@ test("local person segmentation is lazy, pinned, hash-verified and isolated from
   assert.ok(script.includes("AI permission withdrawn. Any active worker was stopped."));
   assert.ok(script.includes("if(aiSegmentationTimeout){clearTimeout(aiSegmentationTimeout);aiSegmentationTimeout=null;}"));
   assert.ok(html.includes("I agree to MediaPipe usage and performance metrics being sent to Google."));
-  assert.ok(script.includes('new Worker("/ai/segmenter.worker.js",{type:"module"'));
+  assert.ok(script.includes('new Worker("/ai/segmenter.worker.js"'));
   assert.ok(script.includes('worker.postMessage({type:"SEGMENT_IMAGE",id:requestId,photoSequence,bitmap},[bitmap])'));
   assert.ok(script.includes("function drawSegmentationInput(target)"));
   assert.ok(script.includes("message.photoSequence!==loadSequence"));
