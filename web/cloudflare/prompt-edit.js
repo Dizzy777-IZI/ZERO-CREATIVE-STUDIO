@@ -5,9 +5,9 @@ const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 function photoPlan(text){
  const out={},notes=[];
  for(const key of ["brightness","contrast","saturation"]){
-  const by=new RegExp("(?:increase|raise|boost|decrease|lower|reduce)\\s+"+key+"\\s+by\\s+([+-]?\\d+(?:\\.\\d+)?)\\s*%?","i").exec(text);
+  const by=new RegExp("(increase|raise|boost|decrease|lower|reduce)\\s+"+key+"\\s+by\\s+([+-]?\\d+(?:\\.\\d+)?)\\s*%?","i").exec(text);
   const to=new RegExp(key+"\\s+(?:to\\s*)?([+-]?\\d+(?:\\.\\d+)?)\\s*%?","i").exec(text);
-  if(by){const sign=/(?:decrease|lower|reduce)\\s+$/i.test(text.slice(Math.max(0,by.index-12),by.index))?-1:1;out[key]=clamp(100+sign*Math.abs(Number(by[1])),0,200);}
+  if(by){const sign=/(?:decrease|lower|reduce)/i.test(by[1])?-1:1;out[key]=clamp(100+sign*Math.abs(Number(by[2])),0,200);}
   else if(to)out[key]=clamp(Number(to[1]),0,200);
  }
  const warmth=/(?:warmth|temperature)\\s*(?:to|by)?\\s*([+-]?\\d+(?:\\.\\d+)?)/i.exec(text);
