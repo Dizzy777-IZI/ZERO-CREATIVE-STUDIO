@@ -8,9 +8,9 @@ This roadmap tracks implementation gates, not promises or assumed completion.
 | B | Routing core, job schema, and config integration | Deterministic router, validated job schema, config-driven capabilities, and unit tests | Complete — merged to main; CI passed on Python 3.11 and 3.12 |
 | C1 | Oracle Always Free preparation | OCI profile, strict zero-cost guardrails, and documentation validated | Complete — PR #4 merged; no OCI resources created |
 | C2 | Private inference worker | Server selected, model licenses checked, health and offline-inference tests pass | Blocked — no separate inference worker or GPU budget |
-| C3 | Cloudflare free control plane | Static dashboard and read-only status Worker pass validation; owner deploys under Free plan | In preparation — deployment not live-verified |
-| D1 | Browser photo editor | Local photo adjustments, preview, export, privacy checks | Implemented in main; manual browser QA pending |
-| D2 | Browser video editor | Local video preview, trim range, WebM export, privacy checks | Implemented on feature branch; CI/manual QA pending |
+| C3 | Cloudflare free control plane | Static dashboard assets served by named Worker; API and Wrangler bundle validated; owner deploys under Free plan | Implemented on PR branch; Cloudflare live deployment still unverified |
+| D1 | Browser photo editor | Local photo adjustments, preview, export, privacy checks | Implemented in main; controlled Chromium checks passed; responsive UI refreshed on PR branch |
+| D2 | Browser video editor | Local video preview, trim range, WebM export, privacy checks | Implemented on PR branch; controlled Chromium export checks passed; responsive UI refreshed |
 | D3 | AI editing adapter contract | Job contract, privacy gates, engine-disabled behavior, capability reporting | Specified; executable adapter not connected |
 | E | Orchestration | Queue, progress, cancellation, previews, and exports tested end-to-end | Planned |
 | F | Production hardening | Auth, quotas, retention, monitoring, backup, security and recovery tests pass | Planned |
