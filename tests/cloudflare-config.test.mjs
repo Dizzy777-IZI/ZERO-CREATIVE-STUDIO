@@ -28,3 +28,10 @@ test("Cloudflare deploy and preview scripts use the local Wrangler dependency", 
     "Worker Preview requires Wrangler 4.135.0 or newer");
   assert.equal(pkg.engines.node, ">=20");
 });
+
+test("repository ignores Wrangler output and local environment secrets", () => {
+  const gitignore = readFileSync(new URL("../.gitignore", import.meta.url), "utf8");
+  for (const expected of [".wrangler/", ".dev.vars*", ".env.*", "!.env.example"]) {
+    assert.ok(gitignore.includes(expected), ".gitignore must contain " + expected);
+  }
+});
