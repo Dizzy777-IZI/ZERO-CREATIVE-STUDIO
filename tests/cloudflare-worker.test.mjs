@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { Script, runInNewContext } from "node:vm";
 
 const source = readFileSync(new URL("../src/cloudflare/worker.js", import.meta.url), "utf8");
-const moduleSource = source.replace(/\\bexport default\\s+/, "globalThis.__worker = ");
+const moduleSource = source.replace("export default {", "globalThis.__worker = {");
 assert.notEqual(moduleSource, source, "Cloudflare Worker default export exists");
 assert.doesNotThrow(() => new Script(moduleSource), "Cloudflare Worker entrypoint parses");
 
@@ -27,11 +27,11 @@ const env = { ASSETS: assets };
 test("GET /healthz returns a valid no-store health response with security headers", async () => {
   const response = await worker.fetch(new Request("https://zero.test/healthz"), env);
   assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type"), /application\\/json/);
+  assert.ok(response.headers.get("content-type").includes("application/json"));
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal(response.headers.get("x-frame-options"), "DENY");
-  assert.match(response.headers.get("content-security-policy"), /default-src 'self'/);
+  assert.ok(response.headers.get("content-security-policy").includes("default-src 'self'"));
   assert.deepEqual(await response.json(), { status: "ok", service: "zero-creative-studio" });
 });
 
@@ -51,11 +51,11 @@ test("static studio pages are served through ASSETS with security headers", asyn
   for (const path of ["/", "/index.html", "/editor.html", "/video-editor.html"]) {
     const response = await worker.fetch(new Request("https://zero.test" + path), env);
     assert.equal(response.status, 200, path);
-    assert.match(response.headers.get("content-type"), /text\\/html/, path);
+    assert.ok(response.headers.get("content-type").includes("text/html"), path);
     assert.equal(response.headers.get("cache-control"), "no-cache", path);
     assert.equal(response.headers.get("x-content-type-options"), "nosniff", path);
     assert.equal(response.headers.get("x-frame-options"), "DENY", path);
-    assert.match(response.headers.get("permissions-policy"), /camera=\\(\\)/, path);
+    assert.ok(response.headers.get("permissions-policy").includes("camera=()"), path);
   }
 });
 
