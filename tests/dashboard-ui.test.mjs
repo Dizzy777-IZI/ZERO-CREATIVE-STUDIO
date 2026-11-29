@@ -14,7 +14,7 @@ test("studio dashboard exposes working local editors and prompt studio", () => {
 });
 
 test("dashboard markup contains no literal escaped newlines", () => {
-  assert.doesNotMatch(html, /\\\\n\\s*</);
+  assert.doesNotMatch(html, /\\n\s*</);
 });
 
 test("dashboard communicates actual disabled AI and upload state", () => {
