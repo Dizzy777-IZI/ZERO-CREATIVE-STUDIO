@@ -4,7 +4,9 @@ import { Script, runInNewContext } from "node:vm";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 
-const html = await readFile(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");\nconst landing = await readFile(new URL("../web/cloudflare/index.html", import.meta.url), "utf8");\nconst readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+const html = await readFile(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
+const landing = await readFile(new URL("../web/cloudflare/index.html", import.meta.url), "utf8");
+const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
 const wrangler = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
 const securityHeaders = await readFile(new URL("../web/cloudflare/_headers", import.meta.url), "utf8");
 const localAIWorker = await readFile(new URL("../web/cloudflare/ai/segmenter.worker.js", import.meta.url), "utf8");
