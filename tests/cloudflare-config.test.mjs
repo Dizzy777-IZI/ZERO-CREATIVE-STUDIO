@@ -5,11 +5,15 @@ import { readFileSync } from "node:fs";
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
-test("Cloudflare Worker config serves the studio static files", () => {
-  assert.match(wrangler, /^name\s*=\s*"zero-creative-studio"$/m);
-  assert.match(wrangler, /^main\s*=\s*"src\/cloudflare\/worker\.js"$/m);
-  assert.match(wrangler, /^\[assets\]$/m);
-  assert.match(wrangler, /^directory\s*=\s*"\.\/web\/cloudflare"$/m);
+test("Cloudflare Worker config serves static assets through the hardened Worker", () => {
+  for (const expected of [
+    'name = "zero-creative-studio"',
+    'main = "src/cloudflare/worker.js"',
+    '[assets]',
+    'directory = "./web/cloudflare"',
+    'binding = "ASSETS"',
+    'run_worker_first = true'
+  ]) assert.ok(wrangler.includes(expected), "wrangler.toml must contain " + expected);
 });
 
 test("Cloudflare deploy and preview scripts use the local Wrangler dependency", () => {

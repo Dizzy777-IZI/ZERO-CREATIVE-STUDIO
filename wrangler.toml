@@ -5,3 +5,5 @@ workers_dev = true
 
 [assets]
 directory = "./web/cloudflare"
+binding = "ASSETS"
+run_worker_first = true
