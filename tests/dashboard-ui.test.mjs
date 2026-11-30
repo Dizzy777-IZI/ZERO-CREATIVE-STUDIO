@@ -118,3 +118,9 @@ test("static workspace pages keep unique IDs and valid explicit label targets", 
   }
 });
 
+test("shared styles preserve the hidden attribute on explicitly displayed media elements", () => {
+  const styles = readFileSync(new URL("../web/cloudflare/studio.css", import.meta.url), "utf8");
+  assert.match(styles, /\.editor-canvas\{display:block/);
+  assert.match(styles, /\.editor-video\{display:block/);
+  assert.match(styles, /\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;?\s*\}/);
+});
