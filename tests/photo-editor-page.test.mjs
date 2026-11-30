@@ -48,7 +48,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
     getElementById(id) { return elements[id]; },
     createElement() { throw new Error("Unexpected DOM element creation"); }
   };
-  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)?.[1];
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(script, "inline editor script exists");
   new Script(script).runInNewContext({
     document,
