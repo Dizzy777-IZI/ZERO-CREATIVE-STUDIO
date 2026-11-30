@@ -49,10 +49,14 @@
 <div id="controls" hidden>
 <div class="editor-section">
 <h3>Color</h3>
-<p class="editor-hint" id="filterSupport" hidden>Browser ini tidak mendukung filter Canvas 2D. Koreksi brightness, contrast, dan saturation dinonaktifkan agar perubahan tidak diam-diam hilang saat ekspor. Rotasi, pembalikan, dan ekspor PNG tetap tersedia.</p>
+<p class="editor-hint" id="filterSupport" hidden>Browser ini tidak mendukung filter Canvas 2D. Koreksi brightness, contrast, dan saturation dinonaktifkan agar perubahan tidak diam-diam hilang saat ekspor. Rotasi, pembalikan, crop rasio, dan ekspor PNG tetap tersedia.</p>
 <div class="editor-field"><label for="brightness">Brightness <span class="editor-value" id="brightnessValue">100%</span></label><input id="brightness" type="range" min="0" max="200" value="100"></div>
 <div class="editor-field"><label for="contrast">Contrast <span class="editor-value" id="contrastValue">100%</span></label><input id="contrast" type="range" min="0" max="200" value="100"></div>
 <div class="editor-field"><label for="saturation">Saturation <span class="editor-value" id="saturationValue">100%</span></label><input id="saturation" type="range" min="0" max="200" value="100"></div>
+</div>
+<div class="editor-section">
+<h3>Composition</h3>
+<div class="editor-field"><label for="cropRatio">Crop ratio</label><select id="cropRatio" class="editor-select"><option value="original">Original</option><option value="1">Square · 1:1</option><option value="0.8">Portrait · 4:5</option><option value="1.7777777778">Landscape · 16:9</option></select><p class="editor-hint">Potong tengah secara non-destruktif. Bisa diubah atau dibatalkan kapan saja.</p></div>
 </div>
 <div class="editor-section">
 <h3>History & Export</h3>
@@ -71,7 +75,7 @@
 </div>
 </aside>
 </section>
-<p class="bottom-note">Privasi: foto diproses langsung di browser dan tidak diunggah. Retouch AI, penghapusan objek, layer, dan crop belum tersedia di alat ini.</p>
+<p class="bottom-note">Privasi: foto diproses langsung di browser dan tidak diunggah. Retouch AI, penghapusan objek, dan layer belum tersedia di alat ini.</p>
 </main>
 </div>
 <script>
@@ -81,15 +85,15 @@
   const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000;
   const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation"],compareButton=document.getElementById("compareOriginal"),undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo");
   const HISTORY_LIMIT=40;
-  let sourceImage=null,sourceUrl=null,rotation=0,flipX=false,flipY=false,loadSequence=0,editHistory=[],historyIndex=-1;
+  let sourceImage=null,sourceUrl=null,rotation=0,flipX=false,flipY=false,cropRatio="original",loadSequence=0,editHistory=[],historyIndex=-1;
   const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
   const filterSupport=document.getElementById("filterSupport");
   filterSupport.hidden=supportsCanvasFilter;
   sliders.forEach(name=>{document.getElementById(name).disabled=!supportsCanvasFilter});
   function announce(message){status.textContent=message}
   function releaseSource(){if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
-  function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),rotation,flipX,flipY}}
-  function sameEditState(a,b){return a&&b&&a.brightness===b.brightness&&a.contrast===b.contrast&&a.saturation===b.saturation&&a.rotation===b.rotation&&a.flipX===b.flipX&&a.flipY===b.flipY}
+  function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),rotation,flipX,flipY,cropRatio}}
+  function sameEditState(a,b){return a&&b&&a.brightness===b.brightness&&a.contrast===b.contrast&&a.saturation===b.saturation&&a.rotation===b.rotation&&a.flipX===b.flipX&&a.flipY===b.flipY&&a.cropRatio===b.cropRatio}
   function syncHistoryButtons(){undoButton.disabled=!sourceImage||historyIndex<=0;redoButton.disabled=!sourceImage||historyIndex<0||historyIndex>=editHistory.length-1}
   function recordHistory(){
     const next=currentEditState();
@@ -99,7 +103,7 @@
     historyIndex=editHistory.length-1;syncHistoryButtons();return true;
   }
   function resetHistory(){editHistory=[currentEditState()];historyIndex=0;syncHistoryButtons()}
-  function applyEditState(state){sliders.forEach(name=>{document.getElementById(name).value=String(state[name])});rotation=state.rotation;flipX=state.flipX;flipY=state.flipY}
+  function applyEditState(state){sliders.forEach(name=>{document.getElementById(name).value=String(state[name])});rotation=state.rotation;flipX=state.flipX;flipY=state.flipY;cropRatio=state.cropRatio;document.getElementById("cropRatio").value=cropRatio}
   function moveHistory(nextIndex){
     if(!sourceImage||nextIndex<0||nextIndex>=editHistory.length||nextIndex===historyIndex)return false;
     const previousIndex=historyIndex;historyIndex=nextIndex;applyEditState(editHistory[historyIndex]);
@@ -113,9 +117,11 @@
     compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
     let saved=false;
     try{
-      const rotated=Math.abs(rotation%180)===90,width=sourceImage.naturalWidth,height=sourceImage.naturalHeight;
+      const rotated=Math.abs(rotation%180)===90,width=sourceImage.naturalWidth,height=sourceImage.naturalHeight,orientedWidth=rotated?height:width,orientedHeight=rotated?width:height;
       if(!width||!height||width*height>MAX_PIXELS)throw new Error("Dimensi foto tidak valid atau melewati batas pemrosesan.");
-      canvas.width=rotated?height:width;canvas.height=rotated?width:height;
+      let outputWidth=orientedWidth,outputHeight=orientedHeight;
+      if(cropRatio!=="original"){const ratio=Number(cropRatio);if(!Number.isFinite(ratio)||ratio<=0)throw new Error("Rasio crop tidak valid.");if(orientedWidth/orientedHeight>ratio)outputWidth=Math.max(1,Math.round(orientedHeight*ratio));else outputHeight=Math.max(1,Math.round(orientedWidth/ratio));}
+      canvas.width=outputWidth;canvas.height=outputHeight;
       ctx.save();saved=true;ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(rotation*Math.PI/180);ctx.scale(flipX?-1:1,flipY?-1:1);
       if(supportsCanvasFilter)ctx.filter=sliders.map(name=>(name==="saturation"?"saturate":name)+"("+document.getElementById(name).value+"%)").join(" ");
       ctx.drawImage(sourceImage,-width/2,-height/2,width,height);ctx.restore();saved=false;
@@ -137,7 +143,7 @@
         URL.revokeObjectURL(url);sourceUrl=null;fileInput.value="";
         announce("Resolusi foto tidak valid atau terlalu besar (maksimal 40 megapiksel).");return;
       }
-      sourceImage=image;rotation=0;flipX=false;flipY=false;sliders.forEach(name=>{document.getElementById(name).value=100});
+      sourceImage=image;rotation=0;flipX=false;flipY=false;cropRatio="original";document.getElementById("cropRatio").value="original";sliders.forEach(name=>{document.getElementById(name).value=100});
       controls.hidden=false;resetHistory();if(render())announce(supportsCanvasFilter?"Foto berhasil dibuka secara lokal. Tidak ada upload ke server.":"Foto dibuka secara lokal. Browser tidak mendukung filter Canvas 2D; koreksi warna dinonaktifkan, tetapi rotasi dan ekspor tetap tersedia.");
     };
     image.onerror=()=>{
@@ -174,10 +180,11 @@
     rotation=(rotation+90)%360;
     if(render()){recordHistory();announce("Foto diputar 90°. Perubahan dapat dibatalkan.")}
   });
+  document.getElementById("cropRatio").addEventListener("change",event=>{cropRatio=event.target.value;if(render()){recordHistory();announce("Rasio crop diperbarui. Potongan tengah dapat dibatalkan.")}});
   document.getElementById("flipHorizontal").addEventListener("click",()=>{flipX=!flipX;if(render()){recordHistory();announce("Foto dibalik secara horizontal. Perubahan dapat dibatalkan.")}});
   document.getElementById("flipVertical").addEventListener("click",()=>{flipY=!flipY;if(render()){recordHistory();announce("Foto dibalik secara vertikal. Perubahan dapat dibatalkan.")}});
   document.getElementById("reset").addEventListener("click",()=>{
-    sliders.forEach(name=>{document.getElementById(name).value=100});rotation=0;flipX=false;flipY=false;
+    sliders.forEach(name=>{document.getElementById(name).value=100});rotation=0;flipX=false;flipY=false;cropRatio="original";document.getElementById("cropRatio").value="original";
     if(render()){recordHistory();announce("Pengaturan dikembalikan ke nilai awal.")}
   });
   undoButton.addEventListener("click",()=>{if(undo())announce("Perubahan terakhir dibatalkan.")});
