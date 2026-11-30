@@ -9,7 +9,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "undo", "redo", "rotate", "reset", "download"
+    "saturation", "saturationValue", "compareOriginal", "undo", "redo", "rotate", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -19,6 +19,9 @@ function runEditorWithCanvasFilter(supportsFilter) {
     files: [],
     textContent: "",
     listeners: {},
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    getAttribute(name) { return this.attributes[name] ?? null; },
     addEventListener(type, callback) { this.listeners[type] = callback; }
   }]));
   let drawCalls = 0;
@@ -128,6 +131,21 @@ test("photo editor keeps adjustment controls enabled when Canvas filters are sup
   assert.equal(elements.filterSupport.hidden, true, "compatibility notice stays hidden");
   assert.equal(context.filter, "brightness(100%) contrast(100%) saturate(100%)");
   assert.equal(getDrawCalls(), 1, "supported local preview renders once");
+});
+
+test("photo editor toggles between original and edited previews accessibly", () => {
+  const { elements, context, getDrawCalls } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false");
+  elements.compareOriginal.listeners.click();
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "true");
+  assert.equal(elements.compareOriginal.textContent, "Lihat hasil edit");
+  assert.equal(elements.preview.width, 4);
+  assert.equal(elements.preview.height, 3);
+  assert.equal(getDrawCalls(), 2, "original comparison draws the untouched source image");
+  elements.compareOriginal.listeners.click();
+  assert.equal(elements.compareOriginal.textContent, "Bandingkan asli");
+  assert.equal(getDrawCalls(), 3, "second toggle restores the edited canvas");
+  assert.equal(context.filter, "brightness(100%) contrast(100%) saturate(100%)");
 });
 
 test("photo editor history supports undo, redo, reset, and keyboard shortcuts", () => {
