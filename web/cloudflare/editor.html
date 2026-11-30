@@ -73,6 +73,8 @@
         <label for="saturation">Saturation <span class="value" id="saturationValue">100%</span></label>
         <input id="saturation" type="range" min="0" max="200" value="100">
         <div class="actions">
+          <button id="undo" type="button" disabled title="Ctrl/Cmd+Z">Urungkan</button>
+          <button id="redo" type="button" disabled title="Ctrl/Cmd+Shift+Z">Ulangi</button>
           <button id="rotate" type="button">Putar 90°</button>
           <button id="reset" type="button">Reset</button>
           <button id="download" class="primary" type="button">Ekspor PNG</button>
@@ -87,14 +89,35 @@
 (() => {
   "use strict";
   const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000;
-  const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation"];
-  let sourceImage=null,sourceUrl=null,rotation=0,loadSequence=0;
+  const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation"],undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo");
+  const HISTORY_LIMIT=40;
+  let sourceImage=null,sourceUrl=null,rotation=0,loadSequence=0,editHistory=[],historyIndex=-1;
   const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
   const filterSupport=document.getElementById("filterSupport");
   filterSupport.hidden=supportsCanvasFilter;
   sliders.forEach(name=>{document.getElementById(name).disabled=!supportsCanvasFilter});
   function announce(message){status.textContent=message}
   function releaseSource(){if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
+  function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),rotation}}
+  function sameEditState(a,b){return a&&b&&a.brightness===b.brightness&&a.contrast===b.contrast&&a.saturation===b.saturation&&a.rotation===b.rotation}
+  function syncHistoryButtons(){undoButton.disabled=!sourceImage||historyIndex<=0;redoButton.disabled=!sourceImage||historyIndex<0||historyIndex>=editHistory.length-1}
+  function recordHistory(){
+    const next=currentEditState();
+    if(sameEditState(editHistory[historyIndex],next)){syncHistoryButtons();return false}
+    editHistory=editHistory.slice(0,historyIndex+1);editHistory.push(next);
+    if(editHistory.length>HISTORY_LIMIT)editHistory.shift();
+    historyIndex=editHistory.length-1;syncHistoryButtons();return true;
+  }
+  function resetHistory(){editHistory=[currentEditState()];historyIndex=0;syncHistoryButtons()}
+  function applyEditState(state){sliders.forEach(name=>{document.getElementById(name).value=String(state[name])});rotation=state.rotation}
+  function moveHistory(nextIndex){
+    if(!sourceImage||nextIndex<0||nextIndex>=editHistory.length||nextIndex===historyIndex)return false;
+    const previousIndex=historyIndex;historyIndex=nextIndex;applyEditState(editHistory[historyIndex]);
+    if(!render()){historyIndex=previousIndex;applyEditState(editHistory[historyIndex]);render();syncHistoryButtons();return false}
+    syncHistoryButtons();return true;
+  }
+  function undo(){return moveHistory(historyIndex-1)}
+  function redo(){return moveHistory(historyIndex+1)}
   function render(){
     if(!sourceImage)return false;
     let saved=false;
@@ -114,7 +137,7 @@
     if(!/^image\/(jpeg|png|webp|avif)$/.test(file.type)){announce("Format tidak didukung. Pilih JPEG, PNG, WebP, atau AVIF.");fileInput.value="";return}
     if(file.size>MAX_BYTES){announce("File melebihi batas 30 MB untuk versi awal.");fileInput.value="";return}
     const sequence=++loadSequence;
-    releaseSource();sourceImage=null;canvas.hidden=true;controls.hidden=true;empty.hidden=false;
+    releaseSource();sourceImage=null;editHistory=[];historyIndex=-1;syncHistoryButtons();canvas.hidden=true;controls.hidden=true;empty.hidden=false;
     const url=URL.createObjectURL(file);sourceUrl=url;
     const image=new Image();
     image.onload=()=>{
@@ -124,7 +147,7 @@
         announce("Resolusi foto tidak valid atau terlalu besar (maksimal 40 megapiksel).");return;
       }
       sourceImage=image;rotation=0;sliders.forEach(name=>{document.getElementById(name).value=100});
-      controls.hidden=false;if(render())announce(supportsCanvasFilter?"Foto berhasil dibuka secara lokal. Tidak ada upload ke server.":"Foto dibuka secara lokal. Browser tidak mendukung filter Canvas 2D; koreksi warna dinonaktifkan, tetapi rotasi dan ekspor tetap tersedia.");
+      controls.hidden=false;resetHistory();if(render())announce(supportsCanvasFilter?"Foto berhasil dibuka secara lokal. Tidak ada upload ke server.":"Foto dibuka secara lokal. Browser tidak mendukung filter Canvas 2D; koreksi warna dinonaktifkan, tetapi rotasi dan ekspor tetap tersedia.");
     };
     image.onerror=()=>{
       if(sequence!==loadSequence)return;
@@ -134,10 +157,26 @@
     };
     image.src=url;
   });
-  sliders.forEach(name=>document.getElementById(name).addEventListener("input",render));
-  document.getElementById("rotate").addEventListener("click",()=>{rotation=(rotation+90)%360;render()});
+  sliders.forEach(name=>{
+    const input=document.getElementById(name);
+    input.addEventListener("input",render);
+    input.addEventListener("change",recordHistory);
+  });
+  document.getElementById("rotate").addEventListener("click",()=>{
+    rotation=(rotation+90)%360;
+    if(render()){recordHistory();announce("Foto diputar 90°. Perubahan dapat dibatalkan.")}
+  });
   document.getElementById("reset").addEventListener("click",()=>{
-    sliders.forEach(name=>{document.getElementById(name).value=100});rotation=0;render();announce("Pengaturan dikembalikan ke nilai awal.");
+    sliders.forEach(name=>{document.getElementById(name).value=100});rotation=0;
+    if(render()){recordHistory();announce("Pengaturan dikembalikan ke nilai awal.")}
+  });
+  undoButton.addEventListener("click",()=>{if(undo())announce("Perubahan terakhir dibatalkan.")});
+  redoButton.addEventListener("click",()=>{if(redo())announce("Perubahan terakhir diterapkan kembali.")});
+  window.addEventListener("keydown",event=>{
+    if(!sourceImage||event.isComposing||event.target?.id==="photo"||!(event.ctrlKey||event.metaKey)||event.altKey)return;
+    const key=event.key.toLowerCase();
+    if(key==="z"){event.preventDefault();const changed=event.shiftKey?redo():undo();if(changed)announce(event.shiftKey?"Perubahan diterapkan kembali.":"Perubahan terakhir dibatalkan.")}
+    else if(key==="y"){event.preventDefault();if(redo())announce("Perubahan terakhir diterapkan kembali.")}
   });
   document.getElementById("download").addEventListener("click",()=>{
     if(!sourceImage)return;
