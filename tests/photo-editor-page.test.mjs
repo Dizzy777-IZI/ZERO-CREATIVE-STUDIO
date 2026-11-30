@@ -24,6 +24,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
     getAttribute(name) { return this.attributes[name] ?? null; },
     addEventListener(type, callback) { this.listeners[type] = callback; }
   }]));
+  elements.compareOriginal.attributes["aria-pressed"] = "false";
   let drawCalls = 0;
   const context = {
     save() {},
