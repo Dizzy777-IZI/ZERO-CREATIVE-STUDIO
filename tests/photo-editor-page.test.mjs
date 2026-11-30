@@ -9,7 +9,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "compareOriginal", "undo", "redo", "rotate", "reset", "download"
+    "saturation", "saturationValue", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -26,11 +26,13 @@ function runEditorWithCanvasFilter(supportsFilter) {
   }]));
   elements.compareOriginal.attributes["aria-pressed"] = "false";
   let drawCalls = 0;
+  const scales = [];
   const context = {
     save() {},
     restore() {},
     translate() {},
     rotate() {},
+    scale(x, y) { scales.push([x, y]); },
     drawImage() { drawCalls += 1; }
   };
   if (supportsFilter) context.filter = "none";
@@ -65,7 +67,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
   });
   elements.photo.files = [{ type: "image/png", size: 128 }];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales };
 }
 
 test("photo editor exposes local image input and supported formats", () => {
@@ -76,7 +78,7 @@ test("photo editor exposes local image input and supported formats", () => {
 });
 
 test("photo editor includes non-destructive adjustments and guarded PNG export", () => {
-  for (const control of ["brightness", "contrast", "saturation", "undo", "redo", "rotate", "reset", "download"]) {
+  for (const control of ["brightness", "contrast", "saturation", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"]) {
     assert.match(html, new RegExp('id="' + control + '"'));
   }
   assert.match(html, /canvas\.toBlob/);
@@ -255,6 +257,23 @@ test("photo editor history supports undo, redo, reset, and keyboard shortcuts", 
   });
   assert.equal(elements.preview.width, 4, "Ctrl/Cmd+Shift+Z redoes the reset");
   assert.equal(elements.preview.height, 3);
+});
+
+test("photo editor flips both axes and records them in undo/redo history", () => {
+  const { elements, scales } = runEditorWithCanvasFilter(true);
+  assert.deepEqual(scales.at(-1), [1, 1]);
+  elements.flipHorizontal.listeners.click();
+  assert.deepEqual(scales.at(-1), [-1, 1]);
+  elements.undo.listeners.click();
+  assert.deepEqual(scales.at(-1), [1, 1], "undo restores the unflipped image");
+  elements.redo.listeners.click();
+  assert.deepEqual(scales.at(-1), [-1, 1], "redo restores the horizontal flip");
+  elements.flipVertical.listeners.click();
+  assert.deepEqual(scales.at(-1), [-1, -1], "both flips combine");
+  elements.reset.listeners.click();
+  assert.deepEqual(scales.at(-1), [1, 1], "reset clears both flip axes");
+  elements.undo.listeners.click();
+  assert.deepEqual(scales.at(-1), [-1, -1], "undo restores the combined flip state");
 });
 
 test("photo editor history stores bounded edit settings rather than pixel snapshots", () => {
