@@ -87,7 +87,7 @@ test("photo editor includes non-destructive adjustments and guarded PNG export",
 });
 
 test("photo editor ignores stale image loads and releases object URLs", () => {
-  assert.match(html, /let sourceImage=null,sourceUrl=null,rotation=0,loadSequence=0/);
+  assert.match(html, /let sourceImage=null,sourceUrl=null,rotation=0,flipX=false,flipY=false,loadSequence=0/);
   assert.match(html, /sequence!==loadSequence\|\|sourceUrl!==url/);
   assert.match(html, /function releaseSource\(\)/);
   assert.match(html, /URL\.revokeObjectURL\(sourceUrl\)/);
