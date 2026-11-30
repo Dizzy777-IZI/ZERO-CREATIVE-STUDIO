@@ -15,7 +15,7 @@ ZERO is designed for two future processing paths: an optional cloud engine and a
 
 ## Available browser tools
 
-- **Image Studio:** local image import (JPEG/PNG/WebP/AVIF where supported), brightness, contrast, saturation, 90-degree rotation, reset, and PNG export. Limits: 30 MB and 40 megapixels.
+- **Image Studio:** local image import (JPEG/PNG/WebP/AVIF where supported), brightness, contrast, saturation, 90-degree rotation, reset, up to 40 undo/redo edit states, and PNG export. Limits: 30 MB and 40 megapixels. Browsers without Canvas 2D filter support disable the color sliders with a clear notice; rotation and export remain available.
 - **Video Studio (beta):** local MP4/WebM/MOV import where supported, preview, one trim range, and WebM export through browser MediaRecorder. Limit: 200 MB. Codec support depends on browser.
 - **Prompt Studio:** build structured image/video prompts locally with camera, lens, lighting, motion, aspect ratio, and negative prompt fields. Copy the result into a separately chosen generative service; ZERO does not call an AI API.
 - Media stays in the browser; source files are not overwritten and no automatic media upload is implemented.
