@@ -91,3 +91,12 @@ test("export cleanup revokes the recording stream and does not claim empty outpu
   assert.match(script, /Ekspor gagal: browser tidak menghasilkan data video/);
   assert.match(script, /Ekspor selesai\. Durasi dan seek WebM sudah diperbarui/);
 });
+
+test("video editor uses the shared workspace shell and an accessible preview", () => {
+  assert.match(html, /href="\.\/studio\.css"/);
+  assert.match(html, /class="shell"/);
+  assert.match(html, /aria-current="page"/);
+  assert.match(html, /class="inspector video-editor-inspector"/);
+  assert.match(html, /id="preview" class="editor-video" controls playsinline aria-label="Pratinjau video"/);
+  assert.match(html, /class="skip-link"/);
+});

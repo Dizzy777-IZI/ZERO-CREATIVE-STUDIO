@@ -23,3 +23,10 @@
 .editor-canvas{display:block;max-width:100%;max-height:72vh;object-fit:contain}
 .editor-status{min-height:42px;margin:0;padding:12px 14px;color:#c5e7c6;font-size:11px;line-height:1.5}
 @media(max-width:680px){.editor-inspector{display:block}.editor-canvas{max-height:58vh}}
+
+/* Video Studio: shared workspace controls */
+.video-editor-inspector{display:block}
+.video-range-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.video-range-grid .editor-field+.editor-field{margin-top:0}
+.editor-video{display:block;width:100%;max-width:100%;max-height:72vh;object-fit:contain;background:#07080b}
+@media(max-width:680px){.video-editor-inspector{display:block}.video-range-grid{grid-template-columns:1fr}.video-range-grid .editor-field+.editor-field{margin-top:12px}.editor-video{max-height:58vh}}
