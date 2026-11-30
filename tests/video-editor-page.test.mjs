@@ -27,6 +27,65 @@ test("importing a replacement video clears the previous trim preview boundary", 
   assert.match(script, /video\.pause\(\);video\.ontimeupdate=null;video\.onloadedmetadata=null;video\.onerror=null;video\.removeAttribute\("src"\);video\.load\(\);if\(objectUrl\)URL\.revokeObjectURL\(objectUrl\);objectUrl=null;video\.hidden=true;empty\.hidden=false;controls\.hidden=true;/);\n  assert.match(script, /if\(!file\.size\)\{say\("File video kosong dan tidak dapat diproses\."/);\n  assert.match(script, /video\.hidden=false;empty\.hidden=true;controls\.hidden=false;clampRange\(\)/);\n  assert.match(script, /video\.onerror=\(\)=>\{video\.hidden=true;empty\.hidden=false;controls\.hidden=true;/);
 });
 
+function runVideoEditorImportFlow() {
+  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startValue", "endValue", "export", "previewClip", "reset"];
+  const elements = Object.fromEntries(ids.map((id) => [id, {
+    id, hidden: false, disabled: false, value: "0", files: [], listeners: {},
+    addEventListener(type, callback) { this.listeners[type] = callback; },
+    removeAttribute(name) { delete this[name]; },
+    load() { this.loadCalls = (this.loadCalls || 0) + 1; },
+    pause() {},
+    addEventListenerToMedia() {},
+    removeEventListener() {}
+  }]));
+  const video = elements.preview;
+  video.duration = 0;
+  video.currentTime = 0;
+  video.addEventListener = () => {};
+  video.removeEventListener = () => {};
+  const revoked = [];
+  const fakeURL = {
+    createObjectURL(file) { return "blob:" + file.name; },
+    revokeObjectURL(url) { revoked.push(url); }
+  };
+  new Script(script).runInNewContext({
+    document: { getElementById(id) { return elements[id]; } },
+    URL: fakeURL,
+    window: { addEventListener() {} },
+    setTimeout() {}
+  });
+  return { elements, revoked };
+}
+
+test("replacing a video releases the old source and hides stale controls until metadata is ready", () => {
+  const { elements, revoked } = runVideoEditorImportFlow();
+  const input = elements.videoFile, video = elements.preview;
+  input.files = [{ name: "first.mp4", type: "video/mp4", size: 100 }];
+  input.listeners.change();
+  assert.equal(video.src, "blob:first.mp4");
+  video.duration = 5;
+  video.onloadedmetadata();
+  assert.equal(video.hidden, false);
+  assert.equal(elements.controls.hidden, false);
+
+  input.files = [{ name: "second.webm", type: "video/webm", size: 200 }];
+  input.listeners.change();
+  assert.deepEqual(revoked, ["blob:first.mp4"]);
+  assert.equal(video.src, "blob:second.webm");
+  assert.equal(video.hidden, true, "old frame must not remain visible while replacement loads");
+  assert.equal(elements.empty.hidden, false);
+  assert.equal(elements.controls.hidden, true, "old trim range must not be usable for the new file");
+  assert.equal(elements.status.textContent, "Memuat video secara lokal…");
+
+  video.duration = 10;
+  video.onloadedmetadata();
+  assert.equal(video.hidden, false);
+  assert.equal(elements.empty.hidden, true);
+  assert.equal(elements.controls.hidden, false);
+  assert.equal(elements.start.max, 10);
+  assert.equal(elements.end.max, 10);
+});
+
 test("video editor JavaScript parses", () => {
   assert.ok(script, "inline editor script exists");
   assert.doesNotThrow(() => new Script(script));
