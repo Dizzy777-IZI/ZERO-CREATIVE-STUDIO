@@ -24,7 +24,10 @@ test("video editor trim sliders preserve decimal steps and export controls exist
 });
 
 test("importing a replacement video clears the previous trim preview boundary", () => {
-  assert.match(script, /video\.pause\(\);video\.ontimeupdate=null;video\.onloadedmetadata=null;video\.onerror=null;video\.removeAttribute\("src"\);video\.load\(\);if\(objectUrl\)URL\.revokeObjectURL\(objectUrl\);objectUrl=null;video\.hidden=true;empty\.hidden=false;controls\.hidden=true;/);\n  assert.match(script, /if\(!file\.size\)\{say\("File video kosong dan tidak dapat diproses\."/);\n  assert.match(script, /video\.hidden=false;empty\.hidden=true;controls\.hidden=false;clampRange\(\)/);\n  assert.match(script, /video\.onerror=\(\)=>\{video\.hidden=true;empty\.hidden=false;controls\.hidden=true;/);
+  assert.match(script, /video\.pause\(\);video\.ontimeupdate=null;video\.onloadedmetadata=null;video\.onerror=null;video\.removeAttribute\("src"\);video\.load\(\);if\(objectUrl\)URL\.revokeObjectURL\(objectUrl\);objectUrl=null;video\.hidden=true;empty\.hidden=false;controls\.hidden=true;/);
+  assert.match(script, /if\(!file\.size\)\{say\("File video kosong dan tidak dapat diproses\."/);
+  assert.match(script, /video\.hidden=false;empty\.hidden=true;controls\.hidden=false;clampRange\(\)/);
+  assert.match(script, /video\.onerror=\(\)=>\{video\.hidden=true;empty\.hidden=false;controls\.hidden=true;/);
 });
 
 function runVideoEditorImportFlow() {
