@@ -84,7 +84,7 @@ jobs:
             for marker in 'href="./studio.css"' 'aria-current="page"' 'id="compareOriginal"' 'id="undo"' 'id="redo"' 'id="filterSupport"' 'HISTORY_LIMIT=40' 'aria-label="Pratinjau hasil edit foto"'; do
               grep -Fq "$marker" /tmp/editor.html || { echo "Waiting for Image Studio marker: $marker"; return 1; }
             done
-            for marker in 'href="./studio.css"' 'id="videoFile"' 'id="previewClip"' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"'; do
+            for marker in 'href="./studio.css"' 'id="videoFile"' 'id="previewClip"' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"' 'video.removeAttribute("src")' 'if(!file.size)'; do
               grep -Fq "$marker" /tmp/video-editor.html || { echo "Waiting for Video Studio marker: $marker"; return 1; }
             done
             for marker in 'href="./studio.css"' 'aria-current="page"' 'id="imageMode"' 'id="videoMode"' 'LOCAL-ONLY · NO AI CALL' 'ini prompt builder, bukan generator AI'; do
