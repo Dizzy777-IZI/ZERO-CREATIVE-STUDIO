@@ -85,29 +85,38 @@ jobs:
             echo "PASS $path => $result"
           done
 
-          curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/editor.html" -o /tmp/editor.html
-          for marker in 'id="undo"' 'id="redo"' 'id="filterSupport"' 'HISTORY_LIMIT=40'; do
-            grep -Fq "$marker" /tmp/editor.html || { echo "Preview editor is missing latest feature marker: $marker"; exit 1; }
-          done
-          echo "PASS Preview serves the latest Image Studio history and compatibility controls"
+          preview_assets_match() {
+            curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/editor.html" -o /tmp/editor.html || return 1
+            curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/video-editor.html" -o /tmp/video-editor.html || return 1
+            curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/prompt-studio.html" -o /tmp/prompt-studio.html || return 1
+            curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/studio.css" -o /tmp/studio.css || return 1
 
-          curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/video-editor.html" -o /tmp/video-editor.html
-          for marker in 'href="./studio.css"' 'id="videoFile"' 'id="previewClip"' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"'; do
-            grep -Fq "$marker" /tmp/video-editor.html || { echo "Preview Video Studio is missing latest feature marker: $marker"; exit 1; }
-          done
-          echo "PASS Preview serves the latest Video Studio workspace and accessible video preview"
+            for marker in 'href="./studio.css"' 'aria-current="page"' 'id="undo"' 'id="redo"' 'id="filterSupport"' 'HISTORY_LIMIT=40' 'aria-label="Pratinjau hasil edit foto"'; do
+              grep -Fq "$marker" /tmp/editor.html || { echo "Waiting for Image Studio marker: $marker"; return 1; }
+            done
+            for marker in 'href="./studio.css"' 'id="videoFile"' 'id="previewClip"' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"'; do
+              grep -Fq "$marker" /tmp/video-editor.html || { echo "Waiting for Video Studio marker: $marker"; return 1; }
+            done
+            for marker in 'href="./studio.css"' 'aria-current="page"' 'id="imageMode"' 'id="videoMode"' 'LOCAL-ONLY · NO AI CALL' 'ini prompt builder, bukan generator AI'; do
+              grep -Fq "$marker" /tmp/prompt-studio.html || { echo "Waiting for Prompt Studio marker: $marker"; return 1; }
+            done
+            for marker in '[hidden]{display:none!important}' '.editor-inspector{display:block}' '.video-editor-inspector{display:block}' '.prompt-workgrid'; do
+              grep -Fq "$marker" /tmp/studio.css || { echo "Waiting for shared stylesheet marker: $marker"; return 1; }
+            done
+            return 0
+          }
 
-          curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/prompt-studio.html" -o /tmp/prompt-studio.html
-          for marker in 'href="./studio.css"' 'aria-current="page"' 'id="imageMode"' 'id="videoMode"' 'LOCAL-ONLY · NO AI CALL' 'ini prompt builder, bukan generator AI'; do
-            grep -Fq "$marker" /tmp/prompt-studio.html || { echo "Preview Prompt Studio is missing latest feature marker: $marker"; exit 1; }
+          preview_assets_ready=0
+          for attempt in $(seq 1 20); do
+            if preview_assets_match; then
+              preview_assets_ready=1
+              break
+            fi
+            echo "Preview asset revision is still propagating (attempt $attempt/20); retrying in 15 seconds..."
+            sleep 15
           done
-          echo "PASS Preview serves the latest Prompt Studio local composer and shared workspace shell"
-
-          curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/studio.css" -o /tmp/studio.css
-          for marker in '[hidden]{display:none!important}' '.editor-inspector{display:block}' '.video-editor-inspector{display:block}' '.prompt-workgrid'; do
-            grep -Fq "$marker" /tmp/studio.css || { echo "Preview shared stylesheet is missing latest workspace rule: $marker"; exit 1; }
-          done
-          echo "PASS Preview shared stylesheet includes current responsive tool and hidden-state rules"
+          test "$preview_assets_ready" = "1" || { echo "Preview did not serve the latest three-tool workspace assets within five minutes"; exit 1; }
+          echo "PASS Preview serves current Image, Video, Prompt Studio and shared stylesheet markers"
 
           curl --silent --show-error --fail --max-time 20 "$base/api/status" -o /tmp/status.json
           python - <<'PY'
