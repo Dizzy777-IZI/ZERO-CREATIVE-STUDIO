@@ -23,6 +23,10 @@ test("video editor trim sliders preserve decimal steps and export controls exist
   assert.match(html, /zero-video-clip\.webm/);
 });
 
+test("importing a replacement video clears the previous trim preview boundary", () => {
+  assert.match(script, /video\.pause\(\);video\.ontimeupdate=null;video\.onloadedmetadata=null;video\.onerror=null;objectUrl=URL\.createObjectURL\(file\)/);
+});
+
 test("video editor JavaScript parses", () => {
   assert.ok(script, "inline editor script exists");
   assert.doesNotThrow(() => new Script(script));
