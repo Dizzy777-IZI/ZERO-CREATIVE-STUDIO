@@ -61,3 +61,12 @@ test("video mode exposes motion controls and includes temporal consistency instr
   assert.ok(el.get("result").textContent.includes("Duration: 8 seconds"));
   assert.ok(el.get("result").textContent.includes("temporal consistency"));
 });
+
+test("Prompt Studio uses the shared workspace shell and labels itself as a local composer", () => {
+  assert.match(html, /href="\.\/studio\.css"/);
+  assert.match(html, /class="shell"/);
+  assert.match(html, /aria-current="page"/);
+  assert.match(html, /class="skip-link"/);
+  assert.match(html, /LOCAL-ONLY · NO AI CALL/);
+  assert.match(html, /ini prompt builder, bukan generator AI/i);
+});
