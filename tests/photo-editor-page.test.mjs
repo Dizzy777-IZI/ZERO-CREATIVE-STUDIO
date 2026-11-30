@@ -137,16 +137,31 @@ test("photo editor keeps adjustment controls enabled when Canvas filters are sup
 test("photo editor toggles between original and edited previews accessibly", () => {
   const { elements, context, getDrawCalls } = runEditorWithCanvasFilter(true);
   assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false");
+
+  elements.rotate.listeners.click();
+  assert.equal(elements.preview.width, 3);
+  assert.equal(elements.preview.height, 4);
   elements.compareOriginal.listeners.click();
   assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "true");
   assert.equal(elements.compareOriginal.textContent, "Lihat hasil edit");
-  assert.equal(elements.preview.width, 4);
-  assert.equal(elements.preview.height, 3);
-  assert.equal(getDrawCalls(), 2, "original comparison draws the untouched source image");
+  assert.equal(elements.preview.width, 4, "original preview uses the source width, not rotated dimensions");
+  assert.equal(elements.preview.height, 3, "original preview uses the source height, not rotated dimensions");
+  assert.equal(getDrawCalls(), 3, "original comparison draws the untouched source image");
+
   elements.compareOriginal.listeners.click();
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false");
   assert.equal(elements.compareOriginal.textContent, "Bandingkan asli");
-  assert.equal(getDrawCalls(), 3, "second toggle restores the edited canvas");
+  assert.equal(elements.preview.width, 3, "returning to edited view restores the rotated width");
+  assert.equal(elements.preview.height, 4, "returning to edited view restores the rotated height");
+  assert.equal(getDrawCalls(), 4, "second toggle restores the edited canvas");
   assert.equal(context.filter, "brightness(100%) contrast(100%) saturate(100%)");
+
+  elements.compareOriginal.listeners.click();
+  elements.brightness.value = "125";
+  elements.brightness.listeners.input();
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false",
+    "changing an adjustment exits original-only comparison");
+  assert.equal(elements.compareOriginal.textContent, "Bandingkan asli");
 });
 
 test("photo editor history supports undo, redo, reset, and keyboard shortcuts", () => {
