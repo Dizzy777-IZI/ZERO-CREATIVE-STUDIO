@@ -91,6 +91,12 @@ jobs:
           done
           echo "PASS Preview serves the latest Image Studio history and compatibility controls"
 
+          curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/video-editor.html" -o /tmp/video-editor.html
+          for marker in 'href="./studio.css"' 'id="videoFile"' 'id="previewClip"' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"'; do
+            grep -Fq "$marker" /tmp/video-editor.html || { echo "Preview Video Studio is missing latest feature marker: $marker"; exit 1; }
+          done
+          echo "PASS Preview serves the latest Video Studio workspace and accessible video preview"
+
           curl --silent --show-error --fail --max-time 20 "$base/api/status" -o /tmp/status.json
           python - <<'PY'
           import json
