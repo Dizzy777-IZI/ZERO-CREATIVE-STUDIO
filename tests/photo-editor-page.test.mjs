@@ -9,7 +9,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "rotate", "reset", "download"
+    "saturation", "saturationValue", "undo", "redo", "rotate", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -48,19 +48,20 @@ function runEditorWithCanvasFilter(supportsFilter) {
     getElementById(id) { return elements[id]; },
     createElement() { throw new Error("Unexpected DOM element creation"); }
   };
+  const windowListeners = {};
   const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(script, "inline editor script exists");
   new Script(script).runInNewContext({
     document,
     URL: fakeUrl,
     Image: FakeImage,
-    window: { addEventListener() {} },
+    window: { addEventListener(type, callback) { windowListeners[type] = callback; } },
     setTimeout() {},
     Date
   });
   elements.photo.files = [{ type: "image/png", size: 128 }];
   elements.photo.listeners.change();
-  return { elements, context, getDrawCalls: () => drawCalls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls };
 }
 
 test("photo editor exposes local image input and supported formats", () => {
@@ -71,7 +72,7 @@ test("photo editor exposes local image input and supported formats", () => {
 });
 
 test("photo editor includes non-destructive adjustments and guarded PNG export", () => {
-  for (const control of ["brightness", "contrast", "saturation", "rotate", "reset", "download"]) {
+  for (const control of ["brightness", "contrast", "saturation", "undo", "redo", "rotate", "reset", "download"]) {
     assert.match(html, new RegExp('id="' + control + '"'));
   }
   assert.match(html, /canvas\.toBlob/);
@@ -127,4 +128,65 @@ test("photo editor keeps adjustment controls enabled when Canvas filters are sup
   assert.equal(elements.filterSupport.hidden, true, "compatibility notice stays hidden");
   assert.equal(context.filter, "brightness(100%) contrast(100%) saturate(100%)");
   assert.equal(getDrawCalls(), 1, "supported local preview renders once");
+});
+
+test("photo editor history supports undo, redo, reset, and keyboard shortcuts", () => {
+  const { elements, windowListeners } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.undo.disabled, true, "undo starts disabled");
+  assert.equal(elements.redo.disabled, true, "redo starts disabled");
+
+  elements.brightness.value = "125";
+  elements.brightness.listeners.input();
+  elements.brightness.listeners.change();
+  assert.equal(elements.undo.disabled, false, "committed adjustment can be undone");
+
+  elements.undo.listeners.click();
+  assert.equal(elements.brightness.value, "100");
+  assert.equal(elements.undo.disabled, true);
+  assert.equal(elements.redo.disabled, false);
+
+  elements.redo.listeners.click();
+  assert.equal(elements.brightness.value, "125");
+  assert.equal(elements.undo.disabled, false);
+  assert.equal(elements.redo.disabled, true);
+
+  let prevented = false;
+  windowListeners.keydown({
+    key: "z",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    target: { id: "brightness" },
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(prevented, true, "Ctrl/Cmd+Z is handled by the editor");
+  assert.equal(elements.brightness.value, "100");
+
+  elements.rotate.listeners.click();
+  assert.equal(elements.preview.width, 3);
+  assert.equal(elements.preview.height, 4);
+
+  elements.reset.listeners.click();
+  assert.equal(elements.preview.width, 4);
+  assert.equal(elements.preview.height, 3);
+
+  windowListeners.keydown({
+    key: "z",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: true,
+    altKey: false,
+    target: { id: "reset" },
+    preventDefault() {}
+  });
+  assert.equal(elements.preview.width, 3, "Ctrl/Cmd+Shift+Z redoes the reset");
+  assert.equal(elements.preview.height, 4);
+});
+
+test("photo editor history stores bounded edit settings rather than pixel snapshots", () => {
+  assert.match(html, /HISTORY_LIMIT=40/);
+  assert.match(html, /function currentEditState\(\)/);
+  assert.match(html, /editHistory=editHistory\.slice\(0,historyIndex\+1\)/);
+  assert.doesNotMatch(html, /getImageData\s*\(|putImageData\s*\(/);
 });
