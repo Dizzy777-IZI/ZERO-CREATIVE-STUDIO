@@ -229,3 +229,12 @@ test("photo editor history stores bounded edit settings rather than pixel snapsh
   assert.match(html, /editHistory=editHistory\.slice\(0,historyIndex\+1\)/);
   assert.doesNotMatch(html, /getImageData\s*\(|putImageData\s*\(/);
 });
+
+test("photo editor uses the shared workspace shell and an accessible canvas", () => {
+  assert.match(html, /href="\.\/studio\.css"/);
+  assert.match(html, /class="shell"/);
+  assert.match(html, /aria-current="page"/);
+  assert.match(html, /class="editor-inspector"/);
+  assert.match(html, /id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto"/);
+  assert.match(html, /class="skip-link"/);
+});

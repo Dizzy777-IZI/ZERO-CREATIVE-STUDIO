@@ -1,91 +1,78 @@
 <!doctype html>
 <html lang="id">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <meta name="description" content="Editor foto lokal ZERO Creative Studio. Foto diproses di browser dan tidak diunggah.">
-  <title>Editor Foto — ZERO Creative Studio</title>
-  <style>
-    :root{font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:#eef2ff;background:#0b1020;color-scheme:dark}
-    *{box-sizing:border-box}body{margin:0;padding:20px;min-height:100vh}
-    main{max-width:1100px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-    a{color:#a8c7ff}.eyebrow{color:#93a4c7;letter-spacing:.14em;font-size:.72rem;font-weight:700}
-    h1{margin:.35rem 0;font-size:clamp(1.8rem,5vw,2.7rem)}p{color:#b8c4dc;line-height:1.55}
-    .privacy{border:1px solid #28634c;background:#10291f;color:#a7f3d0;border-radius:12px;padding:12px 14px;margin:18px 0}
-    .layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.8fr);gap:16px}
-    .panel{background:#111a2d;border:1px solid #28334d;border-radius:16px;padding:16px;min-width:0}
-    .stage{min-height:360px;display:grid;place-items:center;background:#080d18;border:1px dashed #3a4968;border-radius:12px;overflow:hidden}
-    canvas{display:block;max-width:100%;max-height:70vh;object-fit:contain}
-    .empty{text-align:center;padding:28px;color:#93a4c7}
-    label{display:block;font-size:.9rem;color:#d6def0;margin:16px 0 7px}
-    input[type=file]{width:100%;padding:10px;border:1px solid #394968;border-radius:10px;background:#0b1425}
-    input[type=range]{width:100%;accent-color:#91b8ff}
-    .value{float:right;color:#a8c7ff;font-variant-numeric:tabular-nums}
-    .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
-    button{border:1px solid #405273;border-radius:10px;background:#1b2942;color:#eef2ff;padding:10px 13px;font-weight:650;cursor:pointer}
-    button.primary{background:#dbeafe;color:#10213b;border-color:#dbeafe}
-    button:disabled{opacity:.45;cursor:not-allowed}
-    .hint{font-size:.82rem;color:#93a4c7}.status{min-height:1.4em;color:#a7f3d0;font-size:.88rem}
-    @media(max-width:760px){body{padding:12px}.layout{grid-template-columns:1fr}.stage{min-height:260px}}
-  
-    :root{color-scheme:dark;--bg:#090a0f;--panel:#11131b;--line:#292d39;--text:#f3f4f7;--muted:#9aa2b2;--accent:#b6f36a;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    body{background:radial-gradient(ellipse at 70% -10%,rgba(151,112,255,.11),transparent 36%),var(--bg);color:var(--text);padding:clamp(12px,3vw,30px)}
-    main{max-width:1320px}.top{padding-bottom:18px;border-bottom:1px solid var(--line)}.eyebrow{color:var(--accent);letter-spacing:.18em}
-    h1{letter-spacing:-.045em}.top a{color:#c4a8ff;text-decoration:none;font-size:.88rem}.top a:hover{color:#fff}
-    .privacy{border:1px solid #294332;background:#101b15;color:#c4e6cd;border-radius:14px;padding:14px 16px}
-    .layout{gap:18px;margin-top:18px}.panel{background:linear-gradient(155deg,#151823,#10121a);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.14)}
-    .stage{background:radial-gradient(ellipse at 50% 45%,#1d2230,#090b11 72%);border:1px solid #292e3b;border-radius:14px;min-height:420px}
-    canvas{max-width:100%;max-height:72vh}.empty{color:#9aa2b2}
-    label{color:#e0e4ed;font-weight:600;font-size:.86rem;margin-top:18px}
-    input[type=file]{border:1px solid #363c4b;border-radius:11px;background:#0c0e14;color:#c9cfda;padding:12px}
-    input[type=range]{accent-color:var(--accent)}input[type=range]:disabled{opacity:.45;cursor:not-allowed}.value{color:var(--accent)}
-    button{border:1px solid #414758;border-radius:11px;background:#1b202b;color:#f1f3f7;padding:11px 15px;transition:.18s}
-    button:hover:not(:disabled){border-color:#a5d86a;background:#242d20}button.primary{background:var(--accent);border-color:var(--accent);color:#14190e}button.primary:hover:not(:disabled){background:#cbff8a}
-    .hint{color:#9099aa;line-height:1.6}.status{color:#bde7c5}
-    @media(max-width:760px){.stage{min-height:260px}.panel{padding:13px}}
-
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Image Studio ZERO: koreksi foto, riwayat edit, dan ekspor PNG secara lokal di browser.">
+<title>Image Studio — ZERO Creative Studio</title>
+<link rel="stylesheet" href="./studio.css">
 </head>
 <body>
-<div style="max-width:1320px;margin:0 auto 14px;display:flex;justify-content:space-between;align-items:center;gap:12px"><a href="./studio.html" style="text-decoration:none;color:#f4f5f8;font-weight:800;letter-spacing:.12em">ZERO <span style="color:#9aa2b2;font-size:10px;font-weight:600">/ WORKSPACE</span></a><span style="font-size:10px;color:#bde7c5;border:1px solid #294332;background:#101b15;padding:7px 10px;border-radius:99px">LOCAL PROCESSING</span></div>
-<main>
-  <header class="top">
-    <div><div class="eyebrow">ZERO / CREATIVE STUDIO</div><h1>Editor Foto</h1><p>Alat koreksi foto dasar — versi awal.</p></div>
-    <a href="./studio.html">← Workspace</a>
-  </header>
-  <div class="privacy"><strong>Privasi:</strong> foto dibuka dan diproses langsung di browser perangkat ini. File tidak dikirim ke server ZERO atau layanan AI.</div>
-  <div class="layout">
-    <section class="panel" aria-label="Pratinjau foto">
-      <div class="stage" id="stage"><div class="empty" id="empty">Pilih foto untuk mulai mengedit.</div><canvas id="preview" hidden></canvas></div>
-      <div class="status" id="status" role="status" aria-live="polite"></div>
-    </section>
-    <aside class="panel">
-      <label for="photo">Pilih foto</label>
-      <input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
-      <p class="hint">Format: JPEG, PNG, WebP, AVIF jika didukung browser. Batas awal 30 MB.</p>
-      <div id="controls" hidden>
-        <p class="hint" id="filterSupport" hidden>Browser ini tidak mendukung filter Canvas 2D. Koreksi brightness, contrast, dan saturation dinonaktifkan agar perubahan tidak diam-diam hilang saat ekspor. Rotasi dan ekspor PNG tetap tersedia.</p>
-        <label for="brightness">Brightness <span class="value" id="brightnessValue">100%</span></label>
-        <input id="brightness" type="range" min="0" max="200" value="100">
-        <label for="contrast">Contrast <span class="value" id="contrastValue">100%</span></label>
-        <input id="contrast" type="range" min="0" max="200" value="100">
-        <label for="saturation">Saturation <span class="value" id="saturationValue">100%</span></label>
-        <input id="saturation" type="range" min="0" max="200" value="100">
-        <div class="actions">
-          <button id="undo" type="button" disabled title="Ctrl/Cmd+Z">Urungkan</button>
-          <button id="redo" type="button" disabled title="Ctrl/Cmd+Shift+Z">Ulangi</button>
-          <button id="rotate" type="button">Putar 90°</button>
-          <button id="reset" type="button">Reset</button>
-          <button id="download" class="primary" type="button">Ekspor PNG</button>
-        </div>
-        <p class="hint">Ekspor menghasilkan salinan PNG. File asli tidak diubah.</p>
-      </div>
-    </aside>
-  </div>
-  <p class="hint">Batas versi awal: belum ada retouch AI, penghapusan objek, layer, crop, atau editing video. Jangan tutup halaman sebelum ekspor selesai.</p>
+<a class="skip-link" href="#main-content">Lewati navigasi</a>
+<div class="shell">
+<aside class="sidebar" aria-label="Navigasi utama">
+<a class="brand" href="./studio.html"><span class="brand-mark" aria-hidden="true">Z</span><span class="brand-copy"><strong>ZERO</strong><small>CREATIVE STUDIO</small></span></a>
+<nav class="nav" aria-label="Workspace">
+<div class="nav-label">Workspace</div>
+<a href="./studio.html" aria-label="Home"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-text">Beranda</span></a>
+<a href="./editor.html" aria-label="Image Studio" aria-current="page"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-text">Image Studio</span></a>
+<a href="./video-editor.html" aria-label="Video Studio"><span class="nav-icon" aria-hidden="true">▷</span><span class="nav-text">Video Studio</span></a>
+<a href="./prompt-studio.html" aria-label="Prompt Studio"><span class="nav-icon" aria-hidden="true">✳</span><span class="nav-text">Prompt Studio</span></a>
+<a href="./index.html" aria-label="Classic overview"><span class="nav-icon" aria-hidden="true">↗</span><span class="nav-text">Ringkasan klasik</span></a>
+</nav>
+<div class="sidebar-foot">Ruang kerja yang mengutamakan privasi<br>Media tetap berada di browser.</div>
+</aside>
+<main class="main" id="main-content" tabindex="-1">
+<header class="topbar"><div class="crumb">ZERO <span aria-hidden="true">/</span> Image Studio</div><div class="top-actions"><span class="privacy">LOCAL-FIRST · NO AUTO UPLOAD</span></div></header>
+<section class="page-head">
+<div><div class="eyebrow">Photo editing</div><h1>Image Studio</h1><p>Koreksi foto, rotasi, dan ekspor lokal. Semua perubahan dapat dibatalkan tanpa mengubah file asli.</p></div>
+<div class="actions"><a class="button" href="./studio.html">← Kembali ke workspace</a></div>
+</section>
+<section class="workgrid editor-workgrid" aria-label="Editor foto">
+<div class="canvas-panel">
+<div class="canvas-head"><strong>Preview</strong><span>LIVE · LOCAL</span></div>
+<div class="canvas-stage" id="stage">
+<div class="empty-state" id="empty"><div class="empty-icon" aria-hidden="true">▧</div><h2>Belum ada foto</h2><p>Impor foto dari perangkat untuk mulai mengoreksi. File tetap berada di browser.</p></div>
+<canvas id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto" aria-describedby="status" hidden>Pratinjau hasil edit foto.</canvas>
+</div>
+<p class="editor-status" id="status" role="status" aria-live="polite"></p>
+</div>
+<aside class="inspector editor-inspector" aria-label="Kontrol Image Studio">
+<h2>Import & Adjust</h2>
+<p>Mulai dari file lokal, lalu atur hasilnya di panel ini.</p>
+<div class="editor-field">
+<label for="photo">Import foto</label>
+<input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
+<p class="editor-hint">JPEG, PNG, WebP, atau AVIF jika didukung browser. Batas file 30 MB dan 40 megapiksel.</p>
+</div>
+<div id="controls" hidden>
+<div class="editor-section">
+<h3>Color</h3>
+<p class="editor-hint" id="filterSupport" hidden>Browser ini tidak mendukung filter Canvas 2D. Koreksi brightness, contrast, dan saturation dinonaktifkan agar perubahan tidak diam-diam hilang saat ekspor. Rotasi dan ekspor PNG tetap tersedia.</p>
+<div class="editor-field"><label for="brightness">Brightness <span class="editor-value" id="brightnessValue">100%</span></label><input id="brightness" type="range" min="0" max="200" value="100"></div>
+<div class="editor-field"><label for="contrast">Contrast <span class="editor-value" id="contrastValue">100%</span></label><input id="contrast" type="range" min="0" max="200" value="100"></div>
+<div class="editor-field"><label for="saturation">Saturation <span class="editor-value" id="saturationValue">100%</span></label><input id="saturation" type="range" min="0" max="200" value="100"></div>
+</div>
+<div class="editor-section">
+<h3>History & Export</h3>
+<div class="editor-actions">
+<button id="undo" class="button" type="button" disabled title="Ctrl/Cmd+Z">Urungkan</button>
+<button id="redo" class="button" type="button" disabled title="Ctrl/Cmd+Shift+Z">Ulangi</button>
+<button id="rotate" class="button" type="button">Putar 90°</button>
+<button id="reset" class="button" type="button">Reset</button>
+<button id="download" class="button primary" type="button">Ekspor PNG</button>
+</div>
+<p class="editor-hint">Pintasan: Ctrl/Cmd+Z untuk urungkan, Ctrl/Cmd+Shift+Z atau Ctrl/Cmd+Y untuk ulangi. Ekspor membuat salinan PNG; file asli tidak berubah.</p>
+</div>
+</div>
+</aside>
+</section>
+<p class="bottom-note">Privasi: foto diproses langsung di browser dan tidak diunggah. Retouch AI, penghapusan objek, layer, crop, dan editing video belum tersedia di alat ini.</p>
 </main>
+</div>
 <script>
+
 (() => {
   "use strict";
   const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000;
@@ -191,6 +178,7 @@
   });
   window.addEventListener("beforeunload",()=>{loadSequence++;releaseSource()});
 })();
+
 </script>
 </body>
 </html>
