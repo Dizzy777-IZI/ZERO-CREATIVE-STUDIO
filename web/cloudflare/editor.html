@@ -57,6 +57,7 @@
 <div class="editor-section">
 <h3>History & Export</h3>
 <div class="editor-actions">
+<button id="compareOriginal" class="button" type="button" aria-pressed="false">Bandingkan asli</button>
 <button id="undo" class="button" type="button" disabled title="Ctrl/Cmd+Z">Urungkan</button>
 <button id="redo" class="button" type="button" disabled title="Ctrl/Cmd+Shift+Z">Ulangi</button>
 <button id="rotate" class="button" type="button">Putar 90°</button>
@@ -76,7 +77,7 @@
 (() => {
   "use strict";
   const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000;
-  const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation"],undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo");
+  const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation"],compareButton=document.getElementById("compareOriginal"),undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo");
   const HISTORY_LIMIT=40;
   let sourceImage=null,sourceUrl=null,rotation=0,loadSequence=0,editHistory=[],historyIndex=-1;
   const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
@@ -107,6 +108,7 @@
   function redo(){return moveHistory(historyIndex+1)}
   function render(){
     if(!sourceImage)return false;
+    compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
     let saved=false;
     try{
       const rotated=Math.abs(rotation%180)===90,width=sourceImage.naturalWidth,height=sourceImage.naturalHeight;
@@ -148,6 +150,23 @@
     const input=document.getElementById(name);
     input.addEventListener("input",render);
     input.addEventListener("change",recordHistory);
+  });
+  compareButton.addEventListener("click",()=>{
+    if(!sourceImage)return;
+    const showOriginal=compareButton.getAttribute("aria-pressed")!=="true";
+    compareButton.setAttribute("aria-pressed",String(showOriginal));
+    compareButton.textContent=showOriginal?"Lihat hasil edit":"Bandingkan asli";
+    if(showOriginal){
+      try{
+        canvas.width=sourceImage.naturalWidth;canvas.height=sourceImage.naturalHeight;
+        if(supportsCanvasFilter)ctx.filter="none";
+        ctx.drawImage(sourceImage,0,0);
+        canvas.hidden=false;empty.hidden=true;announce("Menampilkan foto asli tanpa perubahan.");
+      }catch(error){
+        compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
+        announce("Pratinjau foto asli gagal: "+error.message);
+      }
+    }else if(render())announce("Pratinjau hasil edit ditampilkan kembali.");
   });
   document.getElementById("rotate").addEventListener("click",()=>{
     rotation=(rotation+90)%360;
