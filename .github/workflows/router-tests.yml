@@ -81,7 +81,7 @@ jobs:
             curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/prompt-studio.html" -o /tmp/prompt-studio.html || return 1
             curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/studio.css" -o /tmp/studio.css || return 1
 
-            for marker in 'href="./studio.css"' 'aria-current="page"' 'id="undo"' 'id="redo"' 'id="filterSupport"' 'HISTORY_LIMIT=40' 'aria-label="Pratinjau hasil edit foto"'; do
+            for marker in 'href="./studio.css"' 'aria-current="page"' 'id="compareOriginal"' 'id="undo"' 'id="redo"' 'id="filterSupport"' 'HISTORY_LIMIT=40' 'aria-label="Pratinjau hasil edit foto"'; do
               grep -Fq "$marker" /tmp/editor.html || { echo "Waiting for Image Studio marker: $marker"; return 1; }
             done
             for marker in 'href="./studio.css"' 'id="videoFile"' 'id="previewClip"' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"'; do
