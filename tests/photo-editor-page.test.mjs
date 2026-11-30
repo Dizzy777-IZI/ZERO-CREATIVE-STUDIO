@@ -163,6 +163,33 @@ test("photo editor history supports undo, redo, reset, and keyboard shortcuts", 
   assert.equal(prevented, true, "Ctrl/Cmd+Z is handled by the editor");
   assert.equal(elements.brightness.value, "100");
 
+  windowListeners.keydown({
+    key: "y",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    target: { id: "brightness" },
+    preventDefault() {}
+  });
+  assert.equal(elements.brightness.value, "125", "Ctrl/Cmd+Y redoes the previous edit");
+
+  windowListeners.keydown({
+    key: "z",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    target: { id: "brightness" },
+    preventDefault() {}
+  });
+  assert.equal(elements.brightness.value, "100");
+
+  elements.contrast.value = "130";
+  elements.contrast.listeners.input();
+  elements.contrast.listeners.change();
+  assert.equal(elements.redo.disabled, true, "a new edit after undo discards the redo branch");
+
   elements.rotate.listeners.click();
   assert.equal(elements.preview.width, 3);
   assert.equal(elements.preview.height, 4);
