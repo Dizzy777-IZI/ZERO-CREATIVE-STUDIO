@@ -234,7 +234,7 @@ test("photo editor uses the shared workspace shell and an accessible canvas", ()
   assert.match(html, /href="\.\/studio\.css"/);
   assert.match(html, /class="shell"/);
   assert.match(html, /aria-current="page"/);
-  assert.match(html, /class="editor-inspector"/);
+  assert.match(html, /class="inspector editor-inspector"/);
   assert.match(html, /id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto"/);
   assert.match(html, /class="skip-link"/);
 });
