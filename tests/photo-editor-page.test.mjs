@@ -175,13 +175,25 @@ test("photo editor history supports undo, redo, reset, and keyboard shortcuts", 
     key: "z",
     ctrlKey: true,
     metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    target: { id: "reset" },
+    preventDefault() {}
+  });
+  assert.equal(elements.preview.width, 3, "Ctrl/Cmd+Z undoes the reset");
+  assert.equal(elements.preview.height, 4);
+
+  windowListeners.keydown({
+    key: "z",
+    ctrlKey: true,
+    metaKey: false,
     shiftKey: true,
     altKey: false,
     target: { id: "reset" },
     preventDefault() {}
   });
-  assert.equal(elements.preview.width, 3, "Ctrl/Cmd+Shift+Z redoes the reset");
-  assert.equal(elements.preview.height, 4);
+  assert.equal(elements.preview.width, 4, "Ctrl/Cmd+Shift+Z redoes the reset");
+  assert.equal(elements.preview.height, 3);
 });
 
 test("photo editor history stores bounded edit settings rather than pixel snapshots", () => {
