@@ -39,7 +39,7 @@
     canvas{max-width:100%;max-height:72vh}.empty{color:#9aa2b2}
     label{color:#e0e4ed;font-weight:600;font-size:.86rem;margin-top:18px}
     input[type=file]{border:1px solid #363c4b;border-radius:11px;background:#0c0e14;color:#c9cfda;padding:12px}
-    input[type=range]{accent-color:var(--accent)}.value{color:var(--accent)}
+    input[type=range]{accent-color:var(--accent)}input[type=range]:disabled{opacity:.45;cursor:not-allowed}.value{color:var(--accent)}
     button{border:1px solid #414758;border-radius:11px;background:#1b202b;color:#f1f3f7;padding:11px 15px;transition:.18s}
     button:hover:not(:disabled){border-color:#a5d86a;background:#242d20}button.primary{background:var(--accent);border-color:var(--accent);color:#14190e}button.primary:hover:not(:disabled){background:#cbff8a}
     .hint{color:#9099aa;line-height:1.6}.status{color:#bde7c5}
@@ -65,6 +65,7 @@
       <input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
       <p class="hint">Format: JPEG, PNG, WebP, AVIF jika didukung browser. Batas awal 30 MB.</p>
       <div id="controls" hidden>
+        <p class="hint" id="filterSupport" hidden>Browser ini tidak mendukung filter Canvas 2D. Koreksi brightness, contrast, dan saturation dinonaktifkan agar perubahan tidak diam-diam hilang saat ekspor. Rotasi dan ekspor PNG tetap tersedia.</p>
         <label for="brightness">Brightness <span class="value" id="brightnessValue">100%</span></label>
         <input id="brightness" type="range" min="0" max="200" value="100">
         <label for="contrast">Contrast <span class="value" id="contrastValue">100%</span></label>
@@ -88,6 +89,10 @@
   const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000;
   const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation"];
   let sourceImage=null,sourceUrl=null,rotation=0,loadSequence=0;
+  const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
+  const filterSupport=document.getElementById("filterSupport");
+  filterSupport.hidden=supportsCanvasFilter;
+  sliders.forEach(name=>{document.getElementById(name).disabled=!supportsCanvasFilter});
   function announce(message){status.textContent=message}
   function releaseSource(){if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
   function render(){
@@ -98,7 +103,7 @@
       if(!width||!height||width*height>MAX_PIXELS)throw new Error("Dimensi foto tidak valid atau melewati batas pemrosesan.");
       canvas.width=rotated?height:width;canvas.height=rotated?width:height;
       ctx.save();saved=true;ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(rotation*Math.PI/180);
-      ctx.filter=sliders.map(name=>(name==="saturation"?"saturate":name)+"("+document.getElementById(name).value+"%)").join(" ");
+      if(supportsCanvasFilter)ctx.filter=sliders.map(name=>(name==="saturation"?"saturate":name)+"("+document.getElementById(name).value+"%)").join(" ");
       ctx.drawImage(sourceImage,-width/2,-height/2,width,height);ctx.restore();saved=false;
       sliders.forEach(name=>{document.getElementById(name+"Value").textContent=document.getElementById(name).value+"%"});
       canvas.hidden=false;empty.hidden=true;return true;
@@ -119,7 +124,7 @@
         announce("Resolusi foto tidak valid atau terlalu besar (maksimal 40 megapiksel).");return;
       }
       sourceImage=image;rotation=0;sliders.forEach(name=>{document.getElementById(name).value=100});
-      controls.hidden=false;if(render())announce("Foto berhasil dibuka secara lokal. Tidak ada upload ke server.");
+      controls.hidden=false;if(render())announce(supportsCanvasFilter?"Foto berhasil dibuka secara lokal. Tidak ada upload ke server.":"Foto dibuka secara lokal. Browser tidak mendukung filter Canvas 2D; koreksi warna dinonaktifkan, tetapi rotasi dan ekspor tetap tersedia.");
     };
     image.onerror=()=>{
       if(sequence!==loadSequence)return;
