@@ -97,6 +97,12 @@ jobs:
           done
           echo "PASS Preview serves the latest Video Studio workspace and accessible video preview"
 
+          curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/prompt-studio.html" -o /tmp/prompt-studio.html
+          for marker in 'href="./studio.css"' 'aria-current="page"' 'id="imageMode"' 'id="videoMode"' 'LOCAL-ONLY · NO AI CALL' 'ini prompt builder, bukan generator AI'; do
+            grep -Fq "$marker" /tmp/prompt-studio.html || { echo "Preview Prompt Studio is missing latest feature marker: $marker"; exit 1; }
+          done
+          echo "PASS Preview serves the latest Prompt Studio local composer and shared workspace shell"
+
           curl --silent --show-error --fail --max-time 20 "$base/api/status" -o /tmp/status.json
           python - <<'PY'
           import json
