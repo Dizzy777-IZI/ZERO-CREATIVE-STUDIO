@@ -9,13 +9,13 @@ function runEditorWithCanvasFilter(supportsFilter) {
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "cropRatio", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
     hidden: false,
     disabled: false,
-    value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : "",
+    value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : "",
     files: [],
     textContent: "",
     listeners: {},
@@ -74,6 +74,9 @@ test("photo editor exposes local image input and supported formats", () => {
   assert.match(html, /type="file" accept="image\/jpeg,image\/png,image\/webp,image\/avif"/);
   assert.match(html, /MAX_BYTES=30\*1024\*1024/);
   assert.match(html, /MAX_PIXELS=40_000_000/);
+  assert.match(html, /option value="1">Square/);
+  assert.match(html, /option value="0\.8">Portrait/);
+  assert.match(html, /option value="1\.7777777778">Landscape/);
   assert.match(html, /URL\.createObjectURL\(file\)/);
 });
 
@@ -87,7 +90,7 @@ test("photo editor includes non-destructive adjustments and guarded PNG export",
 });
 
 test("photo editor ignores stale image loads and releases object URLs", () => {
-  assert.match(html, /let sourceImage=null,sourceUrl=null,rotation=0,flipX=false,flipY=false,loadSequence=0/);
+  assert.match(html, /let sourceImage=null,sourceUrl=null,rotation=0,flipX=false,flipY=false,cropRatio="original",loadSequence=0/);
   assert.match(html, /sequence!==loadSequence\|\|sourceUrl!==url/);
   assert.match(html, /function releaseSource\(\)/);
   assert.match(html, /URL\.revokeObjectURL\(sourceUrl\)/);
@@ -256,6 +259,26 @@ test("photo editor history supports undo, redo, reset, and keyboard shortcuts", 
     preventDefault() {}
   });
   assert.equal(elements.preview.width, 4, "Ctrl/Cmd+Shift+Z redoes the reset");
+  assert.equal(elements.preview.height, 3);
+});
+
+test("photo editor applies centered crop presets and stores them in undo/redo history", () => {
+  const { elements } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.preview.width, 4);
+  assert.equal(elements.preview.height, 3);
+  elements.cropRatio.value = "1";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.preview.width, 3);
+  assert.equal(elements.preview.height, 3, "square crop uses the centered 3x3 region");
+  elements.undo.listeners.click();
+  assert.equal(elements.preview.width, 4, "undo restores original width");
+  assert.equal(elements.preview.height, 3, "undo restores original height");
+  elements.redo.listeners.click();
+  assert.equal(elements.preview.width, 3);
+  assert.equal(elements.preview.height, 3, "redo restores square crop");
+  elements.reset.listeners.click();
+  assert.equal(elements.cropRatio.value, "original");
+  assert.equal(elements.preview.width, 4);
   assert.equal(elements.preview.height, 3);
 });
 
