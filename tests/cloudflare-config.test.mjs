@@ -18,6 +18,7 @@ test("Cloudflare Worker config serves static assets through the hardened Worker"
 });
 
 test("Cloudflare deploy and preview scripts use the local Wrangler dependency", () => {
+  assert.equal(pkg.scripts.test, "node --test");
   assert.equal(pkg.scripts.build, "wrangler deploy --dry-run");
   assert.equal(pkg.scripts.deploy, "wrangler deploy");
   assert.equal(pkg.scripts.preview, "wrangler preview");
