@@ -103,6 +103,12 @@ jobs:
           done
           echo "PASS Preview serves the latest Prompt Studio local composer and shared workspace shell"
 
+          curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/studio.css" -o /tmp/studio.css
+          for marker in '[hidden]{display:none!important}' '.editor-inspector{display:block}' '.video-editor-inspector{display:block}' '.prompt-workgrid'; do
+            grep -Fq "$marker" /tmp/studio.css || { echo "Preview shared stylesheet is missing latest workspace rule: $marker"; exit 1; }
+          done
+          echo "PASS Preview shared stylesheet includes current responsive tool and hidden-state rules"
+
           curl --silent --show-error --fail --max-time 20 "$base/api/status" -o /tmp/status.json
           python - <<'PY'
           import json
