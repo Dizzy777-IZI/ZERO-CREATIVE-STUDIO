@@ -9,7 +9,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "cropRatio", "canvasDimensions", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "cropRatio", "canvasDimensions", "exportFormat", "exportQuality", "exportQualityField", "exportQualityValue", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -25,7 +25,12 @@ function runEditorWithCanvasFilter(supportsFilter) {
     addEventListener(type, callback) { this.listeners[type] = callback; }
   }]));
   elements.compareOriginal.attributes["aria-pressed"] = "false";
+  elements.exportFormat.value = "image/png";
+  elements.exportQuality.value = "90";
+  elements.exportQualityField.hidden = true;
   let drawCalls = 0;
+  const downloads = [];
+  const exportCalls = [];
   const scales = [];
   const context = {
     save() {},
@@ -37,7 +42,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
   };
   if (supportsFilter) context.filter = "none";
   elements.preview.getContext = () => context;
-  elements.preview.toBlob = () => {};
+  elements.preview.toBlob = (callback, type, quality) => { exportCalls.push({ type, quality, width: elements.preview.width, height: elements.preview.height }); callback({ size: 12, type }); };
   const fakeUrl = {
     createObjectURL() { return "blob:local-photo"; },
     revokeObjectURL() {}
@@ -52,7 +57,14 @@ function runEditorWithCanvasFilter(supportsFilter) {
   }
   const document = {
     getElementById(id) { return elements[id]; },
-    createElement() { throw new Error("Unexpected DOM element creation"); }
+    createElement(tag) {
+      if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
+      if (tag === "canvas") {
+        const exportContext = { fillRect() {}, drawImage() {} };
+        return { width: 0, height: 0, getContext() { return exportContext; }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type }); } };
+      }
+      throw new Error("Unexpected DOM element creation: " + tag);
+    }
   };
   const windowListeners = {};
   const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
@@ -67,7 +79,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
   });
   elements.photo.files = [{ type: "image/png", size: 128 }];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls };
 }
 
 test("photo editor exposes local image input and supported formats", () => {
@@ -309,6 +321,32 @@ test("photo editor flips both axes and records them in undo/redo history", () =>
   assert.deepEqual(scales.at(-1), [1, 1], "reset clears both flip axes");
   elements.undo.listeners.click();
   assert.deepEqual(scales.at(-1), [-1, -1], "undo restores the combined flip state");
+});
+
+test("photo editor exports PNG, JPEG with opaque background, and WebP at selected quality", () => {
+  const { elements, downloads, exportCalls } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.exportQualityField.hidden, true, "PNG does not show lossy quality control");
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).type, "image/png");
+  assert.match(downloads.at(-1).download, /\\.png$/);
+
+  elements.exportFormat.value = "image/jpeg";
+  elements.exportFormat.listeners.change();
+  assert.equal(elements.exportQualityField.hidden, false);
+  elements.exportQuality.value = "82";
+  elements.exportQuality.listeners.input();
+  assert.equal(elements.exportQualityValue.textContent, "82%");
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).type, "image/jpeg");
+  assert.equal(exportCalls.at(-1).quality, 0.82);
+  assert.match(downloads.at(-1).download, /\\.jpg$/);
+
+  elements.exportFormat.value = "image/webp";
+  elements.exportFormat.listeners.change();
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).type, "image/webp");
+  assert.equal(exportCalls.at(-1).quality, 0.82);
+  assert.match(downloads.at(-1).download, /\\.webp$/);
 });
 
 test("photo editor history stores bounded edit settings rather than pixel snapshots", () => {
