@@ -168,6 +168,17 @@ test("photo editor keeps adjustment controls enabled when Canvas filters are sup
   assert.equal(getDrawCalls(), 1, "supported local preview renders once");
 });
 
+test("photo export always uses the edited frame while original comparison is active", () => {
+  const { elements, exportCalls } = runEditorWithCanvasFilter(true);
+  elements.rotate.listeners.click();
+  elements.compareOriginal.listeners.click();
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "true");
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).width, 3, "export keeps the edited rotated width");
+  assert.equal(exportCalls.at(-1).height, 4, "export keeps the edited rotated height");
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false", "export returns the preview to the edited state");
+});
+
 test("photo editor toggles between original and edited previews accessibly", () => {
   const { elements, context, getDrawCalls } = runEditorWithCanvasFilter(true);
   assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false");
