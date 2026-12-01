@@ -96,7 +96,10 @@ test("photo editor includes non-destructive adjustments and guarded PNG export",
   for (const control of ["brightness", "contrast", "saturation", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"]) {
     assert.match(html, new RegExp('id="' + control + '"'));
   }
-  assert.match(html, /\.toBlob/);\n  assert.match(html, /option value="image\\/jpeg"/);\n  assert.match(html, /option value="image\\/webp"/);\n  assert.match(html, /fillStyle="#ffffff"/);
+  assert.match(html, /\.toBlob/);
+  assert.match(html, /option value="image\\/jpeg"/);
+  assert.match(html, /option value="image\\/webp"/);
+  assert.match(html, /fillStyle="#ffffff"/);
   assert.match(html, /if\(!blob\|\|!blob\.size\)/);
   assert.match(html, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
 });
