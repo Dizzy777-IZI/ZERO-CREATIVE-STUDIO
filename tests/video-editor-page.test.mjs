@@ -4,7 +4,15 @@ import { readFileSync } from "node:fs";
 import { Script, runInNewContext } from "node:vm";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
-const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+function extractInlineScript(markup) {
+  const opening = markup.indexOf("<script>");
+  if (opening < 0) return null;
+  const contentStart = opening + "<script>".length;
+  const closing = markup.indexOf("</script>", contentStart);
+  return closing < 0 ? null : markup.slice(contentStart, closing);
+}
+
+const script = extractInlineScript(html);
 
 test("video editor keeps media local and enforces input size", () => {
   assert.match(html, /diproses langsung di browser/i);
@@ -24,7 +32,9 @@ test("video editor trim sliders preserve decimal steps and export controls exist
 });
 
 test("importing a replacement video clears the previous trim preview boundary", () => {
-  assert.match(script, /video\.pause\(\);video\.ontimeupdate=null;video\.onloadedmetadata=null;video\.onerror=null;video\.removeAttribute\("src"\);video\.load\(\);if\(objectUrl\)URL\.revokeObjectURL\(objectUrl\);objectUrl=null;video\.hidden=true;empty\.hidden=false;controls\.hidden=true;/);
+  assert.match(script, /const sequence=\+\+loadSequence;video\.pause\(\);video\.ontimeupdate=null;video\.onloadedmetadata=null;video\.onerror=null;video\.removeAttribute\("src"\);video\.load\(\);releaseSource\(\);video\.hidden=true;empty\.hidden=false;controls\.hidden=true;/);
+  assert.match(script, /if\(sequence!==loadSequence\|\|objectUrl!==url\)return/);
+  assert.match(script, /function releaseSource\(\)/);
   assert.match(script, /if\(!file\.size\)\{say\("File video kosong dan tidak dapat diproses\."/);
   assert.match(script, /video\.hidden=false;empty\.hidden=true;controls\.hidden=false;clampRange\(\)/);
   assert.match(script, /video\.onerror=\(\)=>\{video\.hidden=true;empty\.hidden=false;controls\.hidden=true;/);
@@ -87,6 +97,53 @@ test("replacing a video releases the old source and hides stale controls until m
   assert.equal(elements.controls.hidden, false);
   assert.equal(elements.start.max, 10);
   assert.equal(elements.end.max, 10);
+});
+
+test("stale metadata and error events cannot change a newer video selection", () => {
+  const { elements, revoked } = runVideoEditorImportFlow();
+  const input = elements.videoFile, video = elements.preview;
+  input.files = [{ name: "first.mp4", type: "video/mp4", size: 100 }];
+  input.listeners.change();
+  const staleMetadata = video.onloadedmetadata;
+  const staleError = video.onerror;
+
+  input.files = [{ name: "second.webm", type: "video/webm", size: 200 }];
+  input.listeners.change();
+  const currentMetadata = video.onloadedmetadata;
+  assert.deepEqual(revoked, ["blob:first.mp4"]);
+  assert.equal(video.hidden, true);
+  assert.equal(elements.controls.hidden, true);
+
+  video.duration = 5;
+  staleMetadata();
+  staleError();
+  assert.equal(video.src, "blob:second.webm", "stale callbacks must not replace the current source");
+  assert.equal(video.hidden, true, "stale metadata must not reveal the previous frame");
+  assert.equal(elements.controls.hidden, true, "stale metadata must not enable old trim controls");
+  assert.equal(elements.status.textContent, "Memuat video secara lokal…", "stale errors must not overwrite current status");
+  assert.deepEqual(revoked, ["blob:first.mp4"], "stale errors must not revoke the current object URL");
+
+  video.duration = 10;
+  currentMetadata();
+  assert.equal(video.hidden, false);
+  assert.equal(elements.controls.hidden, false);
+  assert.equal(elements.start.max, 10);
+  assert.equal(elements.end.max, 10);
+});
+
+test("invalid video metadata releases the local object URL", () => {
+  const { elements, revoked } = runVideoEditorImportFlow();
+  const input = elements.videoFile, video = elements.preview;
+  input.files = [{ name: "invalid.mp4", type: "video/mp4", size: 100 }];
+  input.listeners.change();
+  video.duration = 0;
+  video.onloadedmetadata();
+  assert.deepEqual(revoked, ["blob:invalid.mp4"]);
+  assert.equal(video.hidden, true);
+  assert.equal(elements.empty.hidden, false);
+  assert.equal(elements.controls.hidden, true);
+  assert.equal(elements.status.textContent, "Durasi video tidak dapat dibaca.");
+  assert.equal(video.onerror, null);
 });
 
 test("video editor JavaScript parses", () => {
