@@ -83,7 +83,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
 }
 
 test("photo editor test harness recognizes script tags case-insensitively", () => {
-  const scriptTagPattern = /<script\\b[^>]*>([\\s\\S]*?)<\\/script\\s*>/i;
+  const scriptTagPattern = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/i;
   assert.equal("<SCRIPT>safe()</SCRIPT>".match(scriptTagPattern)?.[1], "safe()");
   assert.equal('<script type="text/javascript">safe()</script>'.match(scriptTagPattern)?.[1], "safe()");
 });
