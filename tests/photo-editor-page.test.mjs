@@ -96,7 +96,7 @@ test("photo editor includes non-destructive adjustments and guarded PNG export",
   for (const control of ["brightness", "contrast", "saturation", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"]) {
     assert.match(html, new RegExp('id="' + control + '"'));
   }
-  assert.match(html, /canvas\.toBlob/);
+  assert.match(html, /\.toBlob/);\n  assert.match(html, /option value="image\\/jpeg"/);\n  assert.match(html, /option value="image\\/webp"/);\n  assert.match(html, /fillStyle="#ffffff"/);
   assert.match(html, /if\(!blob\|\|!blob\.size\)/);
   assert.match(html, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
 });
@@ -328,7 +328,7 @@ test("photo editor exports PNG, JPEG with opaque background, and WebP at selecte
   assert.equal(elements.exportQualityField.hidden, true, "PNG does not show lossy quality control");
   elements.download.listeners.click();
   assert.equal(exportCalls.at(-1).type, "image/png");
-  assert.match(downloads.at(-1).download, /\\.png$/);
+  assert.match(downloads.at(-1).download, /\.png$/);
 
   elements.exportFormat.value = "image/jpeg";
   elements.exportFormat.listeners.change();
@@ -339,14 +339,14 @@ test("photo editor exports PNG, JPEG with opaque background, and WebP at selecte
   elements.download.listeners.click();
   assert.equal(exportCalls.at(-1).type, "image/jpeg");
   assert.equal(exportCalls.at(-1).quality, 0.82);
-  assert.match(downloads.at(-1).download, /\\.jpg$/);
+  assert.match(downloads.at(-1).download, /\.jpg$/);
 
   elements.exportFormat.value = "image/webp";
   elements.exportFormat.listeners.change();
   elements.download.listeners.click();
   assert.equal(exportCalls.at(-1).type, "image/webp");
   assert.equal(exportCalls.at(-1).quality, 0.82);
-  assert.match(downloads.at(-1).download, /\\.webp$/);
+  assert.match(downloads.at(-1).download, /\.webp$/);
 });
 
 test("photo editor history stores bounded edit settings rather than pixel snapshots", () => {
