@@ -4,7 +4,14 @@ import { Script } from "node:vm";
 import { test } from "node:test";
 
 const html = await readFile(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
-const SCRIPT_TAG_PATTERN = /<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/i;
+function extractInlineScript(markup) {
+  const lower = markup.toLowerCase();
+  const opening = lower.indexOf("<script>");
+  if (opening < 0) return null;
+  const contentStart = opening + "<script>".length;
+  const closing = lower.indexOf("</script>", contentStart);
+  return closing < 0 ? null : markup.slice(contentStart, closing);
+}
 
 function runEditorWithCanvasFilter(supportsFilter) {
   const ids = [
