@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const routerWorkflow = readFileSync(new URL("../.github/workflows/router-tests.yml", import.meta.url), "utf8");
 
 test("Cloudflare Worker config serves static assets through the hardened Worker", () => {
   for (const expected of [
@@ -29,6 +30,16 @@ test("Cloudflare deploy and preview scripts use the local Wrangler dependency", 
   assert.ok(major > 4 || (major === 4 && minor >= 135),
     "Worker Preview requires Wrangler 4.135.0 or newer");
   assert.equal(pkg.engines.node, ">=20");
+});
+
+test("Cloudflare Preview smoke checks Image and Video media lifecycle regressions", () => {
+  for (const marker of [
+    'if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return',
+    "File foto kosong dan tidak dapat diproses.",
+    "loadSequence=0",
+    "if(sequence!==loadSequence||objectUrl!==url)return",
+    "function releaseSource()"
+  ]) assert.ok(routerWorkflow.includes(marker), "Preview smoke must check " + marker);
 });
 
 test("repository ignores Wrangler output and local environment secrets", () => {
