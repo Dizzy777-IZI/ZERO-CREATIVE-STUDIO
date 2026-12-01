@@ -13,7 +13,7 @@ function extractInlineScript(markup) {
   return closing < 0 ? null : markup.slice(contentStart, closing);
 }
 
-function runEditorWithCanvasFilter(supportsFilter) {
+function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/png", size: 128 }) {
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
@@ -51,8 +51,9 @@ function runEditorWithCanvasFilter(supportsFilter) {
   if (supportsFilter) context.filter = "none";
   elements.preview.getContext = () => context;
   elements.preview.toBlob = (callback, type, quality) => { exportCalls.push({ type, quality, width: elements.preview.width, height: elements.preview.height }); callback({ size: 12, type }); };
+  const createdUrls = [];
   const fakeUrl = {
-    createObjectURL() { return "blob:local-photo"; },
+    createObjectURL(file) { createdUrls.push(file); return "blob:local-photo"; },
     revokeObjectURL() {}
   };
   class FakeImage {
@@ -85,15 +86,23 @@ function runEditorWithCanvasFilter(supportsFilter) {
     setTimeout() {},
     Date
   });
-  elements.photo.files = [{ type: "image/png", size: 128 }];
+  elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls, createdUrls };
 }
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
   assert.equal(extractInlineScript("<script>safe()</script>"), "safe()");
   assert.equal(extractInlineScript("<div>safe()</div>"), null);
   assert.equal(extractInlineScript("<script>safe()"), null);
+});
+
+test("photo editor rejects empty files before creating an object URL", () => {
+  const { elements, createdUrls, getDrawCalls } = runEditorWithCanvasFilter(true, { type: "image/png", size: 0 });
+  assert.equal(createdUrls.length, 0);
+  assert.equal(getDrawCalls(), 0);
+  assert.equal(elements.photo.value, "");
+  assert.equal(elements.status.textContent, "File foto kosong dan tidak dapat diproses.");
 });
 
 test("photo editor exposes local image input and supported formats", () => {
