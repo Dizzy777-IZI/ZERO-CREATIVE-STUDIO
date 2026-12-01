@@ -68,9 +68,9 @@
 <button id="flipHorizontal" class="button" type="button">Balik horizontal</button>
 <button id="flipVertical" class="button" type="button">Balik vertikal</button>
 <button id="reset" class="button" type="button">Reset</button>
-<button id="download" class="button primary" type="button">Ekspor PNG</button>
+<label class="editor-export-label" for="exportFormat">Format</label><select id="exportFormat" class="editor-select"><option value="image/png">PNG · kualitas lossless</option><option value="image/jpeg">JPEG · ukuran lebih kecil</option><option value="image/webp">WebP · ukuran efisien</option></select><div class="editor-field" id="exportQualityField" hidden><label for="exportQuality">Kualitas <span class="editor-value" id="exportQualityValue">90%</span></label><input id="exportQuality" type="range" min="50" max="100" value="90"></div><button id="download" class="button primary" type="button">Ekspor gambar</button>
 </div>
-<p class="editor-hint">Pintasan: Ctrl/Cmd+Z untuk urungkan, Ctrl/Cmd+Shift+Z atau Ctrl/Cmd+Y untuk ulangi. Ekspor membuat salinan PNG; file asli tidak berubah.</p>
+<p class="editor-hint">Pintasan: Ctrl/Cmd+Z untuk urungkan, Ctrl/Cmd+Shift+Z atau Ctrl/Cmd+Y untuk ulangi. Ekspor membuat salinan baru; file asli tidak berubah. JPEG memakai latar putih untuk area transparan.</p>
 </div>
 </div>
 </aside>
@@ -197,15 +197,28 @@
     if(key==="z"){event.preventDefault();const changed=event.shiftKey?redo():undo();if(changed)announce(event.shiftKey?"Perubahan diterapkan kembali.":"Perubahan terakhir dibatalkan.")}
     else if(key==="y"){event.preventDefault();if(redo())announce("Perubahan terakhir diterapkan kembali.")}
   });
+  const exportFormat=document.getElementById("exportFormat"),exportQuality=document.getElementById("exportQuality"),exportQualityField=document.getElementById("exportQualityField"),exportQualityValue=document.getElementById("exportQualityValue");
+  exportFormat.addEventListener("change",()=>{const lossy=exportFormat.value!=="image/png";exportQualityField.hidden=!lossy;exportQualityValue.textContent=exportQuality.value+"%";});
+  exportQuality.addEventListener("input",()=>{exportQualityValue.textContent=exportQuality.value+"%";});
   document.getElementById("download").addEventListener("click",()=>{
     if(!sourceImage)return;
+    const requestedType=exportFormat.value,quality=Math.min(1,Math.max(0.5,Number(exportQuality.value)/100));
+    let exportCanvas=canvas,temporaryCanvas=null;
     try{
-      canvas.toBlob(blob=>{
+      if(requestedType==="image/jpeg"){
+        temporaryCanvas=document.createElement("canvas");temporaryCanvas.width=canvas.width;temporaryCanvas.height=canvas.height;
+        const exportContext=temporaryCanvas.getContext("2d");if(!exportContext)throw new Error("Canvas ekspor tidak tersedia.");
+        exportContext.fillStyle="#ffffff";exportContext.fillRect(0,0,temporaryCanvas.width,temporaryCanvas.height);exportContext.drawImage(canvas,0,0);exportCanvas=temporaryCanvas;
+      }
+      exportCanvas.toBlob(blob=>{
         if(!blob||!blob.size){announce("Ekspor gagal atau menghasilkan file kosong. Coba foto lebih kecil atau browser lain.");return}
+        const actualType=blob.type||requestedType;
+        const extension=actualType==="image/jpeg"?"jpg":actualType==="image/webp"?"webp":"png";
         const url=URL.createObjectURL(blob),link=document.createElement("a");
-        link.href=url;link.download="zero-edit-"+Date.now()+".png";link.click();
-        setTimeout(()=>URL.revokeObjectURL(url),1500);announce("Ekspor PNG dimulai.");
-      },"image/png");
+        link.href=url;link.download="zero-edit-"+Date.now()+"."+extension;link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1500);
+        announce(actualType===requestedType?"Ekspor "+extension.toUpperCase()+" dimulai.":"Format "+requestedType+" tidak didukung browser; file diekspor sebagai "+extension.toUpperCase()+".");
+      },requestedType,requestedType==="image/png"?undefined:quality);
     }catch(error){announce("Ekspor gagal: "+error.message)}
   });
   window.addEventListener("beforeunload",()=>{loadSequence++;releaseSource()});
