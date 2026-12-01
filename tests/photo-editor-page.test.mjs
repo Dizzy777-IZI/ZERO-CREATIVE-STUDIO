@@ -67,7 +67,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
     }
   };
   const windowListeners = {};
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  const script = html.match(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/i)?.[1];
   assert.ok(script, "inline editor script exists");
   new Script(script).runInNewContext({
     document,
@@ -81,6 +81,12 @@ function runEditorWithCanvasFilter(supportsFilter) {
   elements.photo.listeners.change();
   return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls };
 }
+
+test("photo editor test harness recognizes script tags case-insensitively", () => {
+  const scriptTagPattern = /<script\\b[^>]*>([\\s\\S]*?)<\\/script\\s*>/i;
+  assert.equal("<SCRIPT>safe()</SCRIPT>".match(scriptTagPattern)?.[1], "safe()");
+  assert.equal('<script type="text/javascript">safe()</script>'.match(scriptTagPattern)?.[1], "safe()");
+});
 
 test("photo editor exposes local image input and supported formats", () => {
   assert.match(html, /type="file" accept="image\/jpeg,image\/png,image\/webp,image\/avif"/);
