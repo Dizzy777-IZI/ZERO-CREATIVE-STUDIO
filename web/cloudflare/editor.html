@@ -133,6 +133,7 @@
   fileInput.addEventListener("change",()=>{
     const file=fileInput.files&&fileInput.files[0];if(!file)return;
     if(!/^image\/(jpeg|png|webp|avif)$/.test(file.type)){announce("Format tidak didukung. Pilih JPEG, PNG, WebP, atau AVIF.");fileInput.value="";return}
+    if(!file.size){announce("File foto kosong dan tidak dapat diproses.");fileInput.value="";return}
     if(file.size>MAX_BYTES){announce("File melebihi batas 30 MB untuk versi awal.");fileInput.value="";return}
     const sequence=++loadSequence;
     releaseSource();sourceImage=null;editHistory=[];historyIndex=-1;syncHistoryButtons();canvas.hidden=true;controls.hidden=true;empty.hidden=false;
