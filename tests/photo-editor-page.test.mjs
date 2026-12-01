@@ -90,10 +90,10 @@ function runEditorWithCanvasFilter(supportsFilter) {
   return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls };
 }
 
-test("photo editor test harness recognizes complete script tags case-insensitively", () => {
-  assert.equal("<SCRIPT>safe()</SCRIPT>".match(SCRIPT_TAG_PATTERN)?.[1], "safe()");
-  assert.equal("<script type=\"text/javascript\">safe()</script>".match(SCRIPT_TAG_PATTERN)?.[1], "safe()");
-  assert.equal("<script>safe()</script\t\n bar>".match(SCRIPT_TAG_PATTERN)?.[1], "safe()");
+test("photo editor test harness extracts the inline script without parsing HTML", () => {
+  assert.equal(extractInlineScript("<script>safe()</script>"), "safe()");
+  assert.equal(extractInlineScript("<div>safe()</div>"), null);
+  assert.equal(extractInlineScript("<script>safe()"), null);
 });
 
 test("photo editor exposes local image input and supported formats", () => {
