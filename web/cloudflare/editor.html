@@ -31,7 +31,7 @@
 </section>
 <section class="workgrid editor-workgrid" aria-label="Editor foto">
 <div class="canvas-panel">
-<div class="canvas-head"><strong>Preview</strong><span>LIVE · LOCAL</span></div>
+<div class="canvas-head"><strong>Preview</strong><span id="canvasDimensions" aria-live="polite">—</span><span>LIVE · LOCAL</span></div>
 <div class="canvas-stage" id="stage">
 <div class="empty-state" id="empty"><div class="empty-icon" aria-hidden="true">▧</div><h2>Belum ada foto</h2><p>Impor foto dari perangkat untuk mulai mengoreksi. File tetap berada di browser.</p></div>
 <canvas id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto" aria-describedby="status" hidden>Pratinjau hasil edit foto.</canvas>
@@ -126,6 +126,7 @@
       if(supportsCanvasFilter)ctx.filter=sliders.map(name=>(name==="saturation"?"saturate":name)+"("+document.getElementById(name).value+"%)").join(" ");
       ctx.drawImage(sourceImage,-width/2,-height/2,width,height);ctx.restore();saved=false;
       sliders.forEach(name=>{document.getElementById(name+"Value").textContent=document.getElementById(name).value+"%"});
+      document.getElementById("canvasDimensions").textContent=canvas.width+" × "+canvas.height+" px";
       canvas.hidden=false;empty.hidden=true;return true;
     }catch(error){if(saved){try{ctx.restore()}catch{}}announce("Pratinjau gagal: "+error.message);return false}
   }
@@ -169,6 +170,7 @@
         canvas.width=sourceImage.naturalWidth;canvas.height=sourceImage.naturalHeight;
         if(supportsCanvasFilter)ctx.filter="none";
         ctx.drawImage(sourceImage,0,0);
+        document.getElementById("canvasDimensions").textContent=canvas.width+" × "+canvas.height+" px · asli";
         canvas.hidden=false;empty.hidden=true;announce("Menampilkan foto asli tanpa perubahan.");
       }catch(error){
         compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
