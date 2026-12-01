@@ -34,10 +34,12 @@ jobs:
           node-version: "22"
       - name: Run complete Node.js regression suite
         run: npm test
+      - name: Install Node dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Audit installed Node dependency tree
+        run: npm audit --audit-level=high
       - name: Validate Wrangler configuration and static assets bundle
-        run: |
-          npm install --ignore-scripts --no-audit --no-fund
-          npm run build
+        run: npm run build
 
   preview-http-smoke:
     name: Cloudflare Preview HTTP smoke test
