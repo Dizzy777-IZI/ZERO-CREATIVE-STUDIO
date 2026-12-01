@@ -31,7 +31,17 @@ test("GET /healthz returns a valid no-store health response with security header
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal(response.headers.get("x-frame-options"), "DENY");
-  assert.ok(response.headers.get("content-security-policy").includes("default-src 'self'"));
+  const csp = response.headers.get("content-security-policy");
+  assert.ok(csp.includes("default-src 'self'"));
+  assert.ok(csp.includes("base-uri 'self'"));
+  assert.ok(csp.includes("form-action 'self'"));
+  assert.ok(csp.includes("frame-ancestors 'none'"));
+  assert.ok(csp.includes("object-src 'none'"));
+  assert.ok(csp.includes("connect-src 'self'"));
+  assert.equal(csp.includes("'unsafe-eval'"), false, "CSP must not allow eval");
+  assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(response.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
+  assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
   assert.deepEqual(await response.json(), { status: "ok", service: "zero-creative-studio" });
 });
 
