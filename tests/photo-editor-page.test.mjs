@@ -4,6 +4,7 @@ import { Script } from "node:vm";
 import { test } from "node:test";
 
 const html = await readFile(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
+const SCRIPT_TAG_PATTERN = /<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/i;
 
 function runEditorWithCanvasFilter(supportsFilter) {
   const ids = [
@@ -67,7 +68,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
     }
   };
   const windowListeners = {};
-  const script = html.match(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/i)?.[1];
+  const script = html.match(SCRIPT_TAG_PATTERN)?.[1];
   assert.ok(script, "inline editor script exists");
   new Script(script).runInNewContext({
     document,
@@ -82,10 +83,10 @@ function runEditorWithCanvasFilter(supportsFilter) {
   return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls };
 }
 
-test("photo editor test harness recognizes script tags case-insensitively", () => {
-  const scriptTagPattern = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/i;
-  assert.equal("<SCRIPT>safe()</SCRIPT>".match(scriptTagPattern)?.[1], "safe()");
-  assert.equal('<script type="text/javascript">safe()</script>'.match(scriptTagPattern)?.[1], "safe()");
+test("photo editor test harness recognizes complete script tags case-insensitively", () => {
+  assert.equal("<SCRIPT>safe()</SCRIPT>".match(SCRIPT_TAG_PATTERN)?.[1], "safe()");
+  assert.equal("<script type=\"text/javascript\">safe()</script>".match(SCRIPT_TAG_PATTERN)?.[1], "safe()");
+  assert.equal("<script>safe()</script\\t\\n bar>".match(SCRIPT_TAG_PATTERN)?.[1], "safe()");
 });
 
 test("photo editor exposes local image input and supported formats", () => {
