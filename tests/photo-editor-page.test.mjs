@@ -9,7 +9,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "cropRatio", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "cropRatio", "canvasDimensions", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -280,6 +280,18 @@ test("photo editor applies centered crop presets and stores them in undo/redo hi
   assert.equal(elements.cropRatio.value, "original");
   assert.equal(elements.preview.width, 4);
   assert.equal(elements.preview.height, 3);
+});
+
+test("photo editor reports live output dimensions for crop and original comparison", () => {
+  const { elements } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.canvasDimensions.textContent, "4 × 3 px");
+  elements.cropRatio.value = "1";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.canvasDimensions.textContent, "3 × 3 px");
+  elements.compareOriginal.listeners.click();
+  assert.equal(elements.canvasDimensions.textContent, "4 × 3 px · asli");
+  elements.compareOriginal.listeners.click();
+  assert.equal(elements.canvasDimensions.textContent, "3 × 3 px");
 });
 
 test("photo editor flips both axes and records them in undo/redo history", () => {
