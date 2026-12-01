@@ -75,7 +75,7 @@ function runEditorWithCanvasFilter(supportsFilter) {
     }
   };
   const windowListeners = {};
-  const script = html.match(SCRIPT_TAG_PATTERN)?.[1];
+  const script = extractInlineScript(html);
   assert.ok(script, "inline editor script exists");
   new Script(script).runInNewContext({
     document,
