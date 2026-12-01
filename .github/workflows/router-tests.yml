@@ -37,7 +37,7 @@ jobs:
               + project.get("project", {}).get("dependencies", [])
           ))
           with open("/tmp/zero-audit-requirements.txt", "w", encoding="utf-8") as target:
-              target.write("\\n".join(dependencies) + "\\n")
+              target.write("\n".join(dependencies) + "\n")
           PY
       - name: Audit declared Python dependencies and their transitive requirements
         run: pip-audit --requirement /tmp/zero-audit-requirements.txt --strict
