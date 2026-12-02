@@ -68,7 +68,7 @@
 <button id="flipHorizontal" class="button" type="button">Balik horizontal</button>
 <button id="flipVertical" class="button" type="button">Balik vertikal</button>
 <button id="reset" class="button" type="button">Reset</button>
-<label class="editor-export-label" for="exportFormat">Format</label><select id="exportFormat" class="editor-select"><option value="image/png">PNG · kualitas lossless</option><option value="image/jpeg">JPEG · ukuran lebih kecil</option><option value="image/webp">WebP · ukuran efisien</option></select><div class="editor-field" id="exportQualityField" hidden><label for="exportQuality">Kualitas <span class="editor-value" id="exportQualityValue">90%</span></label><input id="exportQuality" type="range" min="50" max="100" value="90"></div><button id="download" class="button primary" type="button">Ekspor gambar</button>
+<label class="editor-export-label" for="exportFormat">Format</label><select id="exportFormat" class="editor-select"><option value="image/png">PNG · kualitas lossless</option><option value="image/jpeg">JPEG · ukuran lebih kecil</option><option value="image/webp">WebP · ukuran efisien</option></select><label class="editor-export-label" for="exportSize">Ukuran ekspor</label><select id="exportSize" class="editor-select"><option value="original">Resolusi asli</option><option value="2048">Maks. 2048 px</option><option value="1080">Maks. 1080 px</option><option value="720">Maks. 720 px</option></select><p class="editor-hint">Sisi terpanjang dibatasi tanpa memperbesar foto. Ukuran hasil: <span id="exportDimensions" aria-live="polite">—</span></p><div class="editor-field" id="exportQualityField" hidden><label for="exportQuality">Kualitas <span class="editor-value" id="exportQualityValue">90%</span></label><input id="exportQuality" type="range" min="50" max="100" value="90"></div><button id="download" class="button primary" type="button">Ekspor gambar</button>
 </div>
 <p class="editor-hint">Pintasan: Ctrl/Cmd+Z untuk urungkan, Ctrl/Cmd+Shift+Z atau Ctrl/Cmd+Y untuk ulangi. Ekspor membuat salinan baru; file asli tidak berubah. JPEG memakai latar putih untuk area transparan.</p>
 </div>
@@ -127,6 +127,7 @@
       ctx.drawImage(sourceImage,-width/2,-height/2,width,height);ctx.restore();saved=false;
       sliders.forEach(name=>{document.getElementById(name+"Value").textContent=document.getElementById(name).value+"%"});
       document.getElementById("canvasDimensions").textContent=canvas.width+" × "+canvas.height+" px";
+      updateExportDimensions();
       canvas.hidden=false;empty.hidden=true;return true;
     }catch(error){if(saved){try{ctx.restore()}catch{}}announce("Pratinjau gagal: "+error.message);return false}
   }
@@ -172,6 +173,7 @@
         if(supportsCanvasFilter)ctx.filter="none";
         ctx.drawImage(sourceImage,0,0);
         document.getElementById("canvasDimensions").textContent=canvas.width+" × "+canvas.height+" px · asli";
+        updateExportDimensions();
         canvas.hidden=false;empty.hidden=true;announce("Menampilkan foto asli tanpa perubahan.");
       }catch(error){
         compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
@@ -198,19 +200,28 @@
     if(key==="z"){event.preventDefault();const changed=event.shiftKey?redo():undo();if(changed)announce(event.shiftKey?"Perubahan diterapkan kembali.":"Perubahan terakhir dibatalkan.")}
     else if(key==="y"){event.preventDefault();if(redo())announce("Perubahan terakhir diterapkan kembali.")}
   });
-  const exportFormat=document.getElementById("exportFormat"),exportQuality=document.getElementById("exportQuality"),exportQualityField=document.getElementById("exportQualityField"),exportQualityValue=document.getElementById("exportQualityValue");
+  const exportFormat=document.getElementById("exportFormat"),exportSize=document.getElementById("exportSize"),exportDimensions=document.getElementById("exportDimensions"),exportQuality=document.getElementById("exportQuality"),exportQualityField=document.getElementById("exportQualityField"),exportQualityValue=document.getElementById("exportQualityValue");
+  function getExportDimensions(){
+    if(!canvas.width||!canvas.height)return {width:0,height:0};
+    const limit=exportSize.value==="original"?0:Number(exportSize.value),scale=limit>0?Math.min(1,limit/Math.max(canvas.width,canvas.height)):1;
+    return {width:Math.max(1,Math.round(canvas.width*scale)),height:Math.max(1,Math.round(canvas.height*scale))};
+  }
+  function updateExportDimensions(){const dimensions=getExportDimensions();exportDimensions.textContent=dimensions.width&&dimensions.height?dimensions.width+" × "+dimensions.height+" px":"—";}
+  exportSize.addEventListener("change",updateExportDimensions);
   exportFormat.addEventListener("change",()=>{const lossy=exportFormat.value!=="image/png";exportQualityField.hidden=!lossy;exportQualityValue.textContent=exportQuality.value+"%";});
   exportQuality.addEventListener("input",()=>{exportQualityValue.textContent=exportQuality.value+"%";});
   document.getElementById("download").addEventListener("click",()=>{
     if(!sourceImage)return;
     if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return;
-    const requestedType=exportFormat.value,quality=Math.min(1,Math.max(0.5,Number(exportQuality.value)/100));
-    let exportCanvas=canvas,temporaryCanvas=null;
+    const requestedType=exportFormat.value,quality=Math.min(1,Math.max(0.5,Number(exportQuality.value)/100)),dimensions=getExportDimensions();
+    let exportCanvas=canvas;
     try{
-      if(requestedType==="image/jpeg"){
-        temporaryCanvas=document.createElement("canvas");temporaryCanvas.width=canvas.width;temporaryCanvas.height=canvas.height;
-        const exportContext=temporaryCanvas.getContext("2d");if(!exportContext)throw new Error("Canvas ekspor tidak tersedia.");
-        exportContext.fillStyle="#ffffff";exportContext.fillRect(0,0,temporaryCanvas.width,temporaryCanvas.height);exportContext.drawImage(canvas,0,0);exportCanvas=temporaryCanvas;
+      const needsCanvas=requestedType==="image/jpeg"||dimensions.width!==canvas.width||dimensions.height!==canvas.height;
+      if(needsCanvas){
+        const outputCanvas=document.createElement("canvas");outputCanvas.width=dimensions.width;outputCanvas.height=dimensions.height;
+        const exportContext=outputCanvas.getContext("2d");if(!exportContext)throw new Error("Canvas ekspor tidak tersedia.");
+        if(requestedType==="image/jpeg"){exportContext.fillStyle="#ffffff";exportContext.fillRect(0,0,outputCanvas.width,outputCanvas.height)}
+        exportContext.drawImage(canvas,0,0,outputCanvas.width,outputCanvas.height);exportCanvas=outputCanvas;
       }
       exportCanvas.toBlob(blob=>{
         if(!blob||!blob.size){announce("Ekspor gagal atau menghasilkan file kosong. Coba foto lebih kecil atau browser lain.");return}
@@ -219,7 +230,8 @@
         const url=URL.createObjectURL(blob),link=document.createElement("a");
         link.href=url;link.download="zero-edit-"+Date.now()+"."+extension;link.click();
         setTimeout(()=>URL.revokeObjectURL(url),1500);
-        announce(actualType===requestedType?"Ekspor "+extension.toUpperCase()+" dimulai.":"Format "+requestedType+" tidak didukung browser; file diekspor sebagai "+extension.toUpperCase()+".");
+        const sizeLabel=dimensions.width+" × "+dimensions.height+" px";
+        announce(actualType===requestedType?"Ekspor "+extension.toUpperCase()+" "+sizeLabel+" dimulai.":"Format "+requestedType+" tidak didukung browser; file diekspor sebagai "+extension.toUpperCase()+" ("+sizeLabel+").");
       },requestedType,requestedType==="image/png"?undefined:quality);
     }catch(error){announce("Ekspor gagal: "+error.message)}
   });
