@@ -18,18 +18,18 @@ test("Cloudflare Worker config serves static assets through the hardened Worker"
   ]) assert.ok(wrangler.includes(expected), "wrangler.toml must contain " + expected);
 });
 
-test("Cloudflare deploy and preview scripts use the local Wrangler dependency", () => {
+test("Cloudflare deploy and preview scripts use the pinned local Wrangler dependency", () => {
   assert.equal(pkg.scripts.test, "node --test");
   assert.equal(pkg.scripts.build, "wrangler deploy --dry-run");
   assert.equal(pkg.scripts.deploy, "wrangler deploy");
   assert.equal(pkg.scripts.preview, "wrangler preview");
-  assert.ok(pkg.devDependencies.wrangler);
+  assert.equal(pkg.devDependencies.wrangler, "4.170.0");
   const minimum = pkg.devDependencies.wrangler.match(/\d+\.\d+\.\d+/)?.[0];
-  assert.ok(minimum, "Wrangler dependency must declare a minimum version");
+  assert.ok(minimum, "Wrangler dependency must declare a version");
   const [major, minor] = minimum.split(".").map(Number);
   assert.ok(major > 4 || (major === 4 && minor >= 135),
     "Worker Preview requires Wrangler 4.135.0 or newer");
-  assert.equal(pkg.engines.node, ">=20");
+  assert.equal(pkg.engines.node, ">=22.12.0");
 });
 
 test("Cloudflare Preview smoke checks Image and Video media lifecycle regressions", () => {
