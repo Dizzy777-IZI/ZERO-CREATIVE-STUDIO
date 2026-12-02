@@ -22,9 +22,11 @@ test("video editor keeps media local and enforces input size", () => {
 });
 
 test("video editor trim sliders preserve decimal steps and export controls exist", () => {
-  assert.match(html, /id="start" type="range" min="0" max="1" step="0\.1"/);
-  assert.match(html, /id="end" type="range" min="0" max="1" step="0\.1"/);
-  for (const id of ["videoFile", "preview", "start", "end", "previewClip", "reset", "export"]) {
+  assert.match(html, /id="start" type="range" min="0" max="1" step="0\.01"/);
+  assert.match(html, /id="end" type="range" min="0" max="1" step="0\.01"/);
+  assert.match(html, /id="startExact" class="editor-select" type="number"/);
+  assert.match(html, /id="endExact" class="editor-select" type="number"/);
+  for (const id of ["videoFile", "preview", "start", "end", "startExact", "endExact", "clipDuration", "previewClip", "reset", "export"]) {
     assert.match(html, new RegExp('id="' + id + '"'));
   }
   assert.match(html, /MediaRecorder/);
@@ -41,7 +43,7 @@ test("importing a replacement video clears the previous trim preview boundary", 
 });
 
 function runVideoEditorImportFlow() {
-  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startValue", "endValue", "export", "previewClip", "reset"];
+  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startExact", "endExact", "clipDuration", "startValue", "endValue", "export", "previewClip", "reset"];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id, hidden: false, disabled: false, value: "0", files: [], listeners: {},
     addEventListener(type, callback) { this.listeners[type] = callback; },
@@ -144,6 +146,37 @@ test("invalid video metadata releases the local object URL", () => {
   assert.equal(elements.controls.hidden, true);
   assert.equal(elements.status.textContent, "Durasi video tidak dapat dibaca.");
   assert.equal(video.onerror, null);
+});
+
+test("precise trim fields synchronize with sliders and keep a non-empty bounded clip", () => {
+  const { elements } = runVideoEditorImportFlow();
+  const input = elements.videoFile, video = elements.preview;
+  input.files = [{ name: "precise.mp4", type: "video/mp4", size: 100 }];
+  input.listeners.change();
+  video.duration = 10;
+  video.onloadedmetadata();
+
+  elements.startExact.value = "2.35";
+  elements.startExact.listeners.change();
+  assert.equal(elements.start.value, "2.35");
+  assert.equal(elements.startValue.textContent, "2.4");
+  assert.equal(elements.clipDuration.textContent, "Durasi klip: 7.65 detik");
+
+  elements.endExact.value = "2.35";
+  elements.endExact.listeners.change();
+  assert.equal(elements.start.value, "2.34", "end cannot collapse the clip to zero duration");
+  assert.equal(elements.end.value, "2.35");
+  assert.equal(elements.clipDuration.textContent, "Durasi klip: 0.01 detik");
+
+  elements.end.value = "4.56";
+  elements.end.listeners.input();
+  assert.equal(elements.endExact.value, "4.56", "slider updates the exact numeric field");
+  assert.equal(elements.clipDuration.textContent, "Durasi klip: 2.22 detik");
+
+  elements.startExact.value = "";
+  elements.startExact.listeners.change();
+  assert.equal(elements.startExact.value, "2.34", "invalid empty input restores the last valid value");
+  assert.match(elements.status.textContent, /angka yang valid/);
 });
 
 test("video editor JavaScript parses", () => {
