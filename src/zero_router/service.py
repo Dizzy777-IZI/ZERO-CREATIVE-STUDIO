@@ -5,7 +5,7 @@ from typing import Mapping
 
 from .adapters import InferenceAdapter, InferenceArtifact, InferenceUnavailableError
 from .jobs import JobManifest
-from .policy import Engine, EngineCapabilities, RouteDecision, choose_engine
+from .policy import Engine, EngineCapabilities, Operation, RouteDecision, choose_engine
 
 
 @dataclass(frozen=True)
@@ -36,14 +36,20 @@ class InferenceService:
         adapter = self._adapters.get(engine)
         if adapter is None:
             return EngineCapabilities(False, frozenset())
-        health = adapter.health()
-        if health.engine is not engine or not health.ready:
+        try:
+            health = adapter.health()
+            if health.engine is not engine or not health.ready:
+                return EngineCapabilities(False, frozenset())
+            declared = frozenset(adapter.capabilities())
+            # Health and adapter declarations must agree; fail closed on mismatch.
+            if declared != frozenset(health.supported_operations):
+                return EngineCapabilities(False, frozenset())
+            if any(not isinstance(operation, Operation) for operation in declared):
+                return EngineCapabilities(False, frozenset())
+            return EngineCapabilities(True, declared)
+        except Exception:
+            # A broken or unavailable adapter must never become routable.
             return EngineCapabilities(False, frozenset())
-        declared = frozenset(adapter.capabilities())
-        # Health and adapter declarations must agree; fail closed on mismatch.
-        if declared != frozenset(health.supported_operations):
-            return EngineCapabilities(False, frozenset())
-        return EngineCapabilities(True, declared)
 
     def plan(self, job: JobManifest) -> InferencePlan:
         if not isinstance(job, JobManifest):
