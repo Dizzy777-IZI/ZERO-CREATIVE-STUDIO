@@ -144,7 +144,7 @@ test("invalid video metadata releases the local object URL", () => {
   assert.equal(video.hidden, true);
   assert.equal(elements.empty.hidden, false);
   assert.equal(elements.controls.hidden, true);
-  assert.equal(elements.status.textContent, "Durasi video tidak dapat dibaca.");
+  assert.equal(elements.status.textContent, "Durasi video terlalu singkat atau tidak dapat dibaca.");
   assert.equal(video.onerror, null);
 });
 
@@ -182,6 +182,19 @@ test("precise trim fields synchronize with sliders and keep a non-empty bounded 
   elements.startExact.listeners.change();
   assert.equal(elements.startExact.value, "2.34", "invalid empty input restores the last valid value");
   assert.match(elements.status.textContent, /angka yang valid/);
+});
+
+test("video editor rejects clips shorter than the minimum trim precision", () => {
+  const { elements, revoked } = runVideoEditorImportFlow();
+  const input = elements.videoFile, video = elements.preview;
+  input.files = [{ name: "too-short.mp4", type: "video/mp4", size: 100 }];
+  input.listeners.change();
+  video.duration = 0.005;
+  video.onloadedmetadata();
+  assert.deepEqual(revoked, ["blob:too-short.mp4"]);
+  assert.equal(video.hidden, true);
+  assert.equal(elements.controls.hidden, true);
+  assert.equal(elements.status.textContent, "Durasi video terlalu singkat atau tidak dapat dibaca.");
 });
 
 test("video editor JavaScript parses", () => {
