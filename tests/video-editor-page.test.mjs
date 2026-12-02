@@ -162,6 +162,11 @@ test("precise trim fields synchronize with sliders and keep a non-empty bounded 
   assert.equal(elements.startValue.textContent, "2.4");
   assert.equal(elements.clipDuration.textContent, "Durasi klip: 7.65 detik");
 
+  elements.endExact.value = "12.00";
+  elements.endExact.listeners.change();
+  assert.equal(elements.end.value, "10", "exact input cannot exceed the loaded media duration");
+  assert.equal(elements.clipDuration.textContent, "Durasi klip: 7.65 detik");
+
   elements.endExact.value = "2.35";
   elements.endExact.listeners.change();
   assert.equal(elements.start.value, "2.34", "end cannot collapse the clip to zero duration");
