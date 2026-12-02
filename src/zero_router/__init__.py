@@ -2,6 +2,7 @@
 
 from .config import RoutingConfig, load_routing_config
 from .jobs import JobManifest
+from .service import InferencePlan, InferenceRoutingError, InferenceService
 from .policy import (
     Classification,
     Engine,
@@ -13,7 +14,7 @@ from .policy import (
 )
 
 __all__ = [
-    "Classification", "Engine", "EngineCapabilities", "JobManifest",
+    "Classification", "Engine", "EngineCapabilities", "InferencePlan", "InferenceRoutingError", "InferenceService", "JobManifest",
     "JobRequest", "Operation", "RouteDecision", "RoutingConfig",
     "choose_engine", "load_routing_config",
 ]
