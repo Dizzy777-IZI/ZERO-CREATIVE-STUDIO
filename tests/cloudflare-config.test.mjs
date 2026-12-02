@@ -44,7 +44,8 @@ test("Cloudflare Preview smoke checks Image and Video media lifecycle regression
     'id="startExact"',
     'id="endExact"',
     'id="clipDuration"',
-    "function applyExactRange(which)"
+    "function applyExactRange(which)",
+    "Durasi video terlalu singkat atau tidak dapat dibaca."
   ]) assert.ok(routerWorkflow.includes(marker), "Preview smoke must check " + marker);
 });
 
