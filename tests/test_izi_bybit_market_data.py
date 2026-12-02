@@ -1,4 +1,5 @@
 import unittest
+from decimal import Decimal
 from izi_bybit_market import BybitPublicMarketDataClient, MarketDataAPIError
 class FakeSession:
     def __init__(self): self.calls=[]
@@ -21,7 +22,7 @@ class BybitMarketTests(unittest.TestCase):
     def test_oi_sorted(self):
         rows=self.client.get_open_interest(symbol="BTCUSDT"); self.assertEqual([x.timestamp_ms for x in rows],[1000,2000])
     def test_funding_history_parsed(self):
-        rows=self.client.get_funding_history(symbol="BTCUSDT"); self.assertEqual(rows[0].funding_rate,0.0002)
+        rows=self.client.get_funding_history(symbol="BTCUSDT"); self.assertEqual(rows[0].funding_rate,Decimal("0.0002"))
     def test_api_error_fails_closed(self):
         self.session.get_tickers=lambda **kwargs: {"retCode":10001,"retMsg":"bad request","result":{}}
         with self.assertRaises(MarketDataAPIError): self.client.get_linear_tickers()
