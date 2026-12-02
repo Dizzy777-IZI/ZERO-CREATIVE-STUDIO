@@ -15,5 +15,5 @@ class RiskEngineTests(unittest.TestCase):
     def test_bad_long_stop_rejected(self): self.assertFalse(evaluate_trade(self.base(stop_price=Decimal("101"))).allowed)
     def test_short_direction(self): self.assertTrue(evaluate_trade(self.base(direction="SHORT",stop_price=Decimal("101"),take_profit_price=Decimal("98"))).allowed)
     def test_leverage_notional_cap(self):
-        r=evaluate_trade(self.base(stop_price=Decimal("0.01"))); self.assertTrue(r.allowed); self.assertLessEqual(r.notional,Decimal("2000"))
+        r=evaluate_trade(self.base(stop_price=Decimal("99.99")) ); self.assertTrue(r.allowed); self.assertLessEqual(r.notional,Decimal("2000"))
 if __name__=="__main__": unittest.main()
