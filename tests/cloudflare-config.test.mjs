@@ -38,7 +38,13 @@ test("Cloudflare Preview smoke checks Image and Video media lifecycle regression
     "File foto kosong dan tidak dapat diproses.",
     "loadSequence=0",
     "if(sequence!==loadSequence||objectUrl!==url)return",
-    "function releaseSource()"
+    "function releaseSource()",
+    'id="exportSize"',
+    "function getExportDimensions()",
+    'id="startExact"',
+    'id="endExact"',
+    'id="clipDuration"',
+    "function applyExactRange(which)"
   ]) assert.ok(routerWorkflow.includes(marker), "Preview smoke must check " + marker);
 });
 
