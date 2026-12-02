@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "cropRatio", "canvasDimensions", "exportFormat", "exportQuality", "exportQualityField", "exportQualityValue", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "cropRatio", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -34,6 +34,8 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   }]));
   elements.compareOriginal.attributes["aria-pressed"] = "false";
   elements.exportFormat.value = "image/png";
+  elements.exportSize.value = "original";
+  elements.exportDimensions.textContent = "—";
   elements.exportQuality.value = "90";
   elements.exportQualityField.hidden = true;
   let drawCalls = 0;
@@ -57,8 +59,8 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     revokeObjectURL() {}
   };
   class FakeImage {
-    naturalWidth = 4;
-    naturalHeight = 3;
+    naturalWidth = initialFile.naturalWidth ?? 4;
+    naturalHeight = initialFile.naturalHeight ?? 3;
     set src(value) {
       this.source = value;
       this.onload?.();
@@ -122,6 +124,9 @@ test("photo editor includes non-destructive adjustments and guarded PNG export",
   assert.match(html, /\.toBlob/);
   assert.match(html, /option value="image\/jpeg"/);
   assert.match(html, /option value="image\/webp"/);
+  assert.match(html, /id="exportSize"/);
+  assert.match(html, /option value="2048">Maks\. 2048 px/);
+  assert.match(html, /function getExportDimensions\(\)/);
   assert.match(html, /fillStyle="#ffffff"/);
   assert.match(html, /if\(!blob\|\|!blob\.size\)/);
   assert.match(html, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
@@ -384,6 +389,45 @@ test("photo editor exports PNG, JPEG with opaque background, and WebP at selecte
   assert.equal(exportCalls.at(-1).type, "image/webp");
   assert.equal(exportCalls.at(-1).quality, 0.82);
   assert.match(downloads.at(-1).download, /\.webp$/);
+});
+
+test("photo export presets downscale proportionally and never upscale small images", () => {
+  const { elements, exportCalls } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  assert.equal(elements.exportDimensions.textContent, "4000 × 3000 px");
+  elements.exportSize.value = "2048";
+  elements.exportSize.listeners.change();
+  assert.equal(elements.exportDimensions.textContent, "2048 × 1536 px",
+    "export preview preserves the source aspect ratio");
+  elements.download.listeners.click();
+  assert.deepEqual(
+    [exportCalls.at(-1).width, exportCalls.at(-1).height],
+    [2048, 1536],
+    "PNG export uses the selected maximum edge"
+  );
+
+  elements.exportFormat.value = "image/jpeg";
+  elements.exportFormat.listeners.change();
+  elements.download.listeners.click();
+  assert.deepEqual(
+    [exportCalls.at(-1).width, exportCalls.at(-1).height],
+    [2048, 1536],
+    "JPEG flattening keeps the selected output dimensions"
+  );
+
+  elements.exportSize.value = "original";
+  elements.exportSize.listeners.change();
+  assert.equal(elements.exportDimensions.textContent, "4000 × 3000 px");
+});
+
+test("photo export presets do not enlarge a small source image", () => {
+  const { elements, exportCalls } = runEditorWithCanvasFilter(true);
+  elements.exportSize.value = "720";
+  elements.exportSize.listeners.change();
+  assert.equal(elements.exportDimensions.textContent, "4 × 3 px");
+  elements.download.listeners.click();
+  assert.deepEqual([exportCalls.at(-1).width, exportCalls.at(-1).height], [4, 3]);
 });
 
 test("photo editor history stores bounded edit settings rather than pixel snapshots", () => {
