@@ -12,3 +12,6 @@ dependencies = ["PyYAML==6.0.2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[project.optional-dependencies]
+bybit-market-data = ["pybit==5.18.0"]
