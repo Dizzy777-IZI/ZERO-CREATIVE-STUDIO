@@ -26,6 +26,11 @@ class MismatchedHealthAdapter(ReadyFakeAdapter):
         return AdapterHealth(self.engine, False, self.operations, "not ready")
 
 
+class BrokenHealthAdapter(ReadyFakeAdapter):
+    def health(self):
+        raise RuntimeError("simulated adapter health failure")
+
+
 class InferenceServiceTests(unittest.TestCase):
     def setUp(self):
         self.private_job = JobManifest(
@@ -72,6 +77,11 @@ class InferenceServiceTests(unittest.TestCase):
 
     def test_unready_adapter_is_not_treated_as_available(self):
         adapter = MismatchedHealthAdapter(Engine.PRIVATE_LOCAL, [Operation.IMAGE_UPSCALING])
+        service = InferenceService({Engine.PRIVATE_LOCAL: adapter})
+        self.assertFalse(service.plan(self.private_job).decision.allowed)
+
+    def test_adapter_health_exception_fails_closed(self):
+        adapter = BrokenHealthAdapter(Engine.PRIVATE_LOCAL, [Operation.IMAGE_UPSCALING])
         service = InferenceService({Engine.PRIVATE_LOCAL: adapter})
         self.assertFalse(service.plan(self.private_job).decision.allowed)
 
