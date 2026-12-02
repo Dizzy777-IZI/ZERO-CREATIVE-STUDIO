@@ -198,6 +198,7 @@ function clampRange(changed){
   else if(changed==="end"){if(to-minGap>=0)from=to-minGap;else{from=0;to=minGap}}
   else{from=0;to=duration}
  }
+ from=Math.round(from*100)/100;to=Math.round(to*100)/100;
  start.value=String(from);end.value=String(to);startExact.value=from.toFixed(2);endExact.value=to.toFixed(2);
  startExact.max=String(duration);endExact.max=String(duration);
  document.getElementById("startValue").textContent=from.toFixed(1);document.getElementById("endValue").textContent=to.toFixed(1);
