@@ -12,6 +12,9 @@
   "devDependencies": {
     "wrangler": "4.170.0"
   },
+  "overrides": {
+    "ws": "^8.22.3"
+  },
   "engines": {
     "node": ">=22.12.0"
   }
