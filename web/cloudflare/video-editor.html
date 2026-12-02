@@ -188,7 +188,7 @@ async function addWebmDuration(blob, durationMs) {
 
 function setRecording(value){recording=value;exportButton.disabled=value;video.controls=!value;["videoFile","start","end","startExact","endExact","previewClip","reset"].forEach(id=>{document.getElementById(id).disabled=value})}
 function clampRange(changed){
- const duration=Number.isFinite(video.duration)?Math.max(0,video.duration):0;
+ const mediaDuration=Number.isFinite(video.duration)?Math.max(0,video.duration):0,rangeLimit=Number(end.max),duration=Number.isFinite(rangeLimit)?Math.min(mediaDuration,Math.max(0,rangeLimit)):mediaDuration;
  let from=Number(start.value),to=Number(end.value);
  if(!Number.isFinite(from))from=0;if(!Number.isFinite(to))to=duration;
  from=Math.min(duration,Math.max(0,from));to=Math.min(duration,Math.max(0,to));
@@ -206,7 +206,8 @@ function clampRange(changed){
 function applyExactRange(which){
  const field=which==="start"?startExact:endExact,range=which==="start"?start:end,value=Number(field.value);
  if(field.value.trim()===""||!Number.isFinite(value)){field.value=Number(range.value).toFixed(2);say("Masukkan waktu "+(which==="start"?"mulai":"akhir")+" berupa angka yang valid.");return}
- range.value=String(Math.min(video.duration,Math.max(0,Math.round(value*100)/100)));clampRange(which);
+ const rangeLimit=Number(range.max),maximum=Number.isFinite(rangeLimit)?rangeLimit:video.duration;
+ range.value=String(Math.min(maximum,Math.max(0,Math.round(value*100)/100)));clampRange(which);
 }
 function cleanupExport(){if(activeTimeUpdate){video.removeEventListener("timeupdate",activeTimeUpdate);activeTimeUpdate=null}if(activeEnded){video.removeEventListener("ended",activeEnded);activeEnded=null}if(activeStream){activeStream.getTracks().forEach(track=>{try{track.stop()}catch{}});activeStream=null}activeRecorder=null;setRecording(false)}
 function waitForSeek(target){return new Promise((resolve,reject)=>{if(Math.abs(video.currentTime-target)<0.02){resolve();return}let settled=false;const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timer);video.removeEventListener("seeked",onSeeked);video.removeEventListener("error",onError);if(error)reject(error);else resolve()};const onSeeked=()=>finish();const onError=()=>finish(new Error("Video gagal melakukan seek"));const timer=setTimeout(()=>finish(new Error("Seek timeout")),10000);video.addEventListener("seeked",onSeeked,{once:true});video.addEventListener("error",onError,{once:true});try{video.currentTime=target}catch(error){finish(error)}})}
