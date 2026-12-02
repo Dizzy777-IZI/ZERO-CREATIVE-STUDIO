@@ -100,10 +100,10 @@ jobs:
             curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/prompt-studio.html" -o /tmp/prompt-studio.html || return 1
             curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/studio.css" -o /tmp/studio.css || return 1
 
-            for marker in 'href="./studio.css"' 'aria-current="page"' 'id="cropRatio"' 'id="compareOriginal"' 'id="undo"' 'id="redo"' 'id="flipHorizontal"' 'id="flipVertical"' 'id="filterSupport"' 'id="exportFormat"' 'id="exportQuality"' 'image/webp' 'HISTORY_LIMIT=40' 'aria-label="Pratinjau hasil edit foto"' 'if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return' 'File foto kosong dan tidak dapat diproses.'; do
+            for marker in 'href="./studio.css"' 'aria-current="page"' 'id="cropRatio"' 'id="compareOriginal"' 'id="undo"' 'id="redo"' 'id="flipHorizontal"' 'id="flipVertical"' 'id="filterSupport"' 'id="exportFormat"' 'id="exportQuality"' 'id="exportSize"' 'function getExportDimensions()' 'image/webp' 'HISTORY_LIMIT=40' 'aria-label="Pratinjau hasil edit foto"' 'if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return' 'File foto kosong dan tidak dapat diproses.'; do
               grep -Fq "$marker" /tmp/editor.html || { echo "Waiting for Image Studio marker: $marker"; return 1; }
             done
-            for marker in 'href="./studio.css"' 'id="videoFile"' 'id="previewClip"' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"' 'video.removeAttribute("src")' 'if(!file.size)' 'loadSequence=0' 'if(sequence!==loadSequence||objectUrl!==url)return' 'function releaseSource()'; do
+            for marker in 'href="./studio.css"' 'id="videoFile"' 'id="previewClip"' 'id="startExact"' 'id="endExact"' 'id="clipDuration"' 'function applyExactRange(which)' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"' 'video.removeAttribute("src")' 'if(!file.size)' 'loadSequence=0' 'if(sequence!==loadSequence||objectUrl!==url)return' 'function releaseSource()'; do
               grep -Fq "$marker" /tmp/video-editor.html || { echo "Waiting for Video Studio marker: $marker"; return 1; }
             done
             for marker in 'href="./studio.css"' 'aria-current="page"' 'id="imageMode"' 'id="videoMode"' 'LOCAL-ONLY · NO AI CALL' 'ini prompt builder, bukan generator AI'; do
