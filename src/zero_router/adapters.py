@@ -5,7 +5,7 @@ media bytes, makes network requests, or pretends to generate an artifact.
 """
 
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
 from .jobs import JobManifest
 from .policy import Engine, Operation
