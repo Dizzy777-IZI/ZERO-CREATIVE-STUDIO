@@ -109,6 +109,15 @@ class InferenceServiceTests(unittest.TestCase):
         with self.assertRaises(InferenceArtifactValidationError):
             service.execute(self.private_job)
 
+    def test_artifact_media_type_must_match_mime_type(self):
+        class MismatchedMediaAdapter(ReadyFakeAdapter):
+            def execute(self, job):
+                return InferenceArtifact("asset-123", "video", "image/png")
+        adapter = MismatchedMediaAdapter(Engine.PRIVATE_LOCAL, [Operation.IMAGE_UPSCALING])
+        service = InferenceService({Engine.PRIVATE_LOCAL: adapter})
+        with self.assertRaises(InferenceArtifactValidationError):
+            service.execute(self.private_job)
+
     def test_non_artifact_adapter_result_is_rejected(self):
         class WrongResultAdapter(ReadyFakeAdapter):
             def execute(self, job):
