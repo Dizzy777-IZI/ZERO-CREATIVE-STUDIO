@@ -72,6 +72,55 @@ function runVideoEditorImportFlow() {
   return { elements, revoked };
 }
 
+function runVideoEditorExportLockFlow() {
+  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startExact", "endExact", "clipDuration", "startValue", "endValue", "export", "previewClip", "reset"];
+  const elements = Object.fromEntries(ids.map((id) => [id, {
+    id, hidden: false, disabled: false, value: "0", files: [], listeners: {},
+    addEventListener(type, callback) { this.listeners[type] = callback; },
+    removeAttribute(name) { delete this[name]; },
+    load() {}, pause() {}, play() { return Promise.resolve(); }
+  }]));
+  const video = elements.preview;
+  const mediaListeners = {};
+  let captureStreamCalls = 0;
+  video.duration = 10;
+  video.currentTime = 0;
+  video.controls = true;
+  video.addEventListener = (type, callback) => { (mediaListeners[type] ||= []).push(callback); };
+  video.removeEventListener = (type, callback) => {
+    mediaListeners[type] = (mediaListeners[type] || []).filter((item) => item !== callback);
+  };
+  video.captureStream = () => {
+    captureStreamCalls++;
+    return { getTracks() { return [{ stop() {} }]; } };
+  };
+  elements.start.value = "2";
+  elements.end.value = "5";
+  elements.start.max = "10";
+  elements.end.max = "10";
+  elements.startExact.value = "2.00";
+  elements.endExact.value = "5.00";
+
+  class FakeMediaRecorder {
+    static isTypeSupported() { return true; }
+    constructor(stream, options) { this.stream = stream; this.options = options; this.state = "inactive"; }
+    start() { this.state = "recording"; }
+    stop() { this.state = "inactive"; }
+  }
+
+  const windowListeners = {};
+  new Script(script).runInNewContext({
+    document: { getElementById(id) { return elements[id]; } },
+    URL: { revokeObjectURL() {} },
+    window: { addEventListener(type, callback) { windowListeners[type] = callback; } },
+    MediaRecorder: FakeMediaRecorder,
+    performance: { now() { return 1000; } },
+    setTimeout() { return 1; },
+    clearTimeout() {}
+  });
+  return { elements, video, mediaListeners, windowListeners, get captureStreamCalls() { return captureStreamCalls; } };
+}
+
 test("replacing a video releases the old source and hides stale controls until metadata is ready", () => {
   const { elements, revoked } = runVideoEditorImportFlow();
   const input = elements.videoFile, video = elements.preview;
@@ -200,6 +249,37 @@ test("video editor rejects clips shorter than the minimum trim precision", () =>
 test("video editor JavaScript parses", () => {
   assert.ok(script, "inline editor script exists");
   assert.doesNotThrow(() => new Script(script));
+});
+
+test("video export locks the source before awaiting seek and ignores duplicate export clicks", async () => {
+  const flow = runVideoEditorExportLockFlow();
+  const { elements, video, mediaListeners, windowListeners } = flow;
+  const firstExport = elements.export.listeners.click();
+
+  assert.equal(elements.export.disabled, true);
+  assert.equal(elements.videoFile.disabled, true, "source replacement is locked during the initial seek");
+  assert.equal(elements.start.disabled, true);
+  assert.equal(elements.end.disabled, true);
+  assert.equal(elements.startExact.disabled, true);
+  assert.equal(elements.endExact.disabled, true);
+  assert.equal(elements.previewClip.disabled, true);
+  assert.equal(elements.reset.disabled, true);
+  assert.equal(video.controls, false);
+  assert.equal((mediaListeners.seeked || []).length, 1, "the first export is waiting for one seek");
+
+  const duplicateExport = elements.export.listeners.click();
+  await duplicateExport;
+  assert.equal((mediaListeners.seeked || []).length, 1, "a second click cannot start another pending seek");
+
+  mediaListeners.seeked[0]();
+  await firstExport;
+  assert.equal(flow.captureStreamCalls, 1, "only one recording stream is created");
+  assert.equal(elements.export.disabled, true, "controls remain locked while recording");
+
+  windowListeners.beforeunload();
+  assert.equal(elements.export.disabled, false, "cleanup releases the export lock");
+  assert.equal(elements.videoFile.disabled, false);
+  assert.equal(video.controls, true);
 });
 
 test("seek listener handles no-op, timeout and failed seek", () => {
