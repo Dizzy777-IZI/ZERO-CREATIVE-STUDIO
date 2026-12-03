@@ -3,7 +3,7 @@ import unittest
 from zero_router.adapters import AdapterHealth, InferenceArtifact, InferenceUnavailableError
 from zero_router.jobs import JobManifest
 from zero_router.policy import Classification, Engine, Operation
-from zero_router.service import InferenceRoutingError, InferenceService
+from zero_router.service import (\n    InferenceArtifactValidationError, InferenceExecutionError,\n    InferenceRoutingError, InferenceService,\n)
 
 
 class ReadyFakeAdapter:
@@ -29,6 +29,16 @@ class MismatchedHealthAdapter(ReadyFakeAdapter):
 class BrokenHealthAdapter(ReadyFakeAdapter):
     def health(self):
         raise RuntimeError("simulated adapter health failure")
+
+
+class BrokenExecutionAdapter(ReadyFakeAdapter):
+    def execute(self, job):
+        raise RuntimeError("provider-secret-token and internal endpoint")
+
+
+class InvalidArtifactAdapter(ReadyFakeAdapter):
+    def execute(self, job):
+        return InferenceArtifact("../outside", "image", "image/png")
 
 
 class InferenceServiceTests(unittest.TestCase):
@@ -84,6 +94,29 @@ class InferenceServiceTests(unittest.TestCase):
         adapter = BrokenHealthAdapter(Engine.PRIVATE_LOCAL, [Operation.IMAGE_UPSCALING])
         service = InferenceService({Engine.PRIVATE_LOCAL: adapter})
         self.assertFalse(service.plan(self.private_job).decision.allowed)
+
+    def test_provider_exception_is_sanitized(self):
+        adapter = BrokenExecutionAdapter(Engine.PRIVATE_LOCAL, [Operation.IMAGE_UPSCALING])
+        service = InferenceService({Engine.PRIVATE_LOCAL: adapter})
+        with self.assertRaises(InferenceExecutionError) as raised:
+            service.execute(self.private_job)
+        self.assertNotIn("provider-secret-token", str(raised.exception))
+        self.assertEqual(raised.exception.code, "INFERENCE_EXECUTION_FAILED")
+
+    def test_invalid_artifact_metadata_is_rejected(self):
+        adapter = InvalidArtifactAdapter(Engine.PRIVATE_LOCAL, [Operation.IMAGE_UPSCALING])
+        service = InferenceService({Engine.PRIVATE_LOCAL: adapter})
+        with self.assertRaises(InferenceArtifactValidationError):
+            service.execute(self.private_job)
+
+    def test_non_artifact_adapter_result_is_rejected(self):
+        class WrongResultAdapter(ReadyFakeAdapter):
+            def execute(self, job):
+                return {"url": "https://untrusted.example/output.png"}
+        adapter = WrongResultAdapter(Engine.PRIVATE_LOCAL, [Operation.IMAGE_UPSCALING])
+        service = InferenceService({Engine.PRIVATE_LOCAL: adapter})
+        with self.assertRaises(InferenceArtifactValidationError):
+            service.execute(self.private_job)
 
     def test_engine_none_cannot_be_registered(self):
         with self.assertRaisesRegex(ValueError, "Engine.NONE"):
