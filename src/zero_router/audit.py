@@ -40,7 +40,9 @@ class AuditEvent:
     ) -> "AuditEvent":
         if not isinstance(job, JobManifest):
             raise TypeError("job must be a validated JobManifest.")
-        if event_type not in _EVENT_TYPES:
+        # Check the type before set membership so unhashable inputs (e.g. list)
+        # are rejected predictably rather than leaking an implementation error.
+        if not isinstance(event_type, str) or event_type not in _EVENT_TYPES:
             raise ValueError("Unsupported audit event type.")
         if not isinstance(engine, Engine) or not isinstance(state, JobState):
             raise TypeError("engine and state must use their declared enums.")
