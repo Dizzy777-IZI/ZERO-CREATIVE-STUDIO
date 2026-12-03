@@ -225,7 +225,7 @@
       }
       exportCanvas.toBlob(blob=>{
         if(!blob||!blob.size){announce("Ekspor gagal atau menghasilkan file kosong. Coba foto lebih kecil atau browser lain.");return}
-        const actualType=blob.type||requestedType;
+        const actualType=blob.type==="image/jpeg"||blob.type==="image/webp"?blob.type:"image/png";
         const extension=actualType==="image/jpeg"?"jpg":actualType==="image/webp"?"webp":"png";
         const url=URL.createObjectURL(blob),link=document.createElement("a");
         link.href=url;link.download="zero-edit-"+Date.now()+"."+extension;link.click();
