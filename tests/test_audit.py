@@ -36,6 +36,12 @@ class AuditEventTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported"):
             AuditEvent.create(self.job, event_type="upload_media", state=JobState.QUEUED)
 
+    def test_unhashable_event_type_is_rejected_cleanly(self):
+        for invalid in ([], {}, None, 123):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "Unsupported"):
+                    AuditEvent.create(self.job, event_type=invalid, state=JobState.QUEUED)
+
     def test_unsafe_outcome_code_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "outcome_code"):
             AuditEvent.create(
