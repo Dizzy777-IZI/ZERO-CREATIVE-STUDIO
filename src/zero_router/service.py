@@ -92,6 +92,8 @@ class InferenceService:
             or artifact.media_type not in _MEDIA_TYPES
             or not isinstance(artifact.mime_type, str)
             or not _MIME_TYPE.fullmatch(artifact.mime_type)
+            or artifact.mime_type.split("/", 1)[0] != artifact.media_type
+            and artifact.media_type != "file"
         ):
             raise InferenceArtifactValidationError(
                 "Adapter returned invalid artifact metadata."
