@@ -1,11 +1,17 @@
 """Policy-enforced inference orchestration with no implicit runtime."""
 
+import re
 from dataclasses import dataclass
 from typing import Mapping
 
-from .adapters import InferenceAdapter, InferenceArtifact, InferenceUnavailableError
+from .adapters import InferenceAdapter, InferenceArtifact
 from .jobs import JobManifest
 from .policy import Engine, EngineCapabilities, Operation, RouteDecision, choose_engine
+
+
+_ASSET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_MIME_TYPE = re.compile(r"^[a-z0-9][a-z0-9.+-]{0,63}/[a-z0-9][a-z0-9.+-]{0,63}$")
+_MEDIA_TYPES = frozenset({"image", "video", "audio", "file"})
 
 
 @dataclass(frozen=True)
@@ -20,10 +26,22 @@ class InferenceRoutingError(RuntimeError):
     code = "INFERENCE_ROUTE_DENIED"
 
 
-class InferenceService:
-    """Coordinates validated jobs, privacy policy, and explicitly registered adapters.
+class InferenceExecutionError(RuntimeError):
+    """Safe, provider-neutral error that does not expose provider internals."""
 
-    An adapter is considered available only when its own health check is ready.
+    code = "INFERENCE_EXECUTION_FAILED"
+
+
+class InferenceArtifactValidationError(InferenceExecutionError):
+    """Raised when an adapter returns malformed or unsafe artifact metadata."""
+
+    code = "INVALID_INFERENCE_ARTIFACT"
+
+
+class InferenceService:
+    """Coordinates validated jobs, privacy policy, adapters, and output checks.
+
+    An adapter is considered available only when its health check is ready.
     Configured engine preferences alone never make a runtime executable.
     """
 
@@ -61,6 +79,25 @@ class InferenceService:
         )
         return InferencePlan(job_id=job.job_id, decision=decision)
 
+    @staticmethod
+    def _validate_artifact(artifact: object) -> InferenceArtifact:
+        if not isinstance(artifact, InferenceArtifact):
+            raise InferenceArtifactValidationError(
+                "Adapter returned an unsupported artifact result."
+            )
+        if (
+            not isinstance(artifact.asset_id, str)
+            or not _ASSET_ID.fullmatch(artifact.asset_id)
+            or not isinstance(artifact.media_type, str)
+            or artifact.media_type not in _MEDIA_TYPES
+            or not isinstance(artifact.mime_type, str)
+            or not _MIME_TYPE.fullmatch(artifact.mime_type)
+        ):
+            raise InferenceArtifactValidationError(
+                "Adapter returned invalid artifact metadata."
+            )
+        return artifact
+
     def execute(self, job: JobManifest) -> InferenceArtifact:
         plan = self.plan(job)
         if not plan.decision.allowed:
@@ -68,5 +105,11 @@ class InferenceService:
         adapter = self._adapters.get(plan.decision.engine)
         if adapter is None:
             raise InferenceRoutingError("Selected inference adapter is not registered.")
-        # The adapter remains responsible for actual execution and artifact validation.
-        return adapter.execute(job)
+        try:
+            artifact = adapter.execute(job)
+        except Exception:
+            # Do not surface provider URLs, credentials, stack traces, or raw errors.
+            raise InferenceExecutionError(
+                "Inference execution failed; provider details were withheld."
+            ) from None
+        return self._validate_artifact(artifact)
