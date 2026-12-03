@@ -14,6 +14,23 @@ class ResourceLimitTests(unittest.TestCase):
         self.assertIn("input_bytes", str(raised.exception))
         self.assertIn("pixels", str(raised.exception))
 
+    def test_each_measured_resource_has_an_independent_limit(self):
+        cases = (
+            ("input_bytes", "max_input_bytes"),
+            ("output_bytes", "max_output_bytes"),
+            ("pixels", "max_pixels"),
+            ("video_duration_ms", "max_video_duration_ms"),
+            ("video_frames", "max_video_frames"),
+            ("execution_seconds", "max_execution_seconds"),
+        )
+        for usage_field, limit_field in cases:
+            with self.subTest(resource=usage_field):
+                limit = ResourceLimits()
+                over_limit = getattr(limit, limit_field) + 1
+                usage = ResourceUsage(**{usage_field: over_limit})
+                with self.assertRaises(ResourceLimitExceeded):
+                    usage.validate_against(limit)
+
     def test_limits_cannot_be_raised_above_hard_ceiling(self):
         with self.assertRaisesRegex(ValueError, "max_pixels"):
             ResourceLimits(max_pixels=100_000_001)
