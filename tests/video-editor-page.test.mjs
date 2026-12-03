@@ -182,6 +182,26 @@ test("stale metadata and error events cannot change a newer video selection", ()
   assert.equal(elements.end.max, 10);
 });
 
+test("video decode errors clear the failed source and allow selecting the same file again", () => {
+  const { elements, revoked } = runVideoEditorImportFlow();
+  const input = elements.videoFile, video = elements.preview;
+  input.value = "selected-file";
+  input.files = [{ name: "unsupported-codec.mp4", type: "video/mp4", size: 100 }];
+  input.listeners.change();
+  assert.equal(video.src, "blob:unsupported-codec.mp4");
+  assert.equal(video.loadCalls, 1, "initial import resets the previous media element");
+
+  video.onerror();
+  assert.deepEqual(revoked, ["blob:unsupported-codec.mp4"]);
+  assert.equal(video.src, undefined, "failed Blob URL is removed from the media element");
+  assert.equal(video.loadCalls, 2, "load() releases the failed media resource");
+  assert.equal(input.value, "", "the same file can be selected again after failure");
+  assert.equal(video.hidden, true);
+  assert.equal(elements.empty.hidden, false);
+  assert.equal(elements.controls.hidden, true);
+  assert.equal(elements.status.textContent, "Browser tidak dapat membuka video ini atau codec tidak didukung.");
+});
+
 test("invalid video metadata releases the local object URL", () => {
   const { elements, revoked } = runVideoEditorImportFlow();
   const input = elements.videoFile, video = elements.preview;
