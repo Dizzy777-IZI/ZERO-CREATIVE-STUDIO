@@ -7,12 +7,14 @@ This directory defines model and engine workflows used by ZERO.
 - `engine-routing.yaml` — privacy-first routing policy and deployment flags.
 - `../src/zero_router/jobs.py` — versioned, validated provider-neutral job manifest.
 - `../src/zero_router/policy.py` — deterministic privacy-first engine selection.
+- `../src/zero_router/adapters.py` — health-checked execution adapter boundary used by the current orchestration service.
+- `../src/zero_router/service.py` — validates adapter readiness, routes each job, sanitizes provider failures, and validates output metadata before returning an artifact.
 - `../src/zero_router/engines.py` — provider-neutral adapter protocol and explicit engine registry.
 - `../docs/DUAL-ENGINE-ARCHITECTURE.md` — system architecture, network semantics, phases, and quality gates.
 
 ## Current implementation status
 
-The job manifest, routing policy, and adapter contract are implemented and covered by tests. The YAML configuration is not yet wired into a running job service. The adapter registry is an allow-list only; no real model runtime, provider adapter, API endpoint, job queue, or worker is connected.
+The job manifest, routing policy, health-checked adapter boundary, and inference orchestration service are implemented and covered by tests. The service fails closed if an adapter is missing, unhealthy, inconsistent, or returns malformed output metadata. Provider exceptions are replaced with a safe generic error. The separate `engines.py` registry remains a provider-neutral contract scaffold and is not yet wired into the service; consolidate it with the active adapter boundary before adding a real provider. The YAML configuration is not yet wired into a running job service. No real model runtime, provider adapter, API endpoint, job queue, or worker is connected.
 
 Both engine deployments remain disabled. The disabled adapter intentionally rejects execution and does not process or upload media.
 
@@ -33,4 +35,4 @@ Cloud processing is disabled by default. Do not upload user media to a hosted pr
 
 ## Next engineering increment
 
-Wire the validated configuration and routing decision into a job orchestration layer with explicit lifecycle states, bounded resource limits, cancellation, and audit-safe metadata. Keep real execution disabled until a separately approved worker is provisioned and tested.
+Consolidate the `engines.py` registry with the active adapter contract, then add explicit job lifecycle states, bounded resource limits, cancellation, and audit-safe metadata. Keep real execution disabled until a separately approved worker is provisioned and tested.
