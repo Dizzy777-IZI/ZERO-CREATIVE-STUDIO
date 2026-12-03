@@ -52,6 +52,12 @@ class JobLifecycleTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             JobLifecycle("job-006").transition("validated")
 
+    def test_initial_snapshot_validates_identifier_and_state(self):
+        with self.assertRaises(ValueError):
+            JobLifecycle("../unsafe")
+        with self.assertRaises(TypeError):
+            JobLifecycle("job-007", "running")
+
 
 if __name__ == "__main__":
     unittest.main()
