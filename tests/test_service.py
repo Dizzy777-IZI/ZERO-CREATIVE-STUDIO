@@ -3,7 +3,10 @@ import unittest
 from zero_router.adapters import AdapterHealth, InferenceArtifact, InferenceUnavailableError
 from zero_router.jobs import JobManifest
 from zero_router.policy import Classification, Engine, Operation
-from zero_router.service import (\n    InferenceArtifactValidationError, InferenceExecutionError,\n    InferenceRoutingError, InferenceService,\n)
+from zero_router.service import (
+    InferenceArtifactValidationError, InferenceExecutionError,
+    InferenceRoutingError, InferenceService,
+)
 
 
 class ReadyFakeAdapter:
