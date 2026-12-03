@@ -205,11 +205,13 @@ test("video decode errors clear the failed source and allow selecting the same f
 test("invalid video metadata releases the local object URL", () => {
   const { elements, revoked } = runVideoEditorImportFlow();
   const input = elements.videoFile, video = elements.preview;
+  input.value = "selected-file";
   input.files = [{ name: "invalid.mp4", type: "video/mp4", size: 100 }];
   input.listeners.change();
   video.duration = 0;
   video.onloadedmetadata();
   assert.deepEqual(revoked, ["blob:invalid.mp4"]);
+  assert.equal(input.value, "", "the rejected file can be selected again");
   assert.equal(video.hidden, true);
   assert.equal(elements.empty.hidden, false);
   assert.equal(elements.controls.hidden, true);
