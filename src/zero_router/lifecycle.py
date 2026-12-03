@@ -4,6 +4,7 @@ This module tracks state only. It does not enqueue work, start workers, retain
 media, or execute inference.
 """
 
+import re
 from dataclasses import dataclass
 from enum import Enum
 
@@ -28,6 +29,7 @@ _TRANSITIONS = {
     JobState.FAILED: frozenset(),
     JobState.CANCELLED: frozenset(),
 }
+_JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
 
 class InvalidJobTransition(ValueError):
@@ -40,6 +42,12 @@ class JobLifecycle:
 
     job_id: str
     state: JobState = JobState.QUEUED
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.job_id, str) or not _JOB_ID.fullmatch(self.job_id):
+            raise ValueError("job_id must be a 1-128 character safe identifier.")
+        if not isinstance(self.state, JobState):
+            raise TypeError("state must be a JobState.")
 
     def transition(self, target: JobState) -> "JobLifecycle":
         if not isinstance(target, JobState):
