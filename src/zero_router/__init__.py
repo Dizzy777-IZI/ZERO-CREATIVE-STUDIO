@@ -2,6 +2,8 @@
 
 from .config import RoutingConfig, load_routing_config
 from .jobs import JobManifest
+from .audit import AuditEvent
+from .resources import ResourceLimitExceeded, ResourceLimits, ResourceUsage
 from .lifecycle import InvalidJobTransition, JobLifecycle, JobState
 from .service import InferencePlan, InferenceRoutingError, InferenceService
 from .policy import (
@@ -15,8 +17,8 @@ from .policy import (
 )
 
 __all__ = [
-    "Classification", "Engine", "EngineCapabilities", "InferencePlan",
+    "AuditEvent", "Classification", "Engine", "EngineCapabilities", "InferencePlan",
     "InferenceRoutingError", "InferenceService", "InvalidJobTransition",
     "JobLifecycle", "JobManifest", "JobRequest", "JobState", "Operation",
-    "RouteDecision", "RoutingConfig", "choose_engine", "load_routing_config",
+    "ResourceLimitExceeded", "ResourceLimits", "ResourceUsage", "RouteDecision", "RoutingConfig", "choose_engine", "load_routing_config",
 ]
