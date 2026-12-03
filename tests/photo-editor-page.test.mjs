@@ -13,7 +13,7 @@ function extractInlineScript(markup) {
   return closing < 0 ? null : markup.slice(contentStart, closing);
 }
 
-function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/png", size: 128 }) {
+function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/png", size: 128 }, blobTypeOverride = null) {
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
@@ -52,7 +52,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   };
   if (supportsFilter) context.filter = "none";
   elements.preview.getContext = () => context;
-  elements.preview.toBlob = (callback, type, quality) => { exportCalls.push({ type, quality, width: elements.preview.width, height: elements.preview.height }); callback({ size: 12, type }); };
+  elements.preview.toBlob = (callback, type, quality) => { exportCalls.push({ type, quality, width: elements.preview.width, height: elements.preview.height }); callback({ size: 12, type: blobTypeOverride ?? type }); };
   const createdUrls = [];
   const fakeUrl = {
     createObjectURL(file) { createdUrls.push(file); return "blob:local-photo"; },
@@ -72,7 +72,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
       if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
       if (tag === "canvas") {
         const exportContext = { fillRect() {}, drawImage() {} };
-        return { width: 0, height: 0, getContext() { return exportContext; }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type }); } };
+        return { width: 0, height: 0, getContext() { return exportContext; }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type: blobTypeOverride ?? type }); } };
       }
       throw new Error("Unexpected DOM element creation: " + tag);
     }
@@ -389,6 +389,15 @@ test("photo editor exports PNG, JPEG with opaque background, and WebP at selecte
   assert.equal(exportCalls.at(-1).type, "image/webp");
   assert.equal(exportCalls.at(-1).quality, 0.82);
   assert.match(downloads.at(-1).download, /\.webp$/);
+});
+
+test("photo export falls back to the actual PNG MIME when the requested encoder returns no type", () => {
+  const { elements, downloads } = runEditorWithCanvasFilter(true, { type: "image/png", size: 128 }, "");
+  elements.exportFormat.value = "image/webp";
+  elements.exportFormat.listeners.change();
+  elements.download.listeners.click();
+  assert.match(downloads.at(-1).download, /\.png$/, "the file extension follows the actual fallback encoding");
+  assert.match(elements.status.textContent, /Format image\/webp tidak didukung browser; file diekspor sebagai PNG/);
 });
 
 test("photo export presets downscale proportionally and never upscale small images", () => {
