@@ -39,7 +39,7 @@ test("importing a replacement video clears the previous trim preview boundary", 
   assert.match(script, /function releaseSource\(\)/);
   assert.match(script, /if\(!file\.size\)\{say\("File video kosong dan tidak dapat diproses\."/);
   assert.match(script, /video\.hidden=false;empty\.hidden=true;controls\.hidden=false;clampRange\(\)/);
-  assert.match(script, /video\.onerror=\(\)=>\{if\(sequence!==loadSequence\|\|objectUrl!==url\)return;video\.hidden=true;empty\.hidden=false;controls\.hidden=true;releaseSource\(\);/);
+  assert.match(script, /video\.onerror=\(\)=>\{if\(sequence!==loadSequence\|\|objectUrl!==url\)return;video\.hidden=true;empty\.hidden=false;controls\.hidden=true;video\.onerror=null;video\.removeAttribute\("src"\);video\.load\(\);releaseSource\(\);fileInput\.value="";/);
 });
 
 function runVideoEditorImportFlow() {
