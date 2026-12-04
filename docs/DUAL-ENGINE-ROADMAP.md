@@ -14,7 +14,7 @@ This roadmap tracks implementation gates, not promises or assumed completion. St
 | D3 | AI editing adapter contract | Job contract, privacy gates, engine-disabled behavior, capability reporting | Specified and tested; executable adapter not connected |
 | D4 | Prompt Studio | Local image/video prompt builder, copy/export, no external calls | Implemented — prompt composition only; no AI generation API |
 | E | Orchestration | Queue, progress, cancellation, previews, and exports tested end-to-end | Planned — no live queue or worker |
-| F | Production hardening | Authentication, quotas, retention, monitoring, recovery, and end-to-end tests | In progress — nonce-based CSP, inline-attribute blocking, rewritten-response header cleanup, and regression tests implemented; real-browser CSP and large-media memory QA remain |
+| F | Production hardening | Authentication, quotas, retention, monitoring, recovery, and end-to-end tests | In progress — nonce-based CSP, inline-attribute blocking, rewritten-response header cleanup, and regression tests implemented; Chromium browser QA and one memory sample passed, repeat/physical-device validation remains |
 
 ## Browser editing foundation
 
