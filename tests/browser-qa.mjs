@@ -311,10 +311,20 @@ try {
     assert.equal(await videoPage.locator("#endExact").inputValue(), "0.75");
     const clipText = await videoPage.locator("#clipDuration").textContent();
     assert.match(clipText || "", /Durasi klip: 0\.50 detik/);
-    const [videoDownload] = await Promise.all([
-      videoPage.waitForEvent("download", { timeout: 45000 }),
-      videoPage.locator("#export").click()
-    ]);
+    await seekVideo(0);
+    await videoPage.locator("#startExact").fill("0.01");
+    await videoPage.locator("#endExact").fill("0.75");
+    const preciseClipText = await videoPage.locator("#clipDuration").textContent();
+    assert.match(preciseClipText || "", /Durasi klip: 0\.74 detik/);
+    const seekedAt = videoPage.locator("#preview").evaluate((video) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Export did not seek to the 10 ms trim boundary")), 5000);
+      video.addEventListener("seeked", () => { clearTimeout(timer); resolve(video.currentTime); }, { once: true });
+    }));
+    const videoDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
+    await videoPage.locator("#export").click();
+    const actualSeekTime = await seekedAt;
+    assert.ok(Math.abs(actualSeekTime - 0.01) <= 0.005, "Video export must seek to the requested 0.01-second start, not silently begin at zero");
+    const videoDownload = await videoDownloadPromise;
     const videoDownloadPath = await videoDownload.path();
     assert.ok(videoDownloadPath && (await stat(videoDownloadPath)).size > 0, "Video Studio export must create a non-empty WebM file");
     const exportedVideo = await readFile(videoDownloadPath);
