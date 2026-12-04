@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const image = readFileSync(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
+const video = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
+
+function functionBody(source, name) {
+  const start = source.indexOf("function " + name + "(");
+  assert.notEqual(start, -1, name + " exists");
+  const open = source.indexOf("{", start);
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    if (source[i] === "}" && --depth === 0) return source.slice(open + 1, i);
+  }
+  throw new Error("Unclosed function: " + name);
+}
+
+test("large-image processing has explicit byte and decoded-pixel ceilings", () => {
+  assert.match(image, /MAX_BYTES=30\*1024\*1024/);
+  assert.match(image, /MAX_PIXELS=40_000_000/);
+  assert.match(image, /naturalWidth\*image\.naturalHeight>MAX_PIXELS/);
+  assert.match(image, /HISTORY_LIMIT=40/);
+  assert.doesNotMatch(image, /getImageData\s*\(|putImageData\s*\(/);
+});
+
+test("image source replacement and page exit revoke the source Blob URL", () => {
+  const cleanup = functionBody(image, "releaseSource");
+  assert.match(cleanup, /URL\.revokeObjectURL\(sourceUrl\)/);
+  assert.match(cleanup, /sourceUrl=null/);
+  assert.match(image, /releaseSource\(\);sourceImage=null/);
+  assert.match(image, /beforeunload[\s\S]*?releaseSource\(\)/);
+});
+
+test("video source replacement and page exit detach media before revoking its Blob URL", () => {
+  const cleanup = functionBody(video, "releaseSource");
+  assert.match(cleanup, /URL\.revokeObjectURL\(objectUrl\)/);
+  assert.match(cleanup, /objectUrl=null/);
+  assert.match(video, /video\.removeAttribute\("src"\);video\.load\(\);releaseSource\(\)/);
+  assert.match(video, /beforeunload[\s\S]*?releaseSource\(\)/);
+});
+
+test("export Blob URLs are revoked after download handoff", () => {
+  assert.match(image, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
+  assert.match(video, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
+});
+
+test("ImageBitmap and VideoFrame are not allocated by the current browser editors", () => {
+  assert.doesNotMatch(image + video, /new\s+(?:ImageBitmap|VideoFrame)\b/);
+  assert.doesNotMatch(image + video, /createImageBitmap\s*\(/);
+});
