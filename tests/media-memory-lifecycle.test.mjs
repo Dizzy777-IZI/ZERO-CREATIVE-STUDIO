@@ -38,7 +38,7 @@ test("video source replacement and page exit detach media before revoking its Bl
   assert.match(cleanup, /URL\.revokeObjectURL\(objectUrl\)/);
   assert.match(cleanup, /objectUrl=null/);
   assert.match(video, /video\.removeAttribute\("src"\);video\.load\(\);releaseSource\(\)/);
-  assert.match(video, /beforeunload[\s\S]*?releaseSource\(\)/);
+  assert.match(video, /beforeunload[\s\S]*?video\.removeAttribute\("src"\);video\.load\(\);releaseSource\(\)/);
 });
 
 test("export Blob URLs are revoked after download handoff", () => {
