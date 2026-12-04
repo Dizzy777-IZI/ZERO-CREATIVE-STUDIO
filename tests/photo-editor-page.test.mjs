@@ -41,6 +41,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   let drawCalls = 0;
   const downloads = [];
   const exportCalls = [];
+  const exportDrawCalls = [];
   const createdExportCanvases = [];
   const scales = [];
   const context = {
@@ -79,7 +80,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     createElement(tag) {
       if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
       if (tag === "canvas") {
-        const exportContext = { fillRect() {}, drawImage() {} };
+        const exportContext = { save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect() {}, drawImage(...args) { exportDrawCalls.push(args); } };
         const exportCanvas = { width: 0, height: 0, getContext() { return exportContext; }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type: blobTypeOverride ?? type }); } };
         createdExportCanvases.push(exportCanvas);
         return exportCanvas;
@@ -100,7 +101,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls, exportDrawCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls };
 }
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
@@ -142,6 +143,7 @@ test("photo editor exposes local image input and supported formats", () => {
   assert.match(html, /type="file" accept="image\/jpeg,image\/png,image\/webp,image\/avif"/);
   assert.match(html, /MAX_BYTES=30\*1024\*1024/);
   assert.match(html, /MAX_PIXELS=40_000_000/);
+  assert.match(html, /MAX_PREVIEW_EDGE=2048/);
   assert.match(html, /option value="1">Square/);
   assert.match(html, /option value="0\.8">Portrait/);
   assert.match(html, /option value="1\.7777777778">Landscape/);
@@ -153,16 +155,44 @@ test("photo editor crops a 9:16 TikTok/Reels frame and supports undo/redo", () =
   const { elements, exportCalls, createdExportCanvases } = runEditorWithCanvasFilter(true, { type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000 });
   elements.cropRatio.value = "0.5625";
   elements.cropRatio.listeners.change({ target: elements.cropRatio });
-  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1688, height: 3000 });
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1152, height: 2048 });
   assert.equal(elements.undo.disabled, false, "the crop is recorded in edit history");
   elements.undo.listeners.click();
-  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 4000, height: 3000 });
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 2048, height: 1536 });
   elements.redo.listeners.click();
-  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1688, height: 3000 });
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1152, height: 2048 });
   elements.exportSize.value = "2048";
   elements.download.listeners.click();
   assert.deepEqual(exportCalls.at(-1), { type: "image/png", quality: undefined, width: 1152, height: 2048 });
   assert.deepEqual({ width: createdExportCanvases[0].width, height: createdExportCanvases[0].height }, { width: 1, height: 1 }, "temporary export canvas bitmap is released after Blob creation");
+});
+
+test("large image preview is capped while full-resolution export is rendered from the decoded source", () => {
+  const { elements, exportCalls, exportDrawCalls, createdExportCanvases, createdImages } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  assert.deepEqual(
+    { width: elements.preview.width, height: elements.preview.height },
+    { width: 2048, height: 1536 },
+    "the preview bitmap stays within the 2048 px long-edge budget"
+  );
+  assert.equal(elements.canvasDimensions.textContent, "4000 × 3000 px",
+    "the UI continues to report the full source dimensions");
+  assert.equal(elements.exportDimensions.textContent, "4000 × 3000 px",
+    "the original-resolution export remains available");
+  elements.download.listeners.click();
+  assert.deepEqual(
+    [exportCalls.at(-1).width, exportCalls.at(-1).height],
+    [4000, 3000],
+    "original export is rendered at full source resolution"
+  );
+  assert.equal(exportDrawCalls[0][0], createdImages[0],
+    "export draws from the decoded original instead of enlarging the reduced preview");
+  assert.deepEqual(
+    { width: createdExportCanvases[0].width, height: createdExportCanvases[0].height },
+    { width: 1, height: 1 },
+    "the full-resolution temporary export canvas is released after encoding"
+  );
 });
 
 test("photo editor includes non-destructive adjustments and guarded PNG export", () => {
