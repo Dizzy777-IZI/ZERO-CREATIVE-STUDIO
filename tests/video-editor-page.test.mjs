@@ -362,7 +362,7 @@ test("recorder error does not unlock the editor before recorder stop", () => {
   assert.match(script, /if\(!blob\.size\)/);
 });
 
-test("WebM duration helper inserts seekable metadata using the stream timecode scale", async () => {
+test("WebM duration helper inserts duration metadata using the stream timecode scale", async () => {
   const match = script.match(/async function addWebmDuration\(blob, durationMs\) \{[\s\S]*?\n\}/);
   assert.ok(match, "WebM duration helper exists");
   const sandbox = { Blob, Uint8Array, DataView, Number, Math };
@@ -464,7 +464,7 @@ test("export cleanup revokes the recording stream and does not claim empty outpu
   assert.match(script, /activeStream=null/);
   assert.match(script, /track\.stop\(\)/);
   assert.match(script, /Ekspor gagal: browser tidak menghasilkan data video/);
-  assert.match(script, /Ekspor selesai\. Durasi dan seek WebM sudah diperbarui/);
+  assert.match(script, /Ekspor selesai\. Metadata durasi WebM berhasil diperbarui/);
 });
 
 test("video editor uses the shared workspace shell and an accessible preview", () => {
