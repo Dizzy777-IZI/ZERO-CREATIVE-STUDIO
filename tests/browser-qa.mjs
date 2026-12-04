@@ -174,8 +174,15 @@ try {
     });
     await imagePage.waitForFunction(() => {
       const canvas = document.querySelector("#preview");
-      return canvas && !canvas.hidden && canvas.width === 4000 && canvas.height === 3000;
+      const dimensions = document.querySelector("#canvasDimensions")?.textContent;
+      return canvas && !canvas.hidden && canvas.width <= 2048 && canvas.height <= 2048 &&
+        dimensions === "4000 × 3000 px";
     }, null, { timeout: 30000 });
+    const previewBudget = await imagePage.locator("#preview").evaluate((canvas) => ({
+      width: canvas.width, height: canvas.height, pixels: canvas.width * canvas.height
+    }));
+    assert.deepEqual(previewBudget, { width: 2048, height: 1536, pixels: 3145728 },
+      "12 MP source should use a 3.15 MP maximum preview bitmap");
     await imagePage.locator("#brightness").evaluate((input) => {
       input.value = "115";
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -197,19 +204,20 @@ try {
       "Image export must honor the selected 2048 px maximum edge"
     );
     const dimensions = await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
-    assert.deepEqual(dimensions, { width: 4000, height: 3000 });
+    assert.deepEqual(dimensions, { width: 2048, height: 1536 });
     await imagePage.locator("#cropRatio").selectOption("0.5625");
     const verticalCrop = await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
-    assert.deepEqual(verticalCrop, { width: 1688, height: 3000 }, "9:16 social crop must preserve the vertical aspect ratio");
+    assert.deepEqual(verticalCrop, { width: 1152, height: 2048 }, "9:16 social crop must preserve the vertical aspect ratio within the preview budget");
     await imagePage.locator("#undo").click();
-    assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 4000, height: 3000 });
+    assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 2048, height: 1536 });
     await imagePage.locator("#redo").click();
-    assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 1688, height: 3000 });
+    assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 1152, height: 2048 });
     await imagePage.waitForTimeout(250);
     const pssAfterImageExport = chromiumPssMiB();
     const heapAfterLargeImage = await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null);
     console.log(JSON.stringify({
       check: "image-12mp-import-edit-undo-redo-export",
+      previewBitmap: previewBudget,
       inputBytes: largePng.length,
       exportBytes: (await stat(imageDownloadPath)).size,
       chromiumRssBeforeMiB: rssBeforeImage,
@@ -333,12 +341,43 @@ try {
     assert.ok(videoDownloadPath && (await stat(videoDownloadPath)).size > 0, "Video Studio export must create a non-empty WebM file");
     const exportedVideo = await readFile(videoDownloadPath);
     assert.deepEqual([...exportedVideo.subarray(0, 4)], [0x1a, 0x45, 0xdf, 0xa3], "Video export must be a valid EBML/WebM container");
+    const exportedMetadata = await videoPage.evaluate(async (base64) => {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "video/webm" });
+      const url = URL.createObjectURL(blob);
+      const probe = document.createElement("video");
+      probe.preload = "metadata";
+      try {
+        return await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("Exported WebM metadata timed out")), 10000);
+          probe.onloadedmetadata = () => {
+            clearTimeout(timer);
+            resolve({ duration: probe.duration, readyState: probe.readyState });
+          };
+          probe.onerror = () => {
+            clearTimeout(timer);
+            reject(new Error("Exported WebM metadata could not be decoded"));
+          };
+          probe.src = url;
+        });
+      } finally {
+        probe.pause();
+        probe.removeAttribute("src");
+        probe.load();
+        URL.revokeObjectURL(url);
+      }
+    }, exportedVideo.toString("base64"));
+    assert.ok(Number.isFinite(exportedMetadata.duration) && exportedMetadata.duration > 0.5 && exportedMetadata.duration < 1.2,
+      "exported WebM must expose a finite duration close to the selected 0.74-second trim");
     console.log(JSON.stringify({
       check: "video-1080p-preview-trim-export",
       inputBytes: finiteWebm.length,
       originalMediaRecorderBytes: webm.size,
       inputDurationSeconds: Number(duration.toFixed(2)),
       exportBytes: (await stat(videoDownloadPath)).size,
+      exportedDurationSeconds: exportedMetadata.duration,
       chromiumRssBeforeMiB: rssBeforeVideo,
       chromiumRssPeakMiB: videoPeakRss,
       chromiumPssBeforeMiB: pssBeforeVideo,
