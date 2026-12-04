@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
@@ -160,6 +160,12 @@ try {
     ]);
     const imageDownloadPath = await imageDownload.path();
     assert.ok(imageDownloadPath && (await stat(imageDownloadPath)).size > 0, "Image Studio export must create a non-empty file");
+    const exportedImage = await readFile(imageDownloadPath);
+    assert.deepEqual(
+      { width: exportedImage.readUInt32BE(16), height: exportedImage.readUInt32BE(20) },
+      { width: 2048, height: 1536 },
+      "Image export must honor the selected 2048 px maximum edge"
+    );
     const dimensions = await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
     assert.deepEqual(dimensions, { width: 4000, height: 3000 });
     const heapAfterLargeImage = await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null);
@@ -225,6 +231,8 @@ try {
     ]);
     const videoDownloadPath = await videoDownload.path();
     assert.ok(videoDownloadPath && (await stat(videoDownloadPath)).size > 0, "Video Studio export must create a non-empty WebM file");
+    const exportedVideo = await readFile(videoDownloadPath);
+    assert.deepEqual([...exportedVideo.subarray(0, 4)], [0x1a, 0x45, 0xdf, 0xa3], "Video export must be a valid EBML/WebM container");
     console.log(JSON.stringify({
       check: "video-1080p-preview-trim-export",
       inputBytes: webm.size,
