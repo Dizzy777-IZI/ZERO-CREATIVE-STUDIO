@@ -43,7 +43,7 @@ test("importing a replacement video clears the previous trim preview boundary", 
 });
 
 function runVideoEditorImportFlow() {
-  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startExact", "endExact", "clipDuration", "startValue", "endValue", "export", "previewClip", "reset"];
+  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startExact", "endExact", "clipDuration", "startValue", "endValue", "setStartFromPlayhead", "setEndFromPlayhead", "export", "previewClip", "reset"];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id, hidden: false, disabled: false, value: "0", files: [], listeners: {},
     addEventListener(type, callback) { this.listeners[type] = callback; },
@@ -73,8 +73,8 @@ function runVideoEditorImportFlow() {
   return { elements, revoked, windowListeners };
 }
 
-function runVideoEditorExportLockFlow() {
-  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startExact", "endExact", "clipDuration", "startValue", "endValue", "export", "previewClip", "reset"];
+function runVideoEditorExportLockFlow({ startTime = 2, endTime = 5, currentTime = 0 } = {}) {
+  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startExact", "endExact", "clipDuration", "startValue", "endValue", "setStartFromPlayhead", "setEndFromPlayhead", "export", "previewClip", "reset"];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id, hidden: false, disabled: false, value: "0", files: [], listeners: {},
     addEventListener(type, callback) { this.listeners[type] = callback; },
@@ -85,7 +85,7 @@ function runVideoEditorExportLockFlow() {
   const mediaListeners = {};
   let captureStreamCalls = 0;
   video.duration = 10;
-  video.currentTime = 0;
+  video.currentTime = currentTime;
   video.controls = true;
   video.addEventListener = (type, callback) => { (mediaListeners[type] ||= []).push(callback); };
   video.removeEventListener = (type, callback) => {
@@ -95,12 +95,12 @@ function runVideoEditorExportLockFlow() {
     captureStreamCalls++;
     return { getTracks() { return [{ stop() {} }]; } };
   };
-  elements.start.value = "2";
-  elements.end.value = "5";
+  elements.start.value = String(startTime);
+  elements.end.value = String(endTime);
   elements.start.max = "10";
   elements.end.max = "10";
-  elements.startExact.value = "2.00";
-  elements.endExact.value = "5.00";
+  elements.startExact.value = Number(startTime).toFixed(2);
+  elements.endExact.value = Number(endTime).toFixed(2);
 
   class FakeMediaRecorder {
     static isTypeSupported() { return true; }
@@ -256,6 +256,28 @@ test("precise trim fields synchronize with sliders and keep a non-empty bounded 
   assert.match(elements.status.textContent, /angka yang valid/);
 });
 
+test("playhead buttons set precise trim points and keep the selected range valid", () => {
+  const { elements } = runVideoEditorImportFlow();
+  const input = elements.videoFile, video = elements.preview;
+  input.files = [{ name: "playhead.mp4", type: "video/mp4", size: 100 }];
+  input.listeners.change();
+  video.duration = 10;
+  video.onloadedmetadata();
+
+  video.currentTime = 1.237;
+  elements.setStartFromPlayhead.listeners.click();
+  assert.equal(elements.startExact.value, "1.24");
+  assert.equal(elements.start.value, "1.24");
+  assert.match(elements.status.textContent, /Titik mulai diatur/);
+
+  video.currentTime = 2.789;
+  elements.setEndFromPlayhead.listeners.click();
+  assert.equal(elements.endExact.value, "2.79");
+  assert.equal(elements.end.value, "2.79");
+  assert.equal(elements.clipDuration.textContent, "Durasi klip: 1.55 detik");
+  assert.match(elements.status.textContent, /Titik akhir diatur/);
+});
+
 test("video editor rejects clips shorter than the minimum trim precision", () => {
   const { elements, revoked } = runVideoEditorImportFlow();
   const input = elements.videoFile, video = elements.preview;
@@ -285,6 +307,8 @@ test("video export locks the source before awaiting seek and ignores duplicate e
   assert.equal(elements.end.disabled, true);
   assert.equal(elements.startExact.disabled, true);
   assert.equal(elements.endExact.disabled, true);
+  assert.equal(elements.setStartFromPlayhead.disabled, true);
+  assert.equal(elements.setEndFromPlayhead.disabled, true);
   assert.equal(elements.previewClip.disabled, true);
   assert.equal(elements.reset.disabled, true);
   assert.equal(video.controls, false);
@@ -305,9 +329,20 @@ test("video export locks the source before awaiting seek and ignores duplicate e
   assert.equal(video.controls, true);
 });
 
+test("a 0.01-second start boundary seeks instead of being mistaken for a no-op", async () => {
+  const flow = runVideoEditorExportLockFlow({ startTime: 0.01, endTime: 1, currentTime: 0 });
+  const pendingExport = flow.elements.export.listeners.click();
+  assert.equal(flow.video.currentTime, 0.01, "a 10 ms trim start must seek from the initial zero position");
+  assert.equal((flow.mediaListeners.seeked || []).length, 1, "the export waits for the requested boundary seek");
+  flow.mediaListeners.seeked[0]();
+  await pendingExport;
+  assert.equal(flow.captureStreamCalls, 1);
+});
+
 test("seek listener handles no-op, timeout and failed seek", () => {
   assert.match(script, /function waitForSeek\(target\)/);
-  assert.match(script, /Math\.abs\(video\.currentTime-target\)<0\.02/);
+  assert.match(script, /const MAX_BYTES=200\*1024\*1024,SEEK_EPSILON_SECONDS=0\.001/);
+  assert.match(script, /Math\.abs\(video\.currentTime-target\)<SEEK_EPSILON_SECONDS/);
   assert.ok(script.indexOf('video.addEventListener("seeked",onSeeked') < script.indexOf("video.currentTime=target"));
   assert.match(script, /Seek timeout/);
   assert.match(script, /Video gagal melakukan seek/);

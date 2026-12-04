@@ -170,6 +170,13 @@ try {
     );
     const dimensions = await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
     assert.deepEqual(dimensions, { width: 4000, height: 3000 });
+    await imagePage.locator("#cropRatio").selectOption("0.5625");
+    const verticalCrop = await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
+    assert.deepEqual(verticalCrop, { width: 1688, height: 3000 }, "9:16 social crop must preserve the vertical aspect ratio");
+    await imagePage.locator("#undo").click();
+    assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 4000, height: 3000 });
+    await imagePage.locator("#redo").click();
+    assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 1688, height: 3000 });
     const heapAfterLargeImage = await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null);
     console.log(JSON.stringify({
       check: "image-12mp-import-edit-undo-redo-export",
@@ -252,10 +259,20 @@ try {
       throw new Error("Video metadata did not become ready: " + JSON.stringify(diagnostic) + "; " + error.message);
     }
     const duration = await videoPage.locator("#preview").evaluate((video) => video.duration);
-    const end = Math.min(1.0, duration);
-    await videoPage.locator("#endExact").fill(end.toFixed(2));
+    assert.ok(duration > 0.8, "synthetic source must be long enough to test two playhead trim points");
+    const seekVideo = (target) => videoPage.locator("#preview").evaluate((video, time) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Video seek timed out at " + time)), 10000);
+      video.addEventListener("seeked", () => { clearTimeout(timer); resolve(); }, { once: true });
+      video.currentTime = time;
+    }), target);
+    await seekVideo(0.25);
+    await videoPage.locator("#setStartFromPlayhead").click();
+    assert.equal(await videoPage.locator("#startExact").inputValue(), "0.25");
+    await seekVideo(0.75);
+    await videoPage.locator("#setEndFromPlayhead").click();
+    assert.equal(await videoPage.locator("#endExact").inputValue(), "0.75");
     const clipText = await videoPage.locator("#clipDuration").textContent();
-    assert.match(clipText || "", /Durasi klip:/);
+    assert.match(clipText || "", /Durasi klip: 0\\.50 detik/);
     const [videoDownload] = await Promise.all([
       videoPage.waitForEvent("download", { timeout: 45000 }),
       videoPage.locator("#export").click()

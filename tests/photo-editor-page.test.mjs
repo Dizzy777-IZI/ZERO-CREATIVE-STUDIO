@@ -118,6 +118,19 @@ test("photo editor exposes local image input and supported formats", () => {
   assert.match(html, /URL\.createObjectURL\(file\)/);
 });
 
+test("photo editor crops a 9:16 TikTok/Reels frame and supports undo/redo", () => {
+  assert.match(html, /option value="0\\.5625">TikTok \/ Reels · 9:16/);
+  const { elements } = runEditorWithCanvasFilter(true, { type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000 });
+  elements.cropRatio.value = "0.5625";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1688, height: 3000 });
+  assert.equal(elements.undo.disabled, false, "the crop is recorded in edit history");
+  elements.undo.listeners.click();
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 4000, height: 3000 });
+  elements.redo.listeners.click();
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1688, height: 3000 });
+});
+
 test("photo editor includes non-destructive adjustments and guarded PNG export", () => {
   for (const control of ["brightness", "contrast", "saturation", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"]) {
     assert.match(html, new RegExp('id="' + control + '"'));
