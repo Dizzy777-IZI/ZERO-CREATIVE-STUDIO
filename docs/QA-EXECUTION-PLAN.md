@@ -3,7 +3,7 @@
 Status date: 2026-12-04  
 Target branch: `feat/zero-studio-workspace-shell`  
 Target PR: [#25](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/pull/25)  
-Current audited head before this documentation update: `d6d997d810b35fe1519b76dea6723989aed6671f`
+Current audited code head before this documentation update: `4901038494e8927bae649b6446232607202ec75f`
 
 ## Verification rules
 
@@ -21,12 +21,12 @@ Current audited head before this documentation update: `d6d997d810b35fe1519b76de
 | Node regression tests | Same run, complete Node suite | Passed |
 | Dependency audit | Same run, pip-audit and npm audit steps | Passed |
 | Wrangler static bundle validation | Same run, build dry-run | Passed |
-| Preview HTTP routes | Same run, Cloudflare Preview HTTP smoke job | Passed |
+| Preview HTTP routes and CSP headers | Latest run pending; preview smoke now checks nonce policy and HEAD behavior | Pending |
 | CodeQL | Run #47172920795, Python and JavaScript/TypeScript | Passed |
-| Desktop visual QA | No real-browser session evidence recorded | Not run |
-| Mobile visual QA | No real-device/emulated-browser session evidence recorded | Not run |
+| Desktop visual QA | No authorized real-browser session or browser automation evidence available in this execution | Not run |
+| Mobile visual QA | No authorized real-device/emulated-browser session evidence available in this execution | Not run |
 | Real photo/video assets | Current automated editor tests use controlled mocks; no physical-device media QA recorded | Not run |
-| Large-media memory/performance | No browser heap, task-manager, timing, or repeated-import measurements recorded | Not run |
+| Large-media memory/performance | Resource lifecycle now has dynamic mocked replacement/unload tests; no browser heap, task-manager, timing, or repeated-import measurements recorded | Not run |
 | Production deployment | Not part of this validation | Not performed |
 
 ## Manual browser QA matrix
@@ -86,8 +86,8 @@ Recommended initial stress tiers (synthetic media only):
 1. HTML responses receive a cryptographically random per-response nonce for inline script and style blocks. The CSP does not include `'unsafe-inline'`; `script-src-attr 'none'` and `style-src-attr 'none'` explicitly block inline event-handler and style attributes. A source audit and regression test cover all five HTML pages.
 2. When the Worker rewrites HTML to inject nonces, it removes representation metadata that would otherwise become stale: content length/encoding, content digests, ETag, Last-Modified, and byte-range headers. A regression test supplies these headers and verifies they are absent from the rewritten response.
 3. Bodyless HTML responses (including HEAD) receive a restrictive CSP without a nonce and retain an empty body. API responses remain GET-only/read-only with a restrictive CSP and no-store cache policy.
-4. Automated tests validate the Worker logic and markup, but they do not replace a real browser CSP-console check. Desktop/mobile browser QA and preview-origin header verification remain outstanding.
-5. Browser editors use object URLs for local media. Automated lifecycle tests cover cleanup code paths, but real browser memory recovery after repeated import/edit/export must still be measured.
+4. Automated tests validate Worker logic and markup. The preview HTTP smoke workflow now also checks the live nonce policy, inline-attribute restrictions, and HEAD response policy. These HTTP checks do not replace a real browser CSP-console check. Desktop/mobile browser QA remains outstanding.
+5. Browser editors use object URLs for local media. Dynamic mocked tests now exercise photo/video source URL revocation on replacement and page exit; video page-exit cleanup also detaches the media source and calls load() before revocation. These tests do not measure browser RAM. Real memory recovery after repeated import/edit/export must still be measured.
 6. No antivirus/malware scan is claimed. CodeQL and dependency audits do not inspect arbitrary user media as antivirus.
 
 ## Exit criteria
