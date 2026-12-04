@@ -25,12 +25,17 @@ test("large-image processing has explicit byte and decoded-pixel ceilings", () =
   assert.doesNotMatch(image, /getImageData\s*\(|putImageData\s*\(/);
 });
 
-test("image source replacement and page exit revoke the source Blob URL", () => {
+test("image source replacement and page exit release decoded source and canvas resources", () => {
   const cleanup = functionBody(image, "releaseSource");
+  const releaseImage = functionBody(image, "releaseImage");
+  assert.match(releaseImage, /image\.onload=null;image\.onerror=null/);
+  assert.match(releaseImage, /image\.src=""/);
+  assert.match(releaseImage, /typeof image\.close==="function"/);
+  assert.match(cleanup, /releaseImage\(sourceImage\);sourceImage=null/);
+  assert.match(cleanup, /releaseImage\(pendingImage\);pendingImage=null/);
   assert.match(cleanup, /URL\.revokeObjectURL\(sourceUrl\)/);
-  assert.match(cleanup, /sourceUrl=null/);
-  assert.match(image, /releaseSource\(\);sourceImage=null/);
-  assert.match(image, /beforeunload[\s\S]*?releaseSource\(\)/);
+  assert.match(image, /releaseSource\(\);editHistory=\[\].*canvas\.width=1;canvas\.height=1/);
+  assert.match(image, /beforeunload[\s\S]*?releaseSource\(\);canvas\.width=1;canvas\.height=1/);
 });
 
 test("video source replacement and page exit detach media before revoking its Blob URL", () => {
