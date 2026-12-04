@@ -24,16 +24,24 @@ const SECURITY_HEADERS = Object.freeze({
   "cross-origin-resource-policy": "same-origin"
 });
 
-function withSecurityHeaders(response, { api = false } = {}) {
+async function withSecurityHeaders(response, { api = false } = {}) {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
-  if (api) headers.set("cache-control", "no-store");
-  else if (/text\/html/i.test(headers.get("content-type") || "")) headers.set("cache-control", "no-cache");
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers
-  });
+  const isHtml = !api && /text\\/html/i.test(headers.get('content-type') || '');
+  if (isHtml) {
+    const bytes = new Uint8Array(18);
+    crypto.getRandomValues(bytes);
+    const nonce = btoa(String.fromCharCode(...bytes));
+    const html = (await response.text())
+      .replace(/<script(?![^>]*\\bsrc=)([^>]*)>/gi, '<script nonce="' + nonce + '"$1>')
+      .replace(/<style([^>]*)>/gi, '<style nonce="' + nonce + '"$1>');
+    headers.set('content-security-policy', "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'nonce-" + nonce + "'; style-src 'self' 'nonce-" + nonce + "'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'");
+    headers.set('cache-control', 'no-cache');
+    return new Response(html, { status: response.status, statusText: response.statusText, headers });
+  }
+  headers.set('content-security-policy', "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'");
+  if (api) headers.set('cache-control', 'no-store');
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 function json(body, status = 200) {
