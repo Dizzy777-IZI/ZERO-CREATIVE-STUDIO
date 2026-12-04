@@ -120,12 +120,12 @@ async function makeWebm(page) {
       recorder.onstop = resolve;
     });
     recorder.start(200);
-    for (let frame = 0; frame < 18; frame++) {
+    for (let frame = 0; frame < 36; frame++) {
       context.fillStyle = frame % 2 ? "#b6f36a" : "#202638";
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.fillStyle = "#ffffff";
       context.fillRect(frame * 90, 300, 320, 240);
-      await new Promise((resolve) => setTimeout(resolve, 80));
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
     recorder.stop();
     await stopped;
@@ -300,6 +300,7 @@ try {
       throw new Error("Video metadata did not become ready: " + JSON.stringify(diagnostic) + "; " + error.message);
     }
     const duration = await videoPage.locator("#preview").evaluate((video) => video.duration);
+    console.log(JSON.stringify({ check: "video-fixture-duration", durationSeconds: duration }));
     assert.ok(duration > 0.8, "synthetic source must be long enough to test two playhead trim points");
     const seekVideo = (target) => videoPage.locator("#preview").evaluate((video, time) => new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Video seek timed out at " + time)), 10000);
