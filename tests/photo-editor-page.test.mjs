@@ -62,9 +62,12 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     revokeObjectURL(url) { revokedUrls.push(url); }
   };
   class FakeImage {
-    naturalWidth = initialFile.naturalWidth ?? 4;
-    naturalHeight = initialFile.naturalHeight ?? 3;
-    constructor() { createdImages.push(this); }
+    constructor() {
+      const file = elements.photo.files[0] ?? initialFile;
+      this.naturalWidth = file.naturalWidth ?? 4;
+      this.naturalHeight = file.naturalHeight ?? 3;
+      createdImages.push(this);
+    }
     set src(value) {
       this.source = value;
       if (value) this.onload?.();
