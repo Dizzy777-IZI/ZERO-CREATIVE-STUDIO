@@ -28,7 +28,7 @@ These are browser editing foundations, not yet a full multi-track creative suite
 - `src/cloudflare/worker.js`: read-only API and hardened static-asset gateway.
 - `src/zero_router/`: job schema, privacy policy, and engine routing.
 - `ai-workflows/`: engine policy and future adapter contracts.
-- `docs/`: architecture, deployment, QA, and implementation roadmap.
+- `docs/`: architecture, deployment, QA, and implementation roadmap. See [`docs/QA-EXECUTION-PLAN.md`](docs/QA-EXECUTION-PLAN.md) for the real-browser, media, performance, and security test matrix.
 - `tests/`: Python policy tests and Node browser/Worker/configuration tests.
 
 ## Production principles
@@ -43,7 +43,7 @@ These are browser editing foundations, not yet a full multi-track creative suite
 ## Current verified repository status
 
 - Cloudflare Worker + Static Assets configuration is in `main`; actual Cloudflare account deployment remains unverified from this repository.
-- GitHub Actions run `46218546285` passed on the prior main commit, including Python 3.11/3.12 and browser-page/Worker tests.
+- On PR #25 head `7bbe28e08a4adb949b7576f798a48c3f3c8fc393`, GitHub Actions Router Tests run `47172920763` and CodeQL run `47172920795` completed successfully. This verifies CI only; desktop/mobile visual QA and real-media device tests remain outstanding. See [`docs/QA-EXECUTION-PLAN.md`](docs/QA-EXECUTION-PLAN.md).
 - Wrangler is declared locally; CI validates the bundle with a dry-run, not a production deployment.
 - AI inference, media upload, private worker provisioning, and production job orchestration remain unavailable.
 - A successful GitHub CI run does not prove the Cloudflare dashboard deployment is live. See [Cloudflare Free Preparation](docs/CLOUDFLARE-FREE-PREP.md) and [the roadmap](docs/DUAL-ENGINE-ROADMAP.md).
