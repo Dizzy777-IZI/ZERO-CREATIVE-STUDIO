@@ -128,7 +128,7 @@ test("HEAD HTML responses keep an empty body and do not claim a script nonce", a
 test("served HTML source contains no inline event handlers or style attributes", () => {
   for (const page of ["index.html", "studio.html", "editor.html", "video-editor.html", "prompt-studio.html"]) {
     const html = readFileSync(new URL("../web/cloudflare/" + page, import.meta.url), "utf8");
-    assert.doesNotMatch(html, /<[a-z][^>]*\\son[a-z]+\\s*=/i, page + " must not use inline event handlers");
-    assert.doesNotMatch(html, /<[a-z][^>]*\\sstyle\\s*=/i, page + " must not use style attributes");
+    assert.doesNotMatch(html, /<[a-z][^>]*\son[a-z]+\s*=/i, page + " must not use inline event handlers");
+    assert.doesNotMatch(html, /<[a-z][^>]*\sstyle\s*=/i, page + " must not use style attributes");
   }
 });
