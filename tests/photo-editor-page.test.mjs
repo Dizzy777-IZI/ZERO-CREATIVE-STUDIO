@@ -219,7 +219,7 @@ test("photo editor ignores stale image loads and releases object URLs", () => {
   assert.match(html, /if\(render\(\)\)announce\(supportsCanvasFilter\?/);
   assert.match(html, /return false/);
   assert.ok(html.indexOf("file.type))") < html.indexOf("const sequence=++loadSequence;"));
-  assert.ok(html.indexOf("let saved=false;") < html.indexOf("catch(error){if(saved)"));
+  assert.ok(html.indexOf("targetContext.save();") < html.indexOf("finally{targetContext.restore()}"), "preview and export contexts are restored even when drawing fails");
 });
 
 test("photo editor rejects invalid dimensions and does not upload media", () => {
