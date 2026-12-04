@@ -8,14 +8,14 @@ const moduleSource = source.replace("export default {", "globalThis.__worker = {
 assert.notEqual(moduleSource, source, "Cloudflare Worker default export exists");
 assert.doesNotThrow(() => new Script(moduleSource), "Cloudflare Worker entrypoint parses");
 
-const sandbox = { URL, Response, Headers };
+const sandbox = { URL, Response, Headers, crypto: { getRandomValues(bytes) { bytes.fill(7); return bytes; } }, btoa: (value) => Buffer.from(value, 'binary').toString('base64') };
 runInNewContext(moduleSource, sandbox);
 const worker = sandbox.__worker;
 const assets = {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (["/", "/index.html", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"].includes(path)) {
-      return new Response("<!doctype html><title>ZERO</title>", {
+      return new Response("<!doctype html><title>ZERO</title><style>.x{}</style><script>window.ready=true</script>", {
         headers: { "content-type": "text/html; charset=utf-8" }
       });
     }
@@ -66,6 +66,13 @@ test("static studio pages are served through ASSETS with security headers", asyn
     assert.equal(response.headers.get("x-content-type-options"), "nosniff", path);
     assert.equal(response.headers.get("x-frame-options"), "DENY", path);
     assert.ok(response.headers.get("permissions-policy").includes("camera=()"), path);
+    const csp = response.headers.get('content-security-policy');
+    assert.equal(csp.includes("'unsafe-inline'"), false, path);
+    const nonce = csp.match(/script-src 'self' 'nonce-([^']+)'/)?.[1];
+    assert.ok(nonce, 'HTML CSP has a per-response nonce: ' + path);
+    const html = await response.text();
+    assert.ok(html.includes('<script nonce="' + nonce + '"'), path);
+    assert.ok(html.includes('<style nonce="' + nonce + '"'), path);
   }
 });
 
