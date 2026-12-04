@@ -63,13 +63,14 @@ function runVideoEditorImportFlow() {
     createObjectURL(file) { return "blob:" + file.name; },
     revokeObjectURL(url) { revoked.push(url); }
   };
+  const windowListeners = {};
   new Script(script).runInNewContext({
     document: { getElementById(id) { return elements[id]; } },
     URL: fakeURL,
-    window: { addEventListener() {} },
+    window: { addEventListener(type, callback) { windowListeners[type] = callback; } },
     setTimeout() {}
   });
-  return { elements, revoked };
+  return { elements, revoked, windowListeners };
 }
 
 function runVideoEditorExportLockFlow() {
@@ -375,4 +376,15 @@ test("video editor uses the shared workspace shell and an accessible preview", (
   assert.match(html, /class="inspector video-editor-inspector"/);
   assert.match(html, /id="preview" class="editor-video" controls playsinline aria-label="Pratinjau video"/);
   assert.match(html, /class="skip-link"/);
+});
+
+test("video editor revokes the active source URL on page exit", () => {
+  const { elements, revoked, windowListeners } = runVideoEditorImportFlow();
+  const input = elements.videoFile;
+  input.files = [{ name: "exit-test.mp4", type: "video/mp4", size: 128 }];
+  input.listeners.change();
+  assert.equal(elements.preview.src, "blob:exit-test.mp4");
+  windowListeners.beforeunload();
+  assert.deepEqual(revoked, ["blob:exit-test.mp4"]);
+  assert.equal(elements.preview.src, undefined, "page exit detaches the media source before cleanup");
 });
