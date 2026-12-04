@@ -29,7 +29,7 @@ test("image source replacement and page exit release decoded source and canvas r
   const cleanup = functionBody(image, "releaseSource");
   const releaseImage = functionBody(image, "releaseImage");
   assert.match(releaseImage, /image\.onload=null;image\.onerror=null/);
-  assert.match(releaseImage, /image\.src=""/);
+  assert.match(releaseImage, /image\.removeAttribute\("src"\)/);
   assert.match(releaseImage, /typeof image\.close==="function"/);
   assert.match(cleanup, /releaseImage\(sourceImage\);sourceImage=null/);
   assert.match(cleanup, /releaseImage\(pendingImage\);pendingImage=null/);

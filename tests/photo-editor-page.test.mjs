@@ -72,6 +72,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
       this.source = value;
       if (value) this.onload?.();
     }
+    removeAttribute(name) { if (name === "src") this.source = ""; }
   }
   const document = {
     getElementById(id) { return elements[id]; },
