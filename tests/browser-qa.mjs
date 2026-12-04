@@ -225,8 +225,14 @@ try {
     }, value);
     await setCropPosition(0);
     const leftCropPixel = await cropPixel();
-    assert.ok(luma(leftCropPixel) < luma(centeredCropPixel),
-      "horizontal crop position 0 must select the left side of the source image");
+    const cropProbe = {
+      selectedPosition: await imagePage.locator("#cropX").inputValue(),
+      centerLuma: luma(centeredCropPixel),
+      leftLuma: luma(leftCropPixel)
+    };
+    console.log(JSON.stringify({ check: "image-crop-position-probe", ...cropProbe }));
+    assert.ok(cropProbe.leftLuma < cropProbe.centerLuma,
+      "horizontal crop position 0 must select the left side of the source image: " + JSON.stringify(cropProbe));
     await imagePage.locator("#undo").click();
     assert.equal(await imagePage.locator("#cropX").inputValue(), "50",
       "undo restores the centered crop position");
