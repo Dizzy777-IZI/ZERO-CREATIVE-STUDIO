@@ -278,6 +278,8 @@ try {
   }
   assert.deepEqual(await videoPage.evaluate(() => window.__zeroCspViolations), [], "Video Studio must not emit CSP violations");
   await videoPage.close();
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  console.log(JSON.stringify({ check: "video-page-closed-memory-sample", chromiumRssAfterCloseMiB: chromiumRssMiB() }));
 
   // Mobile emulation at two common phone widths.
   for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
