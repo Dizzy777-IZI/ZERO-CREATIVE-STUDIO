@@ -8,15 +8,24 @@ const moduleSource = source.replace("export default {", "globalThis.__worker = {
 assert.notEqual(moduleSource, source, "Cloudflare Worker default export exists");
 assert.doesNotThrow(() => new Script(moduleSource), "Cloudflare Worker entrypoint parses");
 
-const sandbox = { URL, Response, Headers, crypto: { getRandomValues(bytes) { bytes.fill(7); return bytes; } }, btoa: (value) => Buffer.from(value, 'binary').toString('base64') };
+let nonceSeed = 0;
+const sandbox = { URL, Response, Headers, crypto: { getRandomValues(bytes) { bytes.fill(++nonceSeed); return bytes; } }, btoa: (value) => Buffer.from(value, 'binary').toString('base64') };
 runInNewContext(moduleSource, sandbox);
 const worker = sandbox.__worker;
 const assets = {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (["/", "/index.html", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"].includes(path)) {
-      return new Response("<!doctype html><title>ZERO</title><style>.x{}</style><script>window.ready=true</script>", {
-        headers: { "content-type": "text/html; charset=utf-8" }
+      return new Response(request.method === "HEAD" ? null : "<!doctype html><title>ZERO</title><style>.x{}</style><script src='/app.js'></script><script>window.ready=true</script>", {
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "content-length": "999",
+          "content-encoding": "gzip",
+          "content-md5": "stale-md5",
+          "etag": '"stale-etag"',
+          "last-modified": "Wed, 01 Jan 2020 00:00:00 GMT",
+          "accept-ranges": "bytes"
+        }
       });
     }
     return new Response("Not Found", { status: 404, headers: { "content-type": "text/plain" } });
@@ -39,6 +48,7 @@ test("GET /healthz returns a valid no-store health response with security header
   assert.ok(csp.includes("object-src 'none'"));
   assert.ok(csp.includes("connect-src 'self'"));
   assert.equal(csp.includes("'unsafe-eval'"), false, "CSP must not allow eval");
+  assert.equal(csp.includes("'unsafe-inline'"), false, "API CSP must not allow inline execution");
   assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
   assert.equal(response.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
   assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
@@ -58,6 +68,7 @@ test("GET /api/status reports fail-closed Rp0 capabilities", async () => {
 });
 
 test("static studio pages are served through ASSETS with security headers", async () => {
+  let previousNonce = null;
   for (const path of ["/", "/index.html", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"]) {
     const response = await worker.fetch(new Request("https://zero.test" + path), env);
     assert.equal(response.status, 200, path);
@@ -70,9 +81,15 @@ test("static studio pages are served through ASSETS with security headers", asyn
     assert.equal(csp.includes("'unsafe-inline'"), false, path);
     const nonce = csp.match(/script-src 'self' 'nonce-([^']+)'/)?.[1];
     assert.ok(nonce, 'HTML CSP has a per-response nonce: ' + path);
+    assert.notEqual(nonce, previousNonce, 'each HTML response gets a fresh nonce');
+    previousNonce = nonce;
     const html = await response.text();
     assert.ok(html.includes('<script nonce="' + nonce + '"'), path);
     assert.ok(html.includes('<style nonce="' + nonce + '"'), path);
+    assert.ok(html.includes("<script src='/app.js'></script>"), path, 'external scripts are not rewritten');
+    for (const header of ['content-length', 'content-encoding', 'content-md5', 'etag', 'last-modified', 'accept-ranges']) {
+      assert.equal(response.headers.has(header), false, 'rewritten HTML must not retain stale ' + header);
+    }
   }
 });
 
@@ -94,4 +111,12 @@ test("unknown API paths return JSON 404 and missing asset binding fails closed",
 
   const missingAssets = await worker.fetch(new Request("https://zero.test/"), {});
   assert.equal(missingAssets.status, 503);
+});
+
+test("HEAD HTML responses keep an empty body and do not claim a script nonce", async () => {
+  const response = await worker.fetch(new Request("https://zero.test/editor.html", { method: "HEAD" }), env);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "");
+  assert.ok(response.headers.get("content-security-policy").includes("script-src 'self'"));
+  assert.equal(response.headers.get("content-security-policy").includes("'nonce-"), false);
 });
