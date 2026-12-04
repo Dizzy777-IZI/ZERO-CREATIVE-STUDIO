@@ -212,12 +212,38 @@ try {
     assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 2048, height: 1536 });
     await imagePage.locator("#redo").click();
     assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 1152, height: 2048 });
+    const cropPixel = () => imagePage.locator("#preview").evaluate((canvas) => {
+      const context = canvas.getContext("2d");
+      return Array.from(context.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data);
+    });
+    const luma = ([red, green, blue]) => 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    const centeredCropPixel = await cropPixel();
+    const setCropPosition = (value) => imagePage.locator("#cropX").evaluate((input, next) => {
+      input.value = String(next);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, value);
+    await setCropPosition(0);
+    const leftCropPixel = await cropPixel();
+    assert.ok(luma(leftCropPixel) < luma(centeredCropPixel),
+      "horizontal crop position 0 must select the left side of the source image");
+    await imagePage.locator("#undo").click();
+    assert.equal(await imagePage.locator("#cropX").inputValue(), "50",
+      "undo restores the centered crop position");
+    await imagePage.locator("#redo").click();
+    assert.equal(await imagePage.locator("#cropX").inputValue(), "0",
+      "redo restores the left crop position");
+    await setCropPosition(100);
+    const rightCropPixel = await cropPixel();
+    assert.ok(luma(rightCropPixel) > luma(leftCropPixel),
+      "horizontal crop position 100 must select the right side of the source image");
     await imagePage.waitForTimeout(250);
     const pssAfterImageExport = chromiumPssMiB();
     const heapAfterLargeImage = await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null);
     console.log(JSON.stringify({
       check: "image-12mp-import-edit-undo-redo-export",
       previewBitmap: previewBudget,
+      cropPositionLuma: { left: luma(leftCropPixel), center: luma(centeredCropPixel), right: luma(rightCropPixel) },
       inputBytes: largePng.length,
       exportBytes: (await stat(imageDownloadPath)).size,
       chromiumRssBeforeMiB: rssBeforeImage,
