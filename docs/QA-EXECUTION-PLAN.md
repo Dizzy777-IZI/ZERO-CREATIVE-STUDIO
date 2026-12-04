@@ -3,7 +3,7 @@
 Status date: 2026-12-04  
 Target branch: `feat/zero-studio-workspace-shell`  
 Target PR: [#25](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/pull/25)  
-Current audited head before this documentation update: `7bbe28e08a4adb949b7576f798a48c3f3c8fc393`
+Current audited head before this documentation update: `d6d997d810b35fe1519b76dea6723989aed6671f`
 
 ## Verification rules
 
@@ -83,11 +83,12 @@ Recommended initial stress tiers (synthetic media only):
 
 ## Security review findings / follow-up
 
-1. Worker CSP currently permits `'unsafe-inline'` for scripts and styles because pages contain inline scripts/styles. This weakens XSS defense. Follow-up: migrate inline scripts/styles to same-origin assets or use per-response nonces/hashes, then remove `'unsafe-inline'` and add regression tests.
-2. Worker static-asset gateway applies security headers to returned assets and restricts methods; API endpoints are GET-only and status is read-only. Keep tests for method rejection, unknown routes, missing asset binding, and all security headers.
-3. Browser editors use object URLs for local media. Manual QA must verify old URLs are revoked on replacement/error/reset and recorder tracks/listeners are stopped after success, failure, or interruption.
-4. Current automated tests use mocked DOM/media APIs. They do not validate actual browser codec, Canvas, memory, rendering, or mobile interaction behavior.
-5. No antivirus/malware scan is claimed. Dependency audit and CodeQL do not inspect arbitrary user media as antivirus.
+1. HTML responses receive a cryptographically random per-response nonce for inline script and style blocks. The CSP does not include `'unsafe-inline'`; `script-src-attr 'none'` and `style-src-attr 'none'` explicitly block inline event-handler and style attributes. A source audit and regression test cover all five HTML pages.
+2. When the Worker rewrites HTML to inject nonces, it removes representation metadata that would otherwise become stale: content length/encoding, content digests, ETag, Last-Modified, and byte-range headers. A regression test supplies these headers and verifies they are absent from the rewritten response.
+3. Bodyless HTML responses (including HEAD) receive a restrictive CSP without a nonce and retain an empty body. API responses remain GET-only/read-only with a restrictive CSP and no-store cache policy.
+4. Automated tests validate the Worker logic and markup, but they do not replace a real browser CSP-console check. Desktop/mobile browser QA and preview-origin header verification remain outstanding.
+5. Browser editors use object URLs for local media. Automated lifecycle tests cover cleanup code paths, but real browser memory recovery after repeated import/edit/export must still be measured.
+6. No antivirus/malware scan is claimed. CodeQL and dependency audits do not inspect arbitrary user media as antivirus.
 
 ## Exit criteria
 
@@ -103,5 +104,6 @@ Recommended initial stress tiers (synthetic media only):
 1. Run real-browser desktop/mobile QA using the matrix above.
 2. Fix any confirmed P0/P1 editor defects and add a regression test per defect.
 3. Measure large-media behavior on a representative desktop and mobile device.
-4. Harden CSP by removing inline execution allowance only after the editor scripts/styles are migrated safely.
-5. Update this document with measured results; never mark unrun checks as passed.
+4. Verify the nonce CSP and response headers in a real browser against the PR preview; investigate any CSP console violations.
+5. Measure actual browser/task-manager memory across repeated large-media imports, edits, exports, and resets on desktop and mobile; never substitute static source assertions for measured RAM.
+6. Update this document with measured results; never mark unrun checks as passed.
