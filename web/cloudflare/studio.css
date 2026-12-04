@@ -62,3 +62,5 @@
 @media(max-width:680px){.prompt-fields{grid-template-columns:1fr}.prompt-fields .wide{grid-column:auto}.prompt-builder-body{padding:13px}}
 /* Keep the HTML hidden state authoritative over explicit media display rules. */
 [hidden]{display:none!important}
+
+.engine-disabled-label{color:#a7adba}
