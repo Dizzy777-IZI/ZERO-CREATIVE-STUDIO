@@ -3,7 +3,7 @@
 Status date: 2026-12-04  
 Target branch: `feat/zero-studio-workspace-shell`  
 Target PR: [#25](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/pull/25)  
-Current audited code head before this documentation update: `94afbb6c45e0470895ec72354a96d16563b45c2b`
+Current audited code head before this documentation update: `63d922d635efbe0d1114a8e5346c4f30d6984b3f`
 
 ## Verification rules
 
@@ -17,17 +17,41 @@ Current audited code head before this documentation update: `94afbb6c45e0470895e
 
 | Area | Verified evidence | Status |
 |---|---|---|
-| Python routing tests | Run #47284090646, Python 3.11 and 3.12 jobs | Passed |
-| Node regression tests | Run #47284090646, complete Node suite | Passed |
-| Dependency audit | Run #47284090646, pip-audit and npm audit steps | Passed |
-| Wrangler static bundle validation | Run #47284090646, build dry-run | Passed |
-| Preview HTTP routes and CSP headers | Run #47284090646; live preview nonce policy, inline-attribute restrictions, and HEAD behavior | Passed |
-| CodeQL | Run #47284090702, Python and JavaScript/TypeScript | Passed |
-| Desktop visual QA | No authorized real-browser session or browser automation evidence available in this execution | Not run |
+| Python routing tests | Run #47285986436, Python 3.11 and 3.12 jobs | Passed |
+| Node regression tests | Run #47285986436, complete Node suite | Passed |
+| Dependency audit | Run #47285986436, pip-audit and npm audit steps | Passed |
+| Wrangler static bundle validation | Run #47285986436, build dry-run | Passed |
+| Preview HTTP routes and CSP headers | PR run #47285992369; live preview nonce policy, inline-attribute restrictions, and HEAD behavior | Passed |
+| CodeQL | Run #47285986389, Python and JavaScript/TypeScript | Passed |
+| Desktop browser QA | Chromium headless at 1366×768; navigation, layout, media import/edit/export, and CSP runtime checks | Passed |
 | Mobile visual QA | No authorized real-device/emulated-browser session evidence available in this execution | Not run |
-| Real photo/video assets | Current automated editor tests use controlled mocks; no physical-device media QA recorded | Not run |
-| Large-media memory/performance | Resource lifecycle now has dynamic mocked replacement/unload tests; no browser heap, task-manager, timing, or repeated-import measurements recorded | Not run |
+| Real browser media files | Browser-generated 12 MP PNG and 1080p WebM fixtures; import, edit/trim, undo/redo, and export in Chromium | Passed — synthetic fixtures only |
+| Large-media memory/performance | Chromium process RSS and JS heap sampled during 12 MP image and 1080p video workflows; see measured results below | Measured — aggregate RSS is approximate |
+| Manual visual QA on physical phones, Firefox, and Safari | Not covered by Chromium headless/mobile emulation | Not run |
 | Production deployment | Not part of this validation | Not performed |
+
+## Chromium browser QA results
+
+Automated run: [ZERO Browser QA #47285986430](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47285986430).
+
+- Desktop Chromium headless: 1366×768; all five routes loaded and exposed visible main content without horizontal overflow.
+- Mobile Chromium emulation: 360×800 and 390×844; workspace, Image Studio, Video Studio, and Prompt Studio passed layout checks.
+- Runtime CSP: no browser `securitypolicyviolation` events on the tested pages.
+- Image fixture: synthetic 4,000×3,000 PNG (12 MP, 11.84 MB); import, brightness adjustment, undo/redo, 2,048 px maximum-edge PNG export (2,048×1,536, about 2.16 MB), and replacement with a 128×96 image passed.
+- Video fixture: synthetic 1,920×1,080 WebM (about 1.36 s); import, preview, trim, and WebM export (about 175 KB) passed. The MediaRecorder fixture is remuxed to include duration metadata before import.
+
+### Measured Chromium memory samples
+
+These are summed RSS samples from the Chromium process tree, not a device-level memory profiler. Summed RSS can double-count shared pages; use as approximate comparative measurements, not exact physical RAM consumption.
+
+| Workflow | Before | Peak | After replacement | After page close |
+|---|---:|---:|---:|---:|
+| 12 MP image import/edit/export | 517.7 MiB | 1,192.3 MiB | 837.1 MiB | 396.1 MiB |
+| 1080p video preview/trim/export | 554.7 MiB | 1,050.1 MiB | — | 400.0 MiB |
+
+- Image JavaScript heap sample: 47.4 MB after import and after replacing with the small image.
+- RSS returned below the initial sample after closing each editor page in this run.
+- The peak is high and merits repeat testing on representative physical devices. A single run does not establish a memory-leak threshold or guarantee behavior for 40 MP images, 200 MB video, Firefox, Safari, or lower-memory phones.
 
 ## Manual browser QA matrix
 
@@ -86,8 +110,8 @@ Recommended initial stress tiers (synthetic media only):
 1. HTML responses receive a cryptographically random per-response nonce for inline script and style blocks. The CSP does not include `'unsafe-inline'`; `script-src-attr 'none'` and `style-src-attr 'none'` explicitly block inline event-handler and style attributes. A source audit and regression test cover all five HTML pages.
 2. When the Worker rewrites HTML to inject nonces, it removes representation metadata that would otherwise become stale: content length/encoding, content digests, ETag, Last-Modified, and byte-range headers. A regression test supplies these headers and verifies they are absent from the rewritten response.
 3. Bodyless HTML responses (including HEAD) receive a restrictive CSP without a nonce and retain an empty body. API responses remain GET-only/read-only with a restrictive CSP and no-store cache policy.
-4. Automated tests validate Worker logic and markup. The preview HTTP smoke workflow now also checks the live nonce policy, inline-attribute restrictions, and HEAD response policy. These HTTP checks do not replace a real browser CSP-console check. Desktop/mobile browser QA remains outstanding.
-5. Browser editors use object URLs for local media. Dynamic mocked tests now exercise photo/video source URL revocation on replacement and page exit; video page-exit cleanup also detaches the media source and calls load() before revocation. These tests do not measure browser RAM. Real memory recovery after repeated import/edit/export must still be measured.
+4. Automated tests validate Worker logic and markup. The preview HTTP smoke workflow checks live nonce policy, inline-attribute restrictions, and HEAD response policy. Chromium browser QA also observed no CSP runtime violations. Firefox/Safari and physical-device CSP checks remain outstanding.
+5. Browser editors use object URLs for local media. Dynamic mocked tests exercise photo/video source URL revocation on replacement and page exit; Chromium browser QA also records aggregate RSS and JS heap for one synthetic 12 MP image and one 1080p video cycle. Repeat runs, larger boundary files, and physical-device measurements remain required.
 6. A source-level scan of the five browser HTML pages found no eval/Function constructor, document.write, innerHTML assignment, XMLHttpRequest, external HTTP URL, fetch call, inline event handler, or style attribute. This is a scoped static scan, not a complete penetration test.
 7. No antivirus/malware scan is claimed. CodeQL and dependency audits do not inspect arbitrary user media as antivirus.
 
