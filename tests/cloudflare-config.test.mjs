@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const routerWorkflow = readFileSync(new URL("../.github/workflows/router-tests.yml", import.meta.url), "utf8");
+const browserWorkflow = readFileSync(new URL("../.github/workflows/browser-qa.yml", import.meta.url), "utf8");
 
 test("Cloudflare Worker config serves static assets through the hardened Worker", () => {
   for (const expected of [
@@ -30,6 +31,18 @@ test("Cloudflare deploy and preview scripts use the pinned local Wrangler depend
   assert.ok(major > 4 || (major === 4 && minor >= 135),
     "Worker Preview requires Wrangler 4.135.0 or newer");
   assert.equal(pkg.engines.node, ">=22.12.0");
+});
+
+test("Browser QA waits for the current Image and Video Preview assets", () => {
+  for (const marker of [
+    'curl --silent --show-error --fail --max-time 15 "$ZERO_PREVIEW_URL/editor.html"',
+    'curl --silent --show-error --fail --max-time 15 "$ZERO_PREVIEW_URL/video-editor.html"',
+    'grep -Fq \'id="cropX"\' /tmp/zero-editor.html',
+    "MAX_PREVIEW_EDGE=2048",
+    "const MAX_WEBM_HEADER_BYTES = 1024 * 1024;",
+    "Ekspor selesai. Metadata durasi WebM berhasil diperbarui.",
+    "PR Preview did not serve the expected Image/Video revision"
+  ]) assert.ok(browserWorkflow.includes(marker), "Browser QA must wait for " + marker);
 });
 
 test("Cloudflare Preview smoke checks Image and Video media lifecycle regressions", () => {
