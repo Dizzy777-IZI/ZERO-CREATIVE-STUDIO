@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFile, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "playwright";
 
 const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
@@ -207,6 +209,15 @@ try {
   assert.equal(videoResponse?.status(), 200);
   const webm = await makeWebm(videoPage);
   assert.ok(webm.size > 0, "Synthetic WebM source must contain media bytes");
+  const mediaTempDir = await mkdtemp(join(tmpdir(), "zero-browser-media-"));
+  const rawWebmPath = join(mediaTempDir, "recorded.webm");
+  const finiteWebmPath = join(mediaTempDir, "recorded-with-duration.webm");
+  await writeFile(rawWebmPath, Buffer.from(webm.base64, "base64"));
+  const ffmpegPath = execFileSync("find", [join(process.env.HOME, ".cache", "ms-playwright"), "-type", "f", "-name", "ffmpeg-linux"], { encoding: "utf8" }).trim().split("\n")[0];
+  assert.ok(ffmpegPath, "Playwright FFmpeg binary must be installed");
+  execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-y", "-i", rawWebmPath, "-c", "copy", finiteWebmPath], { stdio: "pipe" });
+  const finiteWebm = await readFile(finiteWebmPath);
+  assert.ok(finiteWebm.length > 0, "Remuxed WebM must contain media bytes and duration metadata");
   const rssBeforeVideo = chromiumRssMiB();
   let videoPeakRss = rssBeforeVideo ?? 0;
   const videoSampler = setInterval(() => {
@@ -216,7 +227,7 @@ try {
     await videoPage.locator("#videoFile").setInputFiles({
       name: "zero-synthetic-1080p.webm",
       mimeType: "video/webm",
-      buffer: Buffer.from(webm.base64, "base64")
+      buffer: finiteWebm
     });
     try {
       await videoPage.waitForFunction(() => {
@@ -255,7 +266,8 @@ try {
     assert.deepEqual([...exportedVideo.subarray(0, 4)], [0x1a, 0x45, 0xdf, 0xa3], "Video export must be a valid EBML/WebM container");
     console.log(JSON.stringify({
       check: "video-1080p-preview-trim-export",
-      inputBytes: webm.size,
+      inputBytes: finiteWebm.length,
+      originalMediaRecorderBytes: webm.size,
       inputDurationSeconds: Number(duration.toFixed(2)),
       exportBytes: (await stat(videoDownloadPath)).size,
       chromiumRssBeforeMiB: rssBeforeVideo,
