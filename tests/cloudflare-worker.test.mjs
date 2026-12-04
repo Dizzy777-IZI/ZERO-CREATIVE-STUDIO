@@ -49,6 +49,8 @@ test("GET /healthz returns a valid no-store health response with security header
   assert.ok(csp.includes("connect-src 'self'"));
   assert.equal(csp.includes("'unsafe-eval'"), false, "CSP must not allow eval");
   assert.equal(csp.includes("'unsafe-inline'"), false, "API CSP must not allow inline execution");
+  assert.ok(csp.includes("script-src-attr 'none'"));
+  assert.ok(csp.includes("style-src-attr 'none'"));
   assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
   assert.equal(response.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
   assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
@@ -79,6 +81,8 @@ test("static studio pages are served through ASSETS with security headers", asyn
     assert.ok(response.headers.get("permissions-policy").includes("camera=()"), path);
     const csp = response.headers.get('content-security-policy');
     assert.equal(csp.includes("'unsafe-inline'"), false, path);
+    assert.ok(csp.includes("script-src-attr 'none'"), path);
+    assert.ok(csp.includes("style-src-attr 'none'"), path);
     const nonce = csp.match(/script-src 'self' 'nonce-([^']+)'/)?.[1];
     assert.ok(nonce, 'HTML CSP has a per-response nonce: ' + path);
     assert.notEqual(nonce, previousNonce, 'each HTML response gets a fresh nonce');
@@ -119,4 +123,12 @@ test("HEAD HTML responses keep an empty body and do not claim a script nonce", a
   assert.equal(await response.text(), "");
   assert.ok(response.headers.get("content-security-policy").includes("script-src 'self'"));
   assert.equal(response.headers.get("content-security-policy").includes("'nonce-"), false);
+});
+
+test("served HTML source contains no inline event handlers or style attributes", () => {
+  for (const page of ["index.html", "studio.html", "editor.html", "video-editor.html", "prompt-studio.html"]) {
+    const html = readFileSync(new URL("../web/cloudflare/" + page, import.meta.url), "utf8");
+    assert.doesNotMatch(html, /<[a-z][^>]*\\son[a-z]+\\s*=/i, page + " must not use inline event handlers");
+    assert.doesNotMatch(html, /<[a-z][^>]*\\sstyle\\s*=/i, page + " must not use style attributes");
+  }
 });
