@@ -22,6 +22,8 @@ test("large-image processing has explicit byte and decoded-pixel ceilings", () =
   assert.match(image, /MAX_PIXELS=40_000_000/);
   assert.match(image, /naturalWidth\*image\.naturalHeight>MAX_PIXELS/);
   assert.match(image, /HISTORY_LIMIT=40/);
+  assert.match(image, /MAX_PREVIEW_EDGE=2048/);
+  assert.match(image, /function drawEditedImage\(/);
   assert.doesNotMatch(image, /getImageData\s*\(|putImageData\s*\(/);
 });
 
@@ -34,8 +36,8 @@ test("image source replacement and page exit release decoded source and canvas r
   assert.match(cleanup, /releaseImage\(sourceImage\);sourceImage=null/);
   assert.match(cleanup, /releaseImage\(pendingImage\);pendingImage=null/);
   assert.match(cleanup, /URL\.revokeObjectURL\(sourceUrl\)/);
-  assert.match(image, /releaseSource\(\);editHistory=\[\].*canvas\.width=1;canvas\.height=1/);
-  assert.match(image, /beforeunload[\s\S]*?releaseSource\(\);canvas\.width=1;canvas\.height=1/);
+  assert.match(image, /releaseSource\(\);renderedGeometry=null;editHistory=\[\].*canvas\.width=1;canvas\.height=1/);
+  assert.match(image, /beforeunload[\s\S]*?releaseSource\(\);renderedGeometry=null;canvas\.width=1;canvas\.height=1/);
 });
 
 test("video source replacement and page exit detach media before revoking its Blob URL", () => {
