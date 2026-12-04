@@ -1,8 +1,6 @@
 name: ZERO Browser QA
 
 on:
-  push:
-    branches: ["feat/zero-studio-workspace-shell"]
   pull_request:
     branches: [main]
 
