@@ -133,7 +133,7 @@ jobs:
           import os, re
           from pathlib import Path
           raw = Path("/tmp/preview.headers").read_text(encoding="latin-1")
-          blocks = re.split(r"\\r?\\n\\r?\\n", raw.strip())
+          blocks = re.split(r"\r?\n\r?\n", raw.strip())
           headers = {}
           for line in blocks[-1].splitlines()[1:]:
               if ":" in line:
@@ -147,10 +147,10 @@ jobs:
           script_nonce = re.search(r"script-src 'self' 'nonce-([^']+)'", csp)
           style_nonce = re.search(r"style-src 'self' 'nonce-([^']+)'", csp)
           html = Path("/tmp/preview.html").read_text(encoding="utf-8")
-          for attrs in re.findall(r"<script(?![^>]*\\bsrc=)([^>]*)>", html, re.I):
-              assert script_nonce and re.search(r'\\bnonce=["\\']' + re.escape(script_nonce.group(1)) + r'["\\']', attrs), (os.environ["PREVIEW_PATH"], attrs, csp)
-          for attrs in re.findall(r"<style\\b([^>]*)>", html, re.I):
-              assert style_nonce and re.search(r'\\bnonce=["\\']' + re.escape(style_nonce.group(1)) + r'["\\']', attrs), (os.environ["PREVIEW_PATH"], attrs, csp)
+          for attrs in re.findall(r"<script(?![^>]*\bsrc=)([^>]*)>", html, re.I):
+              assert script_nonce and re.search(r'\bnonce=["\']' + re.escape(script_nonce.group(1)) + r'["\']', attrs), (os.environ["PREVIEW_PATH"], attrs, csp)
+          for attrs in re.findall(r"<style\b([^>]*)>", html, re.I):
+              assert style_nonce and re.search(r'\bnonce=["\']' + re.escape(style_nonce.group(1)) + r'["\']', attrs), (os.environ["PREVIEW_PATH"], attrs, csp)
           print("PASS live preview CSP nonce and inline-attribute policy:", os.environ["PREVIEW_PATH"])
           PY
           done
