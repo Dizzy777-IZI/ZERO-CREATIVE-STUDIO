@@ -197,6 +197,8 @@ try {
   }
   assert.deepEqual(await imagePage.evaluate(() => window.__zeroCspViolations), [], "Image Studio must not emit CSP violations");
   await imagePage.close();
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  console.log(JSON.stringify({ check: "image-page-closed-memory-sample", chromiumRssAfterCloseMiB: chromiumRssMiB() }));
 
   // Video Studio with a browser-generated 1080p WebM file, trim, and real MediaRecorder export.
   const videoPage = await desktop.newPage();
@@ -216,10 +218,28 @@ try {
       mimeType: "video/webm",
       buffer: Buffer.from(webm.base64, "base64")
     });
-    await videoPage.waitForFunction(() => {
-      const video = document.querySelector("#preview");
-      return video && !video.hidden && Number.isFinite(video.duration) && video.duration > 0.5;
-    }, null, { timeout: 30000 });
+    try {
+      await videoPage.waitForFunction(() => {
+        const video = document.querySelector("#preview");
+        return video && !video.hidden && Number.isFinite(video.duration) && video.duration > 0.5;
+      }, null, { timeout: 30000 });
+    } catch (error) {
+      const diagnostic = await videoPage.evaluate(() => {
+        const video = document.querySelector("#preview");
+        return {
+          hidden: video?.hidden,
+          duration: video?.duration,
+          readyState: video?.readyState,
+          networkState: video?.networkState,
+          errorCode: video?.error?.code ?? null,
+          errorMessage: video?.error?.message ?? null,
+          status: document.querySelector("#status")?.textContent,
+          source: video?.currentSrc || video?.src,
+          cspViolations: window.__zeroCspViolations
+        };
+      });
+      throw new Error("Video metadata did not become ready: " + JSON.stringify(diagnostic) + "; " + error.message);
+    }
     const duration = await videoPage.locator("#preview").evaluate((video) => video.duration);
     const end = Math.min(1.0, duration);
     await videoPage.locator("#endExact").fill(end.toFixed(2));
