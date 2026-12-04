@@ -388,6 +388,69 @@ test("WebM duration helper inserts seekable metadata using the stream timecode s
   assert.equal(bytes[16], 0x92, "Info size was increased to include Duration");
 });
 
+test("WebM duration helper reads only a bounded header and keeps the media payload in Blob slices", async () => {
+  const match = script.match(/async function addWebmDuration\(blob, durationMs\) \{[\s\S]*?\n\}/);
+  assert.ok(match, "WebM duration helper exists");
+  const sandbox = { Blob, Uint8Array, DataView, Number, Math };
+  runInNewContext(match[0] + "\nglobalThis.addWebmDuration = addWebmDuration;", sandbox);
+  const header = Uint8Array.from([
+    0x18,0x53,0x80,0x67, 0x01,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
+    0x15,0x49,0xa9,0x66, 0x87,
+    0x2a,0xd7,0xb1, 0x83, 0x1e,0x84,0x80
+  ]);
+  const source = new Blob([header, new Uint8Array(4 * 1024 * 1024)], { type: "video/webm" });
+  const originalArrayBuffer = Blob.prototype.arrayBuffer;
+  const reads = [];
+  let output;
+  try {
+    Blob.prototype.arrayBuffer = function () {
+      reads.push(this.size);
+      return originalArrayBuffer.call(this);
+    };
+    output = await sandbox.addWebmDuration(source, 1500);
+  } finally {
+    Blob.prototype.arrayBuffer = originalArrayBuffer;
+  }
+  assert.deepEqual(reads, [1024 * 1024], "only the bounded metadata prefix is materialized");
+  assert.equal(output.size, source.size + 11, "the large media payload is preserved with only the Duration element added");
+  const prefix = new Uint8Array(await output.slice(0, 40).arrayBuffer());
+  let durationIndex = -1;
+  for (let i = 0; i <= prefix.length - 11; i++) {
+    if (prefix[i] === 0x44 && prefix[i + 1] === 0x89 && prefix[i + 2] === 0x88) {
+      durationIndex = i;
+      break;
+    }
+  }
+  assert.ok(durationIndex >= 0, "the output header contains the new Duration element");
+  assert.equal(new Uint8Array(await output.slice(-16).arrayBuffer()).length, 16,
+    "the tail remains readable after Blob-slice composition");
+});
+
+test("WebM duration helper replaces an existing Duration without changing file size", async () => {
+  const match = script.match(/async function addWebmDuration\(blob, durationMs\) \{[\s\S]*?\n\}/);
+  const sandbox = { Blob, Uint8Array, DataView, Number, Math };
+  runInNewContext(match[0] + "\nglobalThis.addWebmDuration = addWebmDuration;", sandbox);
+  const header = Uint8Array.from([
+    0x18,0x53,0x80,0x67, 0x01,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
+    0x15,0x49,0xa9,0x66, 0x92,
+    0x2a,0xd7,0xb1, 0x83, 0x1e,0x84,0x80,
+    0x44,0x89,0x88, 0,0,0,0,0,0,0,0
+  ]);
+  const sample = new Blob([header, new Uint8Array(1024 * 1024)], { type: "video/webm" });
+  const output = await sandbox.addWebmDuration(sample, 1500);
+  assert.equal(output.size, sample.size, "replacing Duration does not grow the file");
+  const bytes = new Uint8Array(await output.slice(0, 64).arrayBuffer());
+  let durationIndex = -1;
+  for (let i = 0; i <= bytes.length - 11; i++) {
+    if (bytes[i] === 0x44 && bytes[i + 1] === 0x89 && bytes[i + 2] === 0x88) {
+      durationIndex = i;
+      break;
+    }
+  }
+  assert.ok(durationIndex >= 0);
+  assert.equal(new DataView(bytes.buffer).getFloat64(durationIndex + 3, false), 750);
+});
+
 test("WebM helper leaves unrecognized blobs unchanged", async () => {
   const match = script.match(/async function addWebmDuration\(blob, durationMs\) \{[\s\S]*?\n\}/);
   const sandbox = { Blob, Uint8Array, DataView, Number, Math };
