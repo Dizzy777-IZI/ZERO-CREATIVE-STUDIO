@@ -25,19 +25,31 @@ jobs:
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.64.1
       - name: Install Chromium and system dependencies
         run: npx playwright install --with-deps chromium
-      - name: Wait for the PR preview
+      - name: Wait for the current PR preview assets
         shell: bash
         run: |
           set -euo pipefail
           ready=0
           for attempt in $(seq 1 40); do
-            if curl --silent --show-error --fail --max-time 15 "$ZERO_PREVIEW_URL/healthz" -o /dev/null; then
-              ready=1
-              break
+            if curl --silent --show-error --fail --max-time 15 "$ZERO_PREVIEW_URL/healthz" -o /dev/null &&
+              curl --silent --show-error --fail --max-time 15 "$ZERO_PREVIEW_URL/editor.html" -o /tmp/zero-editor.html &&
+              curl --silent --show-error --fail --max-time 15 "$ZERO_PREVIEW_URL/video-editor.html" -o /tmp/zero-video-editor.html; then
+              if grep -Fq 'id="cropX"' /tmp/zero-editor.html &&
+                grep -Fq 'MAX_PREVIEW_EDGE=2048' /tmp/zero-editor.html &&
+                grep -Fq 'const MAX_WEBM_HEADER_BYTES = 1024 * 1024;' /tmp/zero-video-editor.html &&
+                grep -Fq 'Ekspor selesai. Metadata durasi WebM berhasil diperbarui.' /tmp/zero-video-editor.html; then
+                ready=1
+                break
+              fi
+              echo "Preview is reachable but current Image/Video assets are still propagating (attempt $attempt/40)..."
+            else
+              echo "Preview not reachable yet (attempt $attempt/40); retrying..."
             fi
-            echo "Preview not reachable yet (attempt $attempt/40); retrying..."
             sleep 15
           done
-          test "$ready" -eq 1
+          test "$ready" -eq 1 || {
+            echo "PR Preview did not serve the expected Image/Video revision within ten minutes."
+            exit 1
+          }
       - name: Run real Chromium desktop/mobile and media QA
         run: node tests/browser-qa.mjs
