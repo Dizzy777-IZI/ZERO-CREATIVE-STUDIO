@@ -35,6 +35,10 @@ test("Cloudflare deploy and preview scripts use the pinned local Wrangler depend
 test("Cloudflare Preview smoke checks Image and Video media lifecycle regressions", () => {
   for (const marker of [
     'if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return',
+    'id="cropX"',
+    'id="cropY"',
+    "function syncCropPositionControls(geometry)",
+    "cropOffsetX*scaleX",
     "File foto kosong dan tidak dapat diproses.",
     "loadSequence=0",
     "if(sequence!==loadSequence||objectUrl!==url)return",
