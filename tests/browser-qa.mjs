@@ -205,6 +205,8 @@ try {
     assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 4000, height: 3000 });
     await imagePage.locator("#redo").click();
     assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 1688, height: 3000 });
+    await imagePage.waitForTimeout(250);
+    const pssAfterImageExport = chromiumPssMiB();
     const heapAfterLargeImage = await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null);
     console.log(JSON.stringify({
       check: "image-12mp-import-edit-undo-redo-export",
@@ -214,6 +216,7 @@ try {
       chromiumRssPeakMiB: imagePeakRss,
       chromiumPssBeforeMiB: pssBeforeImage,
       chromiumPssPeakMiB: imagePeakPss,
+      chromiumPssAfterExportMiB: pssAfterImageExport,
       jsHeapAfterImportBytes: heapAfterLargeImage
     }));
     await imagePage.locator("#photo").setInputFiles({

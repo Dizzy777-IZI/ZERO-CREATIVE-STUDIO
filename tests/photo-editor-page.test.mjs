@@ -41,6 +41,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   let drawCalls = 0;
   const downloads = [];
   const exportCalls = [];
+  const createdExportCanvases = [];
   const scales = [];
   const context = {
     save() {},
@@ -73,7 +74,9 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
       if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
       if (tag === "canvas") {
         const exportContext = { fillRect() {}, drawImage() {} };
-        return { width: 0, height: 0, getContext() { return exportContext; }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type: blobTypeOverride ?? type }); } };
+        const exportCanvas = { width: 0, height: 0, getContext() { return exportContext; }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type: blobTypeOverride ?? type }); } };
+        createdExportCanvases.push(exportCanvas);
+        return exportCanvas;
       }
       throw new Error("Unexpected DOM element creation: " + tag);
     }
@@ -91,7 +94,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls, createdUrls, revokedUrls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls, createdExportCanvases, createdUrls, revokedUrls };
 }
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
@@ -120,7 +123,7 @@ test("photo editor exposes local image input and supported formats", () => {
 
 test("photo editor crops a 9:16 TikTok/Reels frame and supports undo/redo", () => {
   assert.match(html, /option value="0\.5625">TikTok \/ Reels · 9:16/);
-  const { elements } = runEditorWithCanvasFilter(true, { type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000 });
+  const { elements, exportCalls, createdExportCanvases } = runEditorWithCanvasFilter(true, { type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000 });
   elements.cropRatio.value = "0.5625";
   elements.cropRatio.listeners.change({ target: elements.cropRatio });
   assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1688, height: 3000 });
@@ -129,6 +132,10 @@ test("photo editor crops a 9:16 TikTok/Reels frame and supports undo/redo", () =
   assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 4000, height: 3000 });
   elements.redo.listeners.click();
   assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1688, height: 3000 });
+  elements.exportSize.value = "2048";
+  elements.download.listeners.click();
+  assert.deepEqual(exportCalls.at(-1), { type: "image/png", quality: undefined, width: 1152, height: 2048 });
+  assert.deepEqual({ width: createdExportCanvases[0].width, height: createdExportCanvases[0].height }, { width: 1, height: 1 }, "temporary export canvas bitmap is released after Blob creation");
 });
 
 test("photo editor includes non-destructive adjustments and guarded PNG export", () => {

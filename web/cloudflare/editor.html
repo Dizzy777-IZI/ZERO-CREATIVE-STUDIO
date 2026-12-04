@@ -215,6 +215,7 @@
     if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return;
     const requestedType=exportFormat.value,quality=Math.min(1,Math.max(0.5,Number(exportQuality.value)/100)),dimensions=getExportDimensions();
     let exportCanvas=canvas;
+    const releaseTemporaryExportCanvas=()=>{if(exportCanvas!==canvas){exportCanvas.width=1;exportCanvas.height=1}};
     try{
       const needsCanvas=requestedType==="image/jpeg"||dimensions.width!==canvas.width||dimensions.height!==canvas.height;
       if(needsCanvas){
@@ -224,16 +225,20 @@
         exportContext.drawImage(canvas,0,0,outputCanvas.width,outputCanvas.height);exportCanvas=outputCanvas;
       }
       exportCanvas.toBlob(blob=>{
-        if(!blob||!blob.size){announce("Ekspor gagal atau menghasilkan file kosong. Coba foto lebih kecil atau browser lain.");return}
-        const actualType=blob.type==="image/jpeg"||blob.type==="image/webp"?blob.type:"image/png";
-        const extension=actualType==="image/jpeg"?"jpg":actualType==="image/webp"?"webp":"png";
-        const url=URL.createObjectURL(blob),link=document.createElement("a");
-        link.href=url;link.download="zero-edit-"+Date.now()+"."+extension;link.click();
-        setTimeout(()=>URL.revokeObjectURL(url),1500);
-        const sizeLabel=dimensions.width+" × "+dimensions.height+" px";
-        announce(actualType===requestedType?"Ekspor "+extension.toUpperCase()+" "+sizeLabel+" dimulai.":"Format "+requestedType+" tidak didukung browser; file diekspor sebagai "+extension.toUpperCase()+" ("+sizeLabel+").");
+        if(!blob||!blob.size){releaseTemporaryExportCanvas();announce("Ekspor gagal atau menghasilkan file kosong. Coba foto lebih kecil atau browser lain.");return}
+        try{
+          const actualType=blob.type==="image/jpeg"||blob.type==="image/webp"?blob.type:"image/png";
+          const extension=actualType==="image/jpeg"?"jpg":actualType==="image/webp"?"webp":"png";
+          const url=URL.createObjectURL(blob),link=document.createElement("a");
+          link.href=url;link.download="zero-edit-"+Date.now()+"."+extension;
+          releaseTemporaryExportCanvas();
+          link.click();
+          setTimeout(()=>URL.revokeObjectURL(url),1500);
+          const sizeLabel=dimensions.width+" × "+dimensions.height+" px";
+          announce(actualType===requestedType?"Ekspor "+extension.toUpperCase()+" "+sizeLabel+" dimulai.":"Format "+requestedType+" tidak didukung browser; file diekspor sebagai "+extension.toUpperCase()+" ("+sizeLabel+").");
+        }catch(error){releaseTemporaryExportCanvas();announce("Ekspor gagal: "+error.message)}
       },requestedType,requestedType==="image/png"?undefined:quality);
-    }catch(error){announce("Ekspor gagal: "+error.message)}
+    }catch(error){releaseTemporaryExportCanvas();announce("Ekspor gagal: "+error.message)}
   });
   window.addEventListener("beforeunload",()=>{loadSequence++;releaseSource()});
 })();
