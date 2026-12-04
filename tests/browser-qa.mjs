@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,27 @@ function chromiumRssMiB() {
       if (!/(?:chromium|chrome)/i.test(line) || /ps -eo/.test(line)) return sum;
       const match = line.trim().match(/^(\d+)\s/);
       return sum + (match ? Number(match[1]) : 0);
+    }, 0);
+    return Number((kb / 1024).toFixed(1));
+  } catch {
+    return null;
+  }
+}
+
+function chromiumPssMiB() {
+  try {
+    const lines = execFileSync("ps", ["-eo", "pid,args"], { encoding: "utf8" }).split("\n");
+    const kb = lines.reduce((sum, line) => {
+      if (!/(?:chromium|chrome)/i.test(line) || /ps -eo/.test(line)) return sum;
+      const match = line.trim().match(/^(\d+)\s/);
+      if (!match) return sum;
+      try {
+        const rollup = readFileSync("/proc/" + match[1] + "/smaps_rollup", "utf8");
+        const pss = rollup.match(/^Pss:\s+(\d+)\s+kB$/m);
+        return sum + (pss ? Number(pss[1]) : 0);
+      } catch {
+        return sum;
+      }
     }, 0);
     return Number((kb / 1024).toFixed(1));
   } catch {
@@ -134,10 +156,16 @@ try {
   const largePng = await makePng(imagePage, 4000, 3000);
   const smallPng = await makePng(imagePage, 128, 96);
   const rssBeforeImage = chromiumRssMiB();
+  const pssBeforeImage = chromiumPssMiB();
   let imagePeakRss = rssBeforeImage ?? 0;
+  let imagePeakPss = pssBeforeImage;
   const imageSampler = setInterval(() => {
     imagePeakRss = Math.max(imagePeakRss, chromiumRssMiB() ?? 0);
   }, 75);
+  const imagePssSampler = setInterval(() => {
+    const sample = chromiumPssMiB();
+    if (sample !== null) imagePeakPss = Math.max(imagePeakPss ?? 0, sample);
+  }, 250);
   try {
     await imagePage.locator("#photo").setInputFiles({
       name: "zero-synthetic-12mp.png",
@@ -184,6 +212,8 @@ try {
       exportBytes: (await stat(imageDownloadPath)).size,
       chromiumRssBeforeMiB: rssBeforeImage,
       chromiumRssPeakMiB: imagePeakRss,
+      chromiumPssBeforeMiB: pssBeforeImage,
+      chromiumPssPeakMiB: imagePeakPss,
       jsHeapAfterImportBytes: heapAfterLargeImage
     }));
     await imagePage.locator("#photo").setInputFiles({
@@ -199,15 +229,17 @@ try {
     console.log(JSON.stringify({
       check: "image-large-to-small-source-replacement",
       chromiumRssAfterReplacementMiB: chromiumRssMiB(),
+      chromiumPssAfterReplacementMiB: chromiumPssMiB(),
       jsHeapAfterReplacementBytes: await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null)
     }));
   } finally {
     clearInterval(imageSampler);
+    clearInterval(imagePssSampler);
   }
   assert.deepEqual(await imagePage.evaluate(() => window.__zeroCspViolations), [], "Image Studio must not emit CSP violations");
   await imagePage.close();
   await new Promise((resolve) => setTimeout(resolve, 1200));
-  console.log(JSON.stringify({ check: "image-page-closed-memory-sample", chromiumRssAfterCloseMiB: chromiumRssMiB() }));
+  console.log(JSON.stringify({ check: "image-page-closed-memory-sample", chromiumRssAfterCloseMiB: chromiumRssMiB(), chromiumPssAfterCloseMiB: chromiumPssMiB() }));
 
   // Video Studio with a browser-generated 1080p WebM file, trim, and real MediaRecorder export.
   const videoPage = await desktop.newPage();
@@ -226,10 +258,16 @@ try {
   const finiteWebm = await readFile(finiteWebmPath);
   assert.ok(finiteWebm.length > 0, "Remuxed WebM must contain media bytes and duration metadata");
   const rssBeforeVideo = chromiumRssMiB();
+  const pssBeforeVideo = chromiumPssMiB();
   let videoPeakRss = rssBeforeVideo ?? 0;
+  let videoPeakPss = pssBeforeVideo;
   const videoSampler = setInterval(() => {
     videoPeakRss = Math.max(videoPeakRss, chromiumRssMiB() ?? 0);
   }, 75);
+  const videoPssSampler = setInterval(() => {
+    const sample = chromiumPssMiB();
+    if (sample !== null) videoPeakPss = Math.max(videoPeakPss ?? 0, sample);
+  }, 250);
   try {
     await videoPage.locator("#videoFile").setInputFiles({
       name: "zero-synthetic-1080p.webm",
@@ -288,15 +326,18 @@ try {
       inputDurationSeconds: Number(duration.toFixed(2)),
       exportBytes: (await stat(videoDownloadPath)).size,
       chromiumRssBeforeMiB: rssBeforeVideo,
-      chromiumRssPeakMiB: videoPeakRss
+      chromiumRssPeakMiB: videoPeakRss,
+      chromiumPssBeforeMiB: pssBeforeVideo,
+      chromiumPssPeakMiB: videoPeakPss
     }));
   } finally {
     clearInterval(videoSampler);
+    clearInterval(videoPssSampler);
   }
   assert.deepEqual(await videoPage.evaluate(() => window.__zeroCspViolations), [], "Video Studio must not emit CSP violations");
   await videoPage.close();
   await new Promise((resolve) => setTimeout(resolve, 1200));
-  console.log(JSON.stringify({ check: "video-page-closed-memory-sample", chromiumRssAfterCloseMiB: chromiumRssMiB() }));
+  console.log(JSON.stringify({ check: "video-page-closed-memory-sample", chromiumRssAfterCloseMiB: chromiumRssMiB(), chromiumPssAfterCloseMiB: chromiumPssMiB() }));
 
   // Mobile emulation at two common phone widths.
   for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
