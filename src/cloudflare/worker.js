@@ -15,7 +15,6 @@ const STATUS = Object.freeze({
 });
 
 const SECURITY_HEADERS = Object.freeze({
-  "content-security-policy": "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'",
   "permissions-policy": "camera=(), microphone=(), geolocation=()",
   "referrer-policy": "strict-origin-when-cross-origin",
   "strict-transport-security": "max-age=31536000; includeSubDomains",
@@ -27,13 +26,13 @@ const SECURITY_HEADERS = Object.freeze({
 async function withSecurityHeaders(response, { api = false } = {}) {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
-  const isHtml = !api && /text\\/html/i.test(headers.get('content-type') || '');
+  const isHtml = !api && /text\/html/i.test(headers.get('content-type') || '');
   if (isHtml) {
     const bytes = new Uint8Array(18);
     crypto.getRandomValues(bytes);
     const nonce = btoa(String.fromCharCode(...bytes));
     const html = (await response.text())
-      .replace(/<script(?![^>]*\\bsrc=)([^>]*)>/gi, '<script nonce="' + nonce + '"$1>')
+      .replace(/<script(?![^>]*\bsrc=)([^>]*)>/gi, '<script nonce="' + nonce + '"$1>')
       .replace(/<style([^>]*)>/gi, '<style nonce="' + nonce + '"$1>');
     headers.set('content-security-policy', "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'nonce-" + nonce + "'; style-src 'self' 'nonce-" + nonce + "'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'");
     headers.set('cache-control', 'no-cache');
