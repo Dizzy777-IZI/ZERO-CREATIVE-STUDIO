@@ -35,8 +35,8 @@ test("Cloudflare deploy and preview scripts use the pinned local Wrangler depend
 
 test("Browser QA waits for the current Image and Video Preview assets", () => {
   for (const marker of [
-    'curl --silent --show-error --fail --max-time 15 "$ZERO_PREVIEW_URL/editor.html"',
-    'curl --silent --show-error --fail --max-time 15 "$ZERO_PREVIEW_URL/video-editor.html"',
+    'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/editor.html"',
+    'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/video-editor.html"',
     'grep -Fq \'id="cropX"\' /tmp/zero-editor.html',
     "MAX_PREVIEW_EDGE=2048",
     "const MAX_WEBM_HEADER_BYTES = 1024 * 1024;",
