@@ -3,7 +3,7 @@
 Status date: 2026-12-04  
 Target branch: `feat/zero-studio-workspace-shell`  
 Target PR: [#25](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/pull/25)  
-Current audited code head before this documentation update: `16f41f84e7969a35196aa9b95a85e47efb37896d`
+Current audited code head before this documentation update: `94afbb6c45e0470895ec72354a96d16563b45c2b`
 
 ## Verification rules
 
@@ -17,12 +17,12 @@ Current audited code head before this documentation update: `16f41f84e7969a35196
 
 | Area | Verified evidence | Status |
 |---|---|---|
-| Python routing tests | Current head run #47283939680, Python 3.11 and 3.12 jobs | In progress |
-| Node regression tests | Current head run #47283939680, complete Node suite | In progress |
-| Dependency audit | Current head run #47283939680, pip-audit and npm audit steps | Pending |
-| Wrangler static bundle validation | Current head run #47283939680, build dry-run | Pending |
-| Preview HTTP routes and CSP headers | Latest run pending; preview smoke now checks nonce policy and HEAD behavior | Pending |
-| CodeQL | Current head run #47283939585, Python and JavaScript/TypeScript | In progress |
+| Python routing tests | Run #47284090646, Python 3.11 and 3.12 jobs | Passed |
+| Node regression tests | Run #47284090646, complete Node suite | Passed |
+| Dependency audit | Run #47284090646, pip-audit and npm audit steps | Passed |
+| Wrangler static bundle validation | Run #47284090646, build dry-run | Passed |
+| Preview HTTP routes and CSP headers | Run #47284090646; live preview nonce policy, inline-attribute restrictions, and HEAD behavior | Passed |
+| CodeQL | Run #47284090702, Python and JavaScript/TypeScript | Passed |
 | Desktop visual QA | No authorized real-browser session or browser automation evidence available in this execution | Not run |
 | Mobile visual QA | No authorized real-device/emulated-browser session evidence available in this execution | Not run |
 | Real photo/video assets | Current automated editor tests use controlled mocks; no physical-device media QA recorded | Not run |
