@@ -54,9 +54,10 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   elements.preview.getContext = () => context;
   elements.preview.toBlob = (callback, type, quality) => { exportCalls.push({ type, quality, width: elements.preview.width, height: elements.preview.height }); callback({ size: 12, type: blobTypeOverride ?? type }); };
   const createdUrls = [];
+  const revokedUrls = [];
   const fakeUrl = {
-    createObjectURL(file) { createdUrls.push(file); return "blob:local-photo"; },
-    revokeObjectURL() {}
+    createObjectURL(file) { createdUrls.push(file); return "blob:local-photo-" + createdUrls.length; },
+    revokeObjectURL(url) { revokedUrls.push(url); }
   };
   class FakeImage {
     naturalWidth = initialFile.naturalWidth ?? 4;
@@ -90,7 +91,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls, createdUrls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls, createdUrls, revokedUrls };
 }
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
@@ -453,4 +454,16 @@ test("photo editor uses the shared workspace shell and an accessible canvas", ()
   assert.match(html, /class="inspector editor-inspector"/);
   assert.match(html, /id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto"/);
   assert.match(html, /class="skip-link"/);
+});
+
+test("photo editor revokes the previous source on replacement and the active source on page exit", () => {
+  const flow = runEditorWithCanvasFilter(true);
+  const { elements, createdUrls, revokedUrls, windowListeners } = flow;
+  assert.equal(createdUrls.length, 1);
+  elements.photo.files = [{ type: "image/png", size: 256, naturalWidth: 8, naturalHeight: 6 }];
+  elements.photo.listeners.change();
+  assert.deepEqual(revokedUrls, ["blob:local-photo-1"], "replacement releases the prior source URL");
+  assert.equal(createdUrls.length, 2);
+  windowListeners.beforeunload();
+  assert.deepEqual(revokedUrls, ["blob:local-photo-1", "blob:local-photo-2"], "page exit releases the active source URL");
 });
