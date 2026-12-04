@@ -17,13 +17,13 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "cropRatio", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "cropRatio", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
     hidden: false,
     disabled: false,
-    value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : "",
+    value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : ["cropX", "cropY"].includes(id) ? "50" : "",
     files: [],
     textContent: "",
     listeners: {},
@@ -44,10 +44,11 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const exportDrawCalls = [];
   const createdExportCanvases = [];
   const scales = [];
+  const translations = [];
   const context = {
     save() {},
     restore() {},
-    translate() {},
+    translate(x, y) { translations.push([x, y]); },
     rotate() {},
     scale(x, y) { scales.push([x, y]); },
     drawImage() { drawCalls += 1; }
@@ -101,7 +102,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls, exportDrawCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, translations, downloads, exportCalls, exportDrawCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls };
 }
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
@@ -194,6 +195,42 @@ test("large image preview is capped while full-resolution export is rendered fro
     { width: 1, height: 1 },
     "the full-resolution temporary export canvas is released after encoding"
   );
+});
+
+test("photo editor adjusts crop position and preserves it through undo/redo", () => {
+  const { elements, translations } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  elements.cropRatio.value = "0.5625";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.cropPositionControls.hidden, false, "crop position controls appear for an active crop");
+  assert.equal(elements.cropX.disabled, false, "horizontal crop movement is available for a wide source");
+  assert.equal(elements.cropY.disabled, true, "vertical movement is disabled when the crop already spans the full height");
+  const centered = translations.at(-1)[0];
+  assert.equal(elements.cropX.value, "50");
+  elements.cropX.value = "0";
+  elements.cropX.listeners.input();
+  assert.ok(translations.at(-1)[0] > centered, "position 0 selects the left edge by shifting the source right");
+  elements.cropX.listeners.change();
+  elements.undo.listeners.click();
+  assert.equal(elements.cropX.value, "50", "undo restores the centered crop");
+  assert.ok(Math.abs(translations.at(-1)[0] - centered) < 0.01);
+  elements.redo.listeners.click();
+  assert.equal(elements.cropX.value, "0", "redo restores the selected crop position");
+  elements.cropX.value = "100";
+  elements.cropX.listeners.input();
+  assert.ok(translations.at(-1)[0] < centered, "position 100 selects the right edge");
+});
+
+test("photo editor enables vertical crop positioning when the crop removes image height", () => {
+  const { elements } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 3000, naturalHeight: 4000
+  });
+  elements.cropRatio.value = "1.7777777778";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.cropPositionControls.hidden, false);
+  assert.equal(elements.cropX.disabled, true);
+  assert.equal(elements.cropY.disabled, false);
 });
 
 test("photo editor includes non-destructive adjustments and guarded PNG export", () => {
@@ -522,6 +559,8 @@ test("photo editor history stores bounded edit settings rather than pixel snapsh
   assert.match(html, /HISTORY_LIMIT=40/);
   assert.match(html, /function currentEditState\(\)/);
   assert.match(html, /editHistory=editHistory\.slice\(0,historyIndex\+1\)/);
+  assert.match(html, /cropX,cropY/);
+  assert.match(html, /a\.cropX===b\.cropX&&a\.cropY===b\.cropY/);
   assert.doesNotMatch(html, /getImageData\s*\(|putImageData\s*\(/);
 });
 
