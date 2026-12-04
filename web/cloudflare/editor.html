@@ -57,7 +57,7 @@
 </div>
 <div class="editor-section">
 <h3>Composition</h3>
-<div class="editor-field"><label for="cropRatio">Crop ratio</label><select id="cropRatio" class="editor-select"><option value="original">Original</option><option value="1">Square · 1:1</option><option value="0.8">Portrait · 4:5</option><option value="0.5625">TikTok / Reels · 9:16</option><option value="1.7777777778">Landscape · 16:9</option></select><p class="editor-hint">Potong tengah secara non-destruktif. Bisa diubah atau dibatalkan kapan saja.</p></div>
+<div class="editor-field"><label for="cropRatio">Crop ratio</label><select id="cropRatio" class="editor-select"><option value="original">Original</option><option value="1">Square · 1:1</option><option value="0.8">Portrait · 4:5</option><option value="0.5625">TikTok / Reels · 9:16</option><option value="1.7777777778">Landscape · 16:9</option></select><p class="editor-hint">Crop awal berada di tengah. Geser posisi horizontal atau vertikal untuk mengatur komposisi; semua perubahan dapat dibatalkan.</p></div>
 <div class="editor-field" id="cropPositionControls" hidden><label for="cropX">Posisi horizontal <span class="editor-value" id="cropXValue">50%</span></label><input id="cropX" type="range" min="0" max="100" step="1" value="50"><label for="cropY">Posisi vertikal <span class="editor-value" id="cropYValue">50%</span></label><input id="cropY" type="range" min="0" max="100" step="1" value="50"><p class="editor-hint">Geser untuk memilih bagian foto yang dipertahankan di dalam crop.</p></div>
 </div>
 <div class="editor-section">
@@ -95,7 +95,7 @@
   function announce(message){status.textContent=message}
   function releaseImage(image){if(!image)return;image.onload=null;image.onerror=null;if(typeof image.close==="function"){try{image.close()}catch{}}else{try{image.removeAttribute("src")}catch{try{image.src=""}catch{}}}}
   function releaseSource(){if(sourceImage){releaseImage(sourceImage);sourceImage=null}if(pendingImage){releaseImage(pendingImage);pendingImage=null}if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
-  function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),rotation,flipX,flipY,cropRatio}}
+  function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),rotation,flipX,flipY,cropRatio,cropX,cropY}}
   function sameEditState(a,b){return a&&b&&a.brightness===b.brightness&&a.contrast===b.contrast&&a.saturation===b.saturation&&a.rotation===b.rotation&&a.flipX===b.flipX&&a.flipY===b.flipY&&a.cropRatio===b.cropRatio&&a.cropX===b.cropX&&a.cropY===b.cropY}
   function syncHistoryButtons(){undoButton.disabled=!sourceImage||historyIndex<=0;redoButton.disabled=!sourceImage||historyIndex<0||historyIndex>=editHistory.length-1}
   function recordHistory(){
@@ -222,8 +222,8 @@
     if(render()){recordHistory();announce("Foto diputar 90°. Perubahan dapat dibatalkan.")}
   });
   document.getElementById("cropRatio").addEventListener("change",event=>{cropRatio=event.target.value;cropX=50;cropY=50;if(render()){recordHistory();announce("Rasio crop diperbarui. Posisi potongan dapat digeser dan dibatalkan.")}});
-  cropXInput.addEventListener("input",()=>{cropX=Math.min(100,Math.max(0,Number(cropXInput.value)));render()});
-  cropYInput.addEventListener("input",()=>{cropY=Math.min(100,Math.max(0,Number(cropYInput.value)));render()});
+  cropXInput.addEventListener("input",()=>{const value=Number(cropXInput.value);if(!Number.isFinite(value))return;cropX=Math.min(100,Math.max(0,value));render()});
+  cropYInput.addEventListener("input",()=>{const value=Number(cropYInput.value);if(!Number.isFinite(value))return;cropY=Math.min(100,Math.max(0,value));render()});
   cropXInput.addEventListener("change",()=>{if(recordHistory())announce("Posisi crop horizontal diperbarui.")});
   cropYInput.addEventListener("change",()=>{if(recordHistory())announce("Posisi crop vertikal diperbarui.")});
   document.getElementById("flipHorizontal").addEventListener("click",()=>{flipX=!flipX;if(render()){recordHistory();announce("Foto dibalik secara horizontal. Perubahan dapat dibatalkan.")}});
