@@ -272,7 +272,7 @@ try {
     await videoPage.locator("#setEndFromPlayhead").click();
     assert.equal(await videoPage.locator("#endExact").inputValue(), "0.75");
     const clipText = await videoPage.locator("#clipDuration").textContent();
-    assert.match(clipText || "", /Durasi klip: 0\\.50 detik/);
+    assert.match(clipText || "", /Durasi klip: 0\.50 detik/);
     const [videoDownload] = await Promise.all([
       videoPage.waitForEvent("download", { timeout: 45000 }),
       videoPage.locator("#export").click()

@@ -119,7 +119,7 @@ test("photo editor exposes local image input and supported formats", () => {
 });
 
 test("photo editor crops a 9:16 TikTok/Reels frame and supports undo/redo", () => {
-  assert.match(html, /option value="0\\.5625">TikTok \/ Reels · 9:16/);
+  assert.match(html, /option value="0\.5625">TikTok \/ Reels · 9:16/);
   const { elements } = runEditorWithCanvasFilter(true, { type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000 });
   elements.cropRatio.value = "0.5625";
   elements.cropRatio.listeners.change({ target: elements.cropRatio });
