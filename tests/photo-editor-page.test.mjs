@@ -56,6 +56,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   elements.preview.toBlob = (callback, type, quality) => { exportCalls.push({ type, quality, width: elements.preview.width, height: elements.preview.height }); callback({ size: 12, type: blobTypeOverride ?? type }); };
   const createdUrls = [];
   const revokedUrls = [];
+  const createdImages = [];
   const fakeUrl = {
     createObjectURL(file) { createdUrls.push(file); return "blob:local-photo-" + createdUrls.length; },
     revokeObjectURL(url) { revokedUrls.push(url); }
@@ -63,9 +64,10 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   class FakeImage {
     naturalWidth = initialFile.naturalWidth ?? 4;
     naturalHeight = initialFile.naturalHeight ?? 3;
+    constructor() { createdImages.push(this); }
     set src(value) {
       this.source = value;
-      this.onload?.();
+      if (value) this.onload?.();
     }
   }
   const document = {
@@ -94,7 +96,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls, createdExportCanvases, createdUrls, revokedUrls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, downloads, exportCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls };
 }
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
@@ -109,6 +111,27 @@ test("photo editor rejects empty files before creating an object URL", () => {
   assert.equal(getDrawCalls(), 0);
   assert.equal(elements.photo.value, "");
   assert.equal(elements.status.textContent, "File foto kosong dan tidak dapat diproses.");
+});
+
+test("photo editor releases decoded images and canvas backing storage on replacement and unload", () => {
+  const { elements, createdImages, revokedUrls, windowListeners } = runEditorWithCanvasFilter(true);
+  const firstImage = createdImages[0];
+  assert.ok(firstImage.source, "initial image is decoded from a local object URL");
+
+  elements.photo.files = [{ type: "image/png", size: 128, naturalWidth: 128, naturalHeight: 96 }];
+  elements.photo.listeners.change();
+  assert.equal(firstImage.source, "", "replaced image source is cleared");
+  assert.equal(firstImage.onload, null);
+  assert.equal(firstImage.onerror, null);
+  assert.ok(revokedUrls.includes("blob:local-photo-1"), "replaced object URL is revoked");
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 128, height: 96 });
+
+  const activeImage = createdImages[1];
+  windowListeners.beforeunload();
+  assert.equal(activeImage.source, "", "active image source is cleared on page exit");
+  assert.equal(activeImage.onload, null);
+  assert.equal(activeImage.onerror, null);
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1, height: 1 });
 });
 
 test("photo editor exposes local image input and supported formats", () => {

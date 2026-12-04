@@ -85,13 +85,14 @@
   const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000;
   const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation"],compareButton=document.getElementById("compareOriginal"),undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo");
   const HISTORY_LIMIT=40;
-  let sourceImage=null,sourceUrl=null,rotation=0,flipX=false,flipY=false,cropRatio="original",loadSequence=0,editHistory=[],historyIndex=-1;
+  let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,flipX=false,flipY=false,cropRatio="original",loadSequence=0,editHistory=[],historyIndex=-1;
   const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
   const filterSupport=document.getElementById("filterSupport");
   filterSupport.hidden=supportsCanvasFilter;
   sliders.forEach(name=>{document.getElementById(name).disabled=!supportsCanvasFilter});
   function announce(message){status.textContent=message}
-  function releaseSource(){if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
+  function releaseImage(image){if(!image)return;image.onload=null;image.onerror=null;if(typeof image.close==="function"){try{image.close()}catch{}}else{try{image.src=""}catch{}}}
+  function releaseSource(){if(sourceImage){releaseImage(sourceImage);sourceImage=null}if(pendingImage){releaseImage(pendingImage);pendingImage=null}if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
   function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),rotation,flipX,flipY,cropRatio}}
   function sameEditState(a,b){return a&&b&&a.brightness===b.brightness&&a.contrast===b.contrast&&a.saturation===b.saturation&&a.rotation===b.rotation&&a.flipX===b.flipX&&a.flipY===b.flipY&&a.cropRatio===b.cropRatio}
   function syncHistoryButtons(){undoButton.disabled=!sourceImage||historyIndex<=0;redoButton.disabled=!sourceImage||historyIndex<0||historyIndex>=editHistory.length-1}
@@ -137,21 +138,22 @@
     if(!file.size){announce("File foto kosong dan tidak dapat diproses.");fileInput.value="";return}
     if(file.size>MAX_BYTES){announce("File melebihi batas 30 MB untuk versi awal.");fileInput.value="";return}
     const sequence=++loadSequence;
-    releaseSource();sourceImage=null;editHistory=[];historyIndex=-1;syncHistoryButtons();canvas.hidden=true;controls.hidden=true;empty.hidden=false;
+    releaseSource();editHistory=[];historyIndex=-1;syncHistoryButtons();canvas.width=1;canvas.height=1;canvas.hidden=true;controls.hidden=true;empty.hidden=false;
     const url=URL.createObjectURL(file);sourceUrl=url;
-    const image=new Image();
+    const image=new Image();pendingImage=image;
     image.onload=()=>{
-      if(sequence!==loadSequence||sourceUrl!==url){URL.revokeObjectURL(url);return}
+      if(sequence!==loadSequence||sourceUrl!==url){releaseImage(image);URL.revokeObjectURL(url);return}
+      if(pendingImage===image)pendingImage=null;
       if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>MAX_PIXELS){
-        URL.revokeObjectURL(url);sourceUrl=null;fileInput.value="";
+        releaseImage(image);if(pendingImage===image)pendingImage=null;URL.revokeObjectURL(url);sourceUrl=null;fileInput.value="";
         announce("Resolusi foto tidak valid atau terlalu besar (maksimal 40 megapiksel).");return;
       }
       sourceImage=image;rotation=0;flipX=false;flipY=false;cropRatio="original";document.getElementById("cropRatio").value="original";sliders.forEach(name=>{document.getElementById(name).value=100});
       controls.hidden=false;resetHistory();if(render())announce(supportsCanvasFilter?"Foto berhasil dibuka secara lokal. Tidak ada upload ke server.":"Foto dibuka secara lokal. Browser tidak mendukung filter Canvas 2D; koreksi warna dinonaktifkan, tetapi rotasi dan ekspor tetap tersedia.");
     };
     image.onerror=()=>{
-      if(sequence!==loadSequence)return;
-      URL.revokeObjectURL(url);if(sourceUrl===url)sourceUrl=null;
+      if(sequence!==loadSequence){releaseImage(image);URL.revokeObjectURL(url);return}
+      releaseImage(image);if(pendingImage===image)pendingImage=null;URL.revokeObjectURL(url);if(sourceUrl===url)sourceUrl=null;
       sourceImage=null;canvas.hidden=true;controls.hidden=true;fileInput.value="";
       announce("Foto tidak dapat dibaca oleh browser. Coba file gambar lain.");
     };
@@ -240,7 +242,7 @@
       },requestedType,requestedType==="image/png"?undefined:quality);
     }catch(error){releaseTemporaryExportCanvas();announce("Ekspor gagal: "+error.message)}
   });
-  window.addEventListener("beforeunload",()=>{loadSequence++;releaseSource()});
+  window.addEventListener("beforeunload",()=>{loadSequence++;releaseSource();canvas.width=1;canvas.height=1});
 })();
 
 </script>
