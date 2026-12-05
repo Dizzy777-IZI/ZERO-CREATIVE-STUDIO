@@ -109,7 +109,7 @@ jobs:
             for marker in 'href="./studio.css"' 'aria-current="page"' 'id="imageMode"' 'id="videoMode"' 'LOCAL-ONLY · NO AI CALL' 'ini prompt builder, bukan generator AI'; do
               grep -Fq "$marker" /tmp/prompt-studio.html || { echo "Waiting for Prompt Studio marker: $marker"; return 1; }
             done
-            for marker in '[hidden]{display:none!important}' '.editor-inspector{display:block}' '.video-editor-inspector{display:block}' '.prompt-workgrid'; do
+            for marker in '[hidden]{display:none!important}' '.editor-inspector{display:block}' '.video-editor-inspector{display:block}' '.editor-field input[type=color]{display:block;width:100%;min-height:38px' '.prompt-workgrid'; do
               grep -Fq "$marker" /tmp/studio.css || { echo "Waiting for shared stylesheet marker: $marker"; return 1; }
             done
             return 0
