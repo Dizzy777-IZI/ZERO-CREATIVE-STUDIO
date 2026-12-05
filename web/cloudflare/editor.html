@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="description" content="Image Studio ZERO: koreksi foto, riwayat edit, dan ekspor PNG secara lokal di browser.">
-<title>Image Studio — ZERO Creative Studio</title>
+<title>Image Studio — ZIRO Creative Studio</title>
 <link rel="stylesheet" href="./studio.css">
 </head>
 <body>
 <a class="skip-link" href="#main-content">Lewati navigasi</a>
 <div class="shell">
 <aside class="sidebar" aria-label="Navigasi utama">
-<a class="brand" href="./studio.html"><span class="brand-mark" aria-hidden="true">Z</span><span class="brand-copy"><strong>ZERO</strong><small>CREATIVE STUDIO</small></span></a>
+<a class="brand" href="./studio.html"><span class="brand-mark" aria-hidden="true">Z</span><span class="brand-copy"><strong>ZIRO</strong><small>CREATIVE STUDIO</small></span></a>
 <nav class="nav" aria-label="Workspace">
 <div class="nav-label">Workspace</div>
 <a href="./studio.html" aria-label="Home"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-text">Beranda</span></a>
@@ -24,7 +24,7 @@
 <div class="sidebar-foot">Ruang kerja yang mengutamakan privasi<br>Media tetap berada di browser.</div>
 </aside>
 <main class="main" id="main-content" tabindex="-1">
-<header class="topbar"><div class="crumb">ZERO <span aria-hidden="true">/</span> Image Studio</div><div class="top-actions"><span class="privacy">LOCAL-FIRST · NO AUTO UPLOAD</span></div></header>
+<header class="topbar"><div class="crumb">ZIRO <span aria-hidden="true">/</span> Image Studio</div><div class="top-actions"><span class="privacy">LOCAL-FIRST · NO AUTO UPLOAD</span></div></header>
 <section class="page-head">
 <div><div class="eyebrow">Photo editing</div><h1>Image Studio</h1><p>Koreksi foto, rotasi, dan ekspor lokal. Semua perubahan dapat dibatalkan tanpa mengubah file asli.</p></div>
 <div class="actions"><a class="button" href="./studio.html">← Kembali ke workspace</a></div>
@@ -266,7 +266,7 @@
           const actualType=blob.type==="image/jpeg"||blob.type==="image/webp"?blob.type:"image/png";
           const extension=actualType==="image/jpeg"?"jpg":actualType==="image/webp"?"webp":"png";
           const url=URL.createObjectURL(blob),link=document.createElement("a");
-          link.href=url;link.download="zero-edit-"+Date.now()+"."+extension;
+          link.href=url;link.download="ziro-edit-"+Date.now()+"."+extension;
           releaseTemporaryExportCanvas();
           link.click();
           setTimeout(()=>URL.revokeObjectURL(url),1500);
