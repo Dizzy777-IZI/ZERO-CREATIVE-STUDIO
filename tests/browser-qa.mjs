@@ -522,9 +522,17 @@ try {
       return video && !video.hidden && Number.isFinite(video.duration) && video.duration >= 59.5;
     }, null, { timeout: 45000 });
     const longDuration = await videoPage.locator("#preview").evaluate(video => video.duration);
-    await videoPage.locator("#startExact").fill("0.00");
-    await videoPage.locator("#endExact").fill("1.00");
-    assert.match(await videoPage.locator("#clipDuration").textContent(), /Durasi klip: 1\.00 detik/);
+    for (const [id, value] of [["startExact", "0.00"], ["endExact", "1.00"]]) {
+      await videoPage.locator("#" + id).evaluate((input, next) => {
+        input.value = next;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }, value);
+    }
+    const longClipDurationText = await videoPage.locator("#clipDuration").textContent();
+    console.log(JSON.stringify({ check: "video-60s-trim-range", start: await videoPage.locator("#startExact").inputValue(),
+      end: await videoPage.locator("#endExact").inputValue(), clipDuration: longClipDurationText }));
+    assert.match(longClipDurationText || "", /Durasi klip: 1\.00 detik/);
     console.log(JSON.stringify({ check: "video-60s-source-metadata-trim", durationSeconds: longDuration, inputBytes: longWebm.length }));
     const [longDownload] = await Promise.all([
       videoPage.waitForEvent("download", { timeout: 45000 }),
