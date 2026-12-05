@@ -11,7 +11,7 @@ const routes = ["/", "/studio.html", "/editor.html", "/video-editor.html", "/pro
 const failures = [];
 try {
   const controlProbe = await browser.newPage();
-  await controlProbe.setContent("<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; style-src 'self' 'nonce-probe'; style-src-attr 'none'\"><main id=\"probe\"></main>");
+  await controlProbe.setContent("<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; style-src 'self' 'nonce-probe'\"><main id=\"probe\"></main>");
   await controlProbe.evaluate(() => {
     window.__probeCsp = [];
     document.addEventListener("securitypolicyviolation", event => {
