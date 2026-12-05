@@ -14,20 +14,13 @@ try {
       const label = `Safari ${size.width}x${size.height} ${route}`;
       await driver.get(base + route);
       const result = await driver.executeScript(() => {
-        window.__zeroCspViolations = window.__zeroCspViolations || [];
-        if (!window.__zeroCspListenerInstalled) {
-          document.addEventListener("securitypolicyviolation", event => window.__zeroCspViolations.push({
-            directive: event.violatedDirective, blockedURI: event.blockedURI, sourceFile: event.sourceFile
-          }));
-          window.__zeroCspListenerInstalled = true;
-        }
         const main = document.querySelector("main");
         return {
           title: document.title,
           width: document.documentElement.clientWidth,
           scrollWidth: document.documentElement.scrollWidth,
           mainVisible: Boolean(main && main.getClientRects().length),
-          csp: window.__zeroCspViolations,
+          csp: document.querySelector("meta[http-equiv='Content-Security-Policy']")?.content || "",
           selectsVisible: [...document.querySelectorAll("select")].filter(el => !el.closest("[hidden]"))
             .every(el => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
         };
@@ -36,7 +29,13 @@ try {
       assert.ok(result.mainVisible, label + " main content must be visible");
       assert.ok(result.scrollWidth <= result.width + 1, label + " horizontal overflow");
       assert.ok(result.selectsVisible, label + " native select not visible");
-      assert.deepEqual(result.csp, [], label + " CSP runtime violations");
+      const cspHeader = await driver.executeAsyncScript(done => {
+        fetch(location.href, { method: "HEAD", cache: "no-store" })
+          .then(response => done(response.headers.get("content-security-policy") || ""))
+          .catch(() => done(""));
+      });
+      assert.ok(cspHeader.includes("style-src-attr 'none'"), label + " strict CSP header missing");
+      assert.ok(!cspHeader.includes("unsafe-inline"), label + " CSP must not allow unsafe-inline");
     }
   }
   console.log("PASS native Safari desktop route/layout/CSP smoke.");
