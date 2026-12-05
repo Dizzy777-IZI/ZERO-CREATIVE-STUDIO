@@ -9,7 +9,7 @@ Turn creative briefs into reviewable, high-quality deliverables through repeatab
 
 ## Architecture and operating mode
 
-ZERO is designed for two future processing paths: an optional cloud engine and a separately managed private inference worker. Private processing is the intended default; no source media may be sent to a cloud provider without explicit per-job consent, and PRIVATE/SENSITIVE media must never be routed to cloud.
+ZIRO is designed for two future processing paths: an optional cloud engine and a separately managed private inference worker. Private processing is the intended default; no source media may be sent to a cloud provider without explicit per-job consent, and PRIVATE/SENSITIVE media must never be routed to cloud.
 
 **Current operating constraint: Rp0/month.** Both AI engines, server media upload, and cloud provider calls remain disabled. The Cloudflare Worker is a lightweight static workspace host and read-only status API. It is not a Linux VPS, GPU host, or long-running video renderer. No AI inference capability is currently deployed.
 
@@ -17,7 +17,7 @@ ZERO is designed for two future processing paths: an optional cloud engine and a
 
 - **Image Studio:** local image import (JPEG/PNG/WebP/AVIF where supported), brightness, contrast, saturation, 90-degree rotation, original-versus-edited preview comparison, reset, up to 40 undo/redo edit states, and PNG export. Limits: 30 MB and 40 megapixels. Browsers without Canvas 2D filter support disable the color sliders with a clear notice; rotation and export remain available.
 - **Video Studio (beta):** local MP4/WebM/MOV import where supported, preview, one trim range, and WebM export through browser MediaRecorder. Limit: 200 MB. Codec support depends on browser.
-- **Prompt Studio:** build structured image/video prompts locally with camera, lens, lighting, motion, aspect ratio, and negative prompt fields. Copy the result into a separately chosen generative service; ZERO does not call an AI API.
+- **Prompt Studio:** build structured image/video prompts locally with camera, lens, lighting, motion, aspect ratio, and negative prompt fields. Copy the result into a separately chosen generative service; ZIRO does not call an AI API.
 - Media stays in the browser; source files are not overwritten and no automatic media upload is implemented.
 
 These are browser editing foundations, not yet a full multi-track creative suite. Generative image/video, retouch AI, object removal, captions, transitions, audio mixing, and advanced timeline features are not connected.
@@ -47,3 +47,7 @@ These are browser editing foundations, not yet a full multi-track creative suite
 - Wrangler is declared locally; CI validates the bundle with a dry-run, not a production deployment.
 - AI inference, media upload, private worker provisioning, and production job orchestration remain unavailable.
 - A successful GitHub CI run does not prove the Cloudflare dashboard deployment is live. See [Cloudflare Free Preparation](docs/CLOUDFLARE-FREE-PREP.md) and [the roadmap](docs/DUAL-ENGINE-ROADMAP.md).
+
+## Naming and infrastructure
+
+The product name is **ZIRO Creative Studio**. Existing GitHub repository, Cloudflare service, Worker bindings, paths, and deployment identifiers retain their current technical names until a separately validated migration plan is approved. This avoids breaking CI, preview URLs, or deployment wiring during the product rename.
