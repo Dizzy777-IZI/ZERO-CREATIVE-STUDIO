@@ -70,9 +70,9 @@
 <button id="flipHorizontal" class="button" type="button">Balik horizontal</button>
 <button id="flipVertical" class="button" type="button">Balik vertikal</button>
 <button id="reset" class="button" type="button">Reset</button>
-<label class="editor-export-label" for="exportFormat">Format</label><select id="exportFormat" class="editor-select"><option value="image/png">PNG · kualitas lossless</option><option value="image/jpeg">JPEG · ukuran lebih kecil</option><option value="image/webp">WebP · ukuran efisien</option></select><label class="editor-export-label" for="exportSize">Ukuran ekspor</label><select id="exportSize" class="editor-select"><option value="original">Resolusi asli</option><option value="2048">Maks. 2048 px</option><option value="1080">Maks. 1080 px</option><option value="720">Maks. 720 px</option></select><p class="editor-hint">Sisi terpanjang dibatasi tanpa memperbesar foto. Ukuran hasil: <span id="exportDimensions" aria-live="polite">—</span></p><div class="editor-field" id="exportQualityField" hidden><label for="exportQuality">Kualitas <span class="editor-value" id="exportQualityValue">90%</span></label><input id="exportQuality" type="range" min="50" max="100" value="90"></div><button id="download" class="button primary" type="button">Ekspor gambar</button>
+<label class="editor-export-label" for="exportFormat">Format</label><select id="exportFormat" class="editor-select"><option value="image/png">PNG · kualitas lossless</option><option value="image/jpeg">JPEG · ukuran lebih kecil</option><option value="image/webp">WebP · ukuran efisien</option></select><label class="editor-export-label" for="exportSize">Ukuran ekspor</label><select id="exportSize" class="editor-select"><option value="original">Resolusi asli</option><option value="2048">Maks. 2048 px</option><option value="1080">Maks. 1080 px</option><option value="720">Maks. 720 px</option></select><p class="editor-hint">Sisi terpanjang dibatasi tanpa memperbesar foto. Ukuran hasil: <span id="exportDimensions" aria-live="polite">—</span></p><div class="editor-field" id="exportQualityField" hidden><label for="exportQuality">Kualitas <span class="editor-value" id="exportQualityValue">90%</span></label><input id="exportQuality" type="range" min="50" max="100" value="90"></div><div class="editor-field" id="jpegBackgroundField" hidden><label for="jpegBackground">Latar JPEG</label><input id="jpegBackground" class="editor-select" type="color" value="#ffffff"><p class="editor-hint">Warna ini mengisi area transparan saat ekspor JPEG.</p></div><button id="download" class="button primary" type="button">Ekspor gambar</button>
 </div>
-<p class="editor-hint">Pintasan: Ctrl/Cmd+Z untuk urungkan, Ctrl/Cmd+Shift+Z atau Ctrl/Cmd+Y untuk ulangi. Ekspor membuat salinan baru; file asli tidak berubah. JPEG memakai latar putih untuk area transparan.</p>
+<p class="editor-hint">Pintasan: Ctrl/Cmd+Z untuk urungkan, Ctrl/Cmd+Shift+Z atau Ctrl/Cmd+Y untuk ulangi. Ekspor membuat salinan baru; file asli tidak berubah. JPEG memakai warna latar yang dapat dipilih saat ekspor (default putih).</p>
 </div>
 </div>
 </aside>
@@ -129,9 +129,9 @@
     }
     return {width,height,rotated,orientedWidth,orientedHeight,outputWidth,outputHeight};
   }
-  function drawEditedImage(targetCanvas,targetContext,geometry,targetWidth,targetHeight,opaque=false){
+  function drawEditedImage(targetCanvas,targetContext,geometry,targetWidth,targetHeight,opaque=false,backgroundColor="#ffffff"){
     targetCanvas.width=targetWidth;targetCanvas.height=targetHeight;
-    if(opaque){targetContext.fillStyle="#ffffff";targetContext.fillRect(0,0,targetWidth,targetHeight)}
+    if(opaque){targetContext.fillStyle=backgroundColor;targetContext.fillRect(0,0,targetWidth,targetHeight)}
     const scaleX=targetWidth/geometry.outputWidth,scaleY=targetHeight/geometry.outputHeight;
     const sourceScaleX=geometry.rotated?scaleY:scaleX,sourceScaleY=geometry.rotated?scaleX:scaleY;
     targetContext.save();
@@ -240,7 +240,7 @@
     if(key==="z"){event.preventDefault();const changed=event.shiftKey?redo():undo();if(changed)announce(event.shiftKey?"Perubahan diterapkan kembali.":"Perubahan terakhir dibatalkan.")}
     else if(key==="y"){event.preventDefault();if(redo())announce("Perubahan terakhir diterapkan kembali.")}
   });
-  const exportFormat=document.getElementById("exportFormat"),exportSize=document.getElementById("exportSize"),exportDimensions=document.getElementById("exportDimensions"),exportQuality=document.getElementById("exportQuality"),exportQualityField=document.getElementById("exportQualityField"),exportQualityValue=document.getElementById("exportQualityValue");
+  const exportFormat=document.getElementById("exportFormat"),exportSize=document.getElementById("exportSize"),exportDimensions=document.getElementById("exportDimensions"),exportQuality=document.getElementById("exportQuality"),exportQualityField=document.getElementById("exportQualityField"),exportQualityValue=document.getElementById("exportQualityValue"),jpegBackground=document.getElementById("jpegBackground"),jpegBackgroundField=document.getElementById("jpegBackgroundField");
   function getExportDimensions(){
     if(!renderedGeometry)return {width:0,height:0};
     const limit=exportSize.value==="original"?0:Number(exportSize.value),scale=limit>0?Math.min(1,limit/Math.max(renderedGeometry.outputWidth,renderedGeometry.outputHeight)):1;
@@ -248,7 +248,7 @@
   }
   function updateExportDimensions(){const dimensions=getExportDimensions();exportDimensions.textContent=dimensions.width&&dimensions.height?dimensions.width+" × "+dimensions.height+" px":"—";}
   exportSize.addEventListener("change",updateExportDimensions);
-  exportFormat.addEventListener("change",()=>{const lossy=exportFormat.value!=="image/png";exportQualityField.hidden=!lossy;exportQualityValue.textContent=exportQuality.value+"%";});
+  exportFormat.addEventListener("change",()=>{const lossy=exportFormat.value!=="image/png",jpeg=exportFormat.value==="image/jpeg";exportQualityField.hidden=!lossy;jpegBackgroundField.hidden=!jpeg;exportQualityValue.textContent=exportQuality.value+"%";});
   exportQuality.addEventListener("input",()=>{exportQualityValue.textContent=exportQuality.value+"%";});
   document.getElementById("download").addEventListener("click",()=>{
     if(!sourceImage)return;
@@ -259,7 +259,7 @@
     try{
       exportCanvas=document.createElement("canvas");
       const exportContext=exportCanvas.getContext("2d");if(!exportContext)throw new Error("Canvas ekspor tidak tersedia.");
-      drawEditedImage(exportCanvas,exportContext,geometry,dimensions.width,dimensions.height,requestedType==="image/jpeg");
+      drawEditedImage(exportCanvas,exportContext,geometry,dimensions.width,dimensions.height,requestedType==="image/jpeg",jpegBackground.value);
       exportCanvas.toBlob(blob=>{
         if(!blob||!blob.size){releaseTemporaryExportCanvas();announce("Ekspor gagal atau menghasilkan file kosong. Coba foto lebih kecil atau browser lain.");return}
         try{
