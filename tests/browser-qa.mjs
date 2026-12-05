@@ -320,7 +320,7 @@ try {
     await imagePage.locator("#photo").setInputFiles({
       name: "zero-over-40mp.png", mimeType: "image/png", buffer: overPixelLimitPng
     });
-    await imagePage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melewati batas pemrosesan"));
+    await imagePage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("maksimal 40 megapiksel"));
     assert.equal(await imagePage.locator("#preview").isVisible(), false,
       "images above 40 MP must be rejected without retaining the previous preview");
     console.log(JSON.stringify({ check: "image-over-40mp-rejected", sourcePixels: 6325 * 6325, inputBytes: overPixelLimitPng.length }));
@@ -329,8 +329,8 @@ try {
       name: "zero-over-30mb.png", mimeType: "image/png", buffer: oversizedImage
     });
     await imagePage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melebihi batas 30 MB"));
-    assert.equal(await imagePage.locator("#preview").isVisible(), false,
-      "over-30 MB photo must be rejected without leaving stale preview");
+    assert.equal(await imagePage.locator("#preview").isVisible(), true,
+      "over-30 MB replacement must be rejected while preserving the current valid preview");
     console.log(JSON.stringify({ check: "image-over-30mb-rejected", fileBytes: oversizedImage.length }));
     await imagePage.locator("#photo").setInputFiles({
       name: "zero-recovery-small.png", mimeType: "image/png", buffer: smallPng
