@@ -49,7 +49,7 @@ assert.ok(beforeChrome.chromePackage.includes("package:"), "Chrome package is no
 // Chrome startup is a separate phase. Collect diagnostics if it fails.
 adb(["shell", "sh", "-c", "echo '_ --remote-debugging-port=9222 --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line && chmod 755 /data/local/tmp/chrome-command-line"]);
 adb(["shell", "am", "force-stop", "com.android.chrome"]);
-adb(["forward", "--remove", "tcp:9222"]);
+try { adb(["forward", "--remove", "tcp:9222"]); } catch {}
 adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);
 adb(["shell", "monkey", "-p", "com.android.chrome", "1"]);
 let devtoolsReady = false;
