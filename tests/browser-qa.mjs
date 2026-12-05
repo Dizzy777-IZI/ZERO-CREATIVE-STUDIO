@@ -358,6 +358,15 @@ try {
   execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-y", "-i", rawWebmPath, "-c", "copy", finiteWebmPath], { stdio: "pipe" });
   const finiteWebm = await readFile(finiteWebmPath);
   assert.ok(finiteWebm.length > 0, "Remuxed WebM must contain media bytes and duration metadata");
+  const longWebmPath = join(mediaTempDir, "synthetic-60s.webm");
+  execFileSync(ffmpegPath, [
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-f", "lavfi", "-i", "color=c=#263044:s=640x360:r=10",
+    "-t", "60", "-an", "-c:v", "libvpx", "-deadline", "realtime",
+    "-cpu-used", "8", "-b:v", "180k", longWebmPath
+  ], { stdio: "pipe" });
+  const longWebm = await readFile(longWebmPath);
+  assert.ok(longWebm.length > 0, "60-second synthetic WebM must be generated");
   const rssBeforeVideo = chromiumRssMiB();
   const pssBeforeVideo = chromiumPssMiB();
   let videoPeakRss = rssBeforeVideo ?? 0;
@@ -461,6 +470,26 @@ try {
     }, exportedVideo.toString("base64"));
     assert.ok(Number.isFinite(exportedMetadata.duration) && exportedMetadata.duration > 0.5 && exportedMetadata.duration < 1.2,
       "exported WebM must expose a finite duration close to the selected 0.74-second trim");
+    await videoPage.locator("#videoFile").setInputFiles({
+      name: "zero-synthetic-60s.webm", mimeType: "video/webm", buffer: longWebm
+    });
+    await videoPage.waitForFunction(() => {
+      const video = document.querySelector("#preview");
+      return video && !video.hidden && Number.isFinite(video.duration) && video.duration >= 59.5;
+    }, null, { timeout: 45000 });
+    const longDuration = await videoPage.locator("#preview").evaluate(video => video.duration);
+    await videoPage.locator("#startExact").fill("0.00");
+    await videoPage.locator("#endExact").fill("1.00");
+    assert.match(await videoPage.locator("#clipDuration").textContent(), /Durasi klip: 1\.00 detik/);
+    console.log(JSON.stringify({ check: "video-60s-source-metadata-trim", durationSeconds: longDuration, inputBytes: longWebm.length }));
+    const [longDownload] = await Promise.all([
+      videoPage.waitForEvent("download", { timeout: 45000 }),
+      videoPage.locator("#export").click()
+    ]);
+    const longExportPath = await longDownload.path();
+    assert.ok(longExportPath && (await stat(longExportPath)).size > 0,
+      "60-second source with a 1-second trim must export successfully");
+    console.log(JSON.stringify({ check: "video-long-source-one-second-export", outputBytes: (await stat(longExportPath)).size }));
     console.log(JSON.stringify({
       check: "video-1080p-preview-trim-export",
       inputBytes: finiteWebm.length,
@@ -488,6 +517,39 @@ try {
   await videoPage.locator("#reset").click();
   assert.equal(await videoPage.locator("#export").isEnabled(), true,
     "Video Studio controls must remain usable after oversized-file rejection");
+  const failurePage = await desktop.newPage();
+  await failurePage.addInitScript(() => {
+    Object.defineProperty(window, "MediaRecorder", {
+      configurable: true,
+      value: class {
+        static isTypeSupported() { return true; }
+        constructor() { throw new Error("synthetic recorder constructor failure"); }
+      }
+    });
+  });
+  watch(failurePage, "video-export-failure-recovery");
+  await failurePage.goto(base + "/video-editor.html", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await failurePage.locator("#videoFile").setInputFiles({
+    name: "zero-failure-recovery.webm", mimeType: "video/webm", buffer: finiteWebm
+  });
+  await failurePage.waitForFunction(() => {
+    const video = document.querySelector("#preview");
+    return video && !video.hidden && Number.isFinite(video.duration) && video.duration > 0.5;
+  }, null, { timeout: 30000 });
+  await failurePage.locator("#export").click();
+  await failurePage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("synthetic recorder constructor failure"));
+  assert.equal(await failurePage.locator("#export").isEnabled(), true,
+    "export control must unlock after a failed recorder constructor");
+  assert.equal(await failurePage.locator("#preview").isVisible(), true,
+    "source preview must remain available after export failure");
+  await failurePage.locator("#reset").click();
+  assert.equal(await failurePage.locator("#reset").isEnabled(), true,
+    "editor controls must recover after export failure");
+  assert.deepEqual(await failurePage.evaluate(() => window.__zeroCspViolations), [],
+    "export failure recovery must not emit CSP violations");
+  console.log(JSON.stringify({ check: "video-export-failure-recovery", status: await failurePage.locator("#status").textContent(),
+    exportEnabled: await failurePage.locator("#export").isEnabled(), sourcePreviewVisible: await failurePage.locator("#preview").isVisible() }));
+  await failurePage.close();
   assert.deepEqual(await videoPage.evaluate(() => window.__zeroCspViolations), [], "Video Studio must not emit CSP violations");
   await videoPage.close();
   await new Promise((resolve) => setTimeout(resolve, 1200));
