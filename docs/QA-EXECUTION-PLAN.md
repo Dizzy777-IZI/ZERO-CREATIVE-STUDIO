@@ -142,10 +142,10 @@ Recommended initial stress tiers (synthetic media only):
 1. HTML responses receive a cryptographically random per-response nonce for inline script and style blocks. The CSP does not include `'unsafe-inline'`; `script-src-attr 'none'` and `style-src-attr 'none'` explicitly block inline event-handler and style attributes. A source audit and regression test cover all five HTML pages.
 2. When the Worker rewrites HTML to inject nonces, it removes representation metadata that would otherwise become stale: content length/encoding, content digests, ETag, Last-Modified, and byte-range headers. A regression test supplies these headers and verifies they are absent from the rewritten response.
 3. Bodyless HTML responses (including HEAD) receive a restrictive CSP without a nonce and retain an empty body. API responses remain GET-only/read-only with a restrictive CSP and no-store cache policy.
-4. Automated tests validate Worker logic and markup. The preview HTTP smoke workflow checks live nonce policy, inline-attribute restrictions, and HEAD response policy. Chromium browser QA also observed no CSP runtime violations. Firefox/Safari and physical-device CSP checks remain outstanding.
+4. Automated tests validate Worker logic and markup. The preview HTTP smoke workflow checks live nonce policy, inline-attribute restrictions, and HEAD response policy. On current PR head `ec0410c6b0ec5c6af8397647fc03cbaa6f4fda98`, Playwright Firefox and WebKit completed desktop (1366×768) and mobile-emulation (360×800, 390×844) route/layout/CSP checks across five routes. Chromium desktop/mobile media QA also passed. WebKit is a Safari-engine approximation, not Safari on Apple hardware; physical-device checks remain outstanding.
 5. Browser editors use object URLs for local media. Dynamic mocked tests exercise photo/video source URL revocation on replacement and page exit; Chromium browser QA also records aggregate RSS and JS heap for one synthetic 12 MP image and one 1080p video cycle. Repeat runs, larger boundary files, and physical-device measurements remain required.
 6. A source-level scan of the five browser HTML pages found no eval/Function constructor, document.write, innerHTML assignment, XMLHttpRequest, external HTTP URL, fetch call, inline event handler, or style attribute. This is a scoped static scan, not a complete penetration test.
-7. No antivirus/malware scan is claimed. CodeQL and dependency audits do not inspect arbitrary user media as antivirus.
+7. ClamAV repository-source scan passed on current PR head with no detections. This does not scan user-uploaded media or production runtime, and does not replace an independent security assessment.
 
 ## Exit criteria
 
@@ -162,9 +162,16 @@ Recommended initial stress tiers (synthetic media only):
 - The workflow refreshes ClamAV signatures, scans the repository worktree, and retains the scan log as a short-lived artifact. Latest PR run [#47513866153](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47513866153) completed successfully with **no detections**.
 - This is a repository-source malware scan only. It does not scan arbitrary user-uploaded media or running production infrastructure, and it does not replace an independent penetration test.
 
+## Emulator QA results — 2026-12-05
+
+- Current PR head `ec0410c6b0ec5c6af8397647fc03cbaa6f4fda98`: Router Tests, CodeQL, Browser QA, and ClamAV workflows all passed.
+- Browser QA run [#47514036759](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47514036759): Playwright WebKit and Firefox passed desktop plus mobile viewport emulation (360×800 and 390×844) on `/`, `/studio.html`, `/editor.html`, `/video-editor.html`, and `/prompt-studio.html`. Checks cover visible main content, horizontal overflow, native select visibility, page errors, and CSP violations with the narrow WebKit native-control classifier.
+- Chromium desktop/mobile media QA and scoped source security audit passed in the same run. This is PC-hosted browser automation; mobile viewport emulation does not exercise physical iOS/Android hardware, and WebKit does not establish Safari-on-device compatibility.
+- Remaining: physical-device QA if required, and independent external penetration testing. No emulator can substitute for an independent external assessor.
+
 ## Current next actions
 
-1. Run Safari on Apple hardware and physical iPhone/Android QA; Playwright WebKit and viewport emulation are not substitutes.
+1. Arrange physical Safari/iPhone/Android QA only if/when access to those devices becomes available; current PC emulator coverage has passed.
 2. Measure large-media behavior and memory on representative physical desktop/mobile devices; the near-40 MP image test showed substantial peak memory use.
-3. Arrange independent antivirus/malware scanning and an authorized penetration test before enabling untrusted uploads or remote processing.
+3. Arrange an independent authorized penetration test before enabling untrusted uploads or remote processing. ClamAV repository scan has passed but is not an independent penetration test.
 4. Keep PR #25 Draft/unmerged until the remaining device and independent security checks are reviewed. No production deployment or merge is authorized.
