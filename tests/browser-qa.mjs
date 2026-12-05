@@ -343,6 +343,13 @@ try {
     assert.equal(await imagePage.locator("#preview").isVisible(), false,
       "images above 40 MP must be rejected without retaining the previous preview");
     console.log(JSON.stringify({ check: "image-over-40mp-rejected", sourcePixels: 6325 * 6325, inputBytes: overPixelLimitPng.length }));
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-recovery-small-before-30mb.png", mimeType: "image/png", buffer: smallPng
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
+    }, null, { timeout: 30000 });
     const oversizedImage = Buffer.alloc(30 * 1024 * 1024 + 1);
     await imagePage.locator("#photo").setInputFiles({
       name: "zero-over-30mb.png", mimeType: "image/png", buffer: oversizedImage
@@ -351,15 +358,15 @@ try {
     assert.equal(await imagePage.locator("#preview").isVisible(), true,
       "over-30 MB replacement must be rejected while preserving the current valid preview");
     console.log(JSON.stringify({ check: "image-over-30mb-rejected", fileBytes: oversizedImage.length }));
-    await imagePage.locator("#photo").setInputFiles({
-      name: "zero-recovery-small.png", mimeType: "image/png", buffer: smallPng
-    });
-    await imagePage.waitForFunction(() => {
-      const canvas = document.querySelector("#preview");
-      return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
-    }, null, { timeout: 30000 });
     assert.equal(await imagePage.locator("#preview").isVisible(), true,
-      "Image Studio must recover after rejecting an oversized image");
+      "Image Studio must preserve the valid preview and remain usable after rejecting an oversized replacement");
+    await imagePage.locator("#brightness").evaluate(input => {
+      input.value = "110";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.equal(await imagePage.locator("#undo").isEnabled(), true,
+      "Image Studio edit history must remain usable after rejecting an oversized replacement");
   } finally {
     clearInterval(imageSampler);
     clearInterval(imagePssSampler);
