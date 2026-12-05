@@ -10,6 +10,17 @@ const browser = await engine.launch({ headless: true });
 const routes = ["/", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"];
 const failures = [];
 try {
+  const controlProbe = await browser.newPage();
+  await controlProbe.addInitScript(() => {
+    window.__probeCsp = [];
+    document.addEventListener("securitypolicyviolation", event => {
+      window.__probeCsp.push({ directive: event.violatedDirective, blockedURI: event.blockedURI, lineNumber: event.lineNumber });
+    });
+  });
+  await controlProbe.setContent("<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; style-src 'self' 'nonce-probe'; style-src-attr 'none'\"><main><label>Native select <select><option>One</option></select></label><label>Native range <input type=\"range\"></label><button type=\"button\">Button</button></main>");
+  await controlProbe.waitForTimeout(100);
+  console.log(JSON.stringify({ browser: name, check: "native-control-csp-probe", violations: await controlProbe.evaluate(() => window.__probeCsp) }));
+  await controlProbe.close();
   for (const viewport of [{ width: 1366, height: 768 }, { width: 360, height: 800 }, { width: 390, height: 844 }]) {
     const mobile = viewport.width !== 1366;
     const context = await browser.newContext({
