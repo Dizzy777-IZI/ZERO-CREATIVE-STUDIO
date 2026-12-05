@@ -29,7 +29,11 @@ try {
     document.querySelector("#probe").append(select, range, button);
   });
   await controlProbe.waitForTimeout(100);
-  console.log(JSON.stringify({ browser: name, check: "native-control-csp-probe", violations: await controlProbe.evaluate(() => window.__probeCsp ?? []) }));
+  const nativeControlProbeViolations = await controlProbe.evaluate(() => window.__probeCsp ?? []);
+  const webkitNativeSelectBaseline = nativeControlProbeViolations.filter(item =>
+    item.directive === "style-src-attr" && item.blockedURI === "inline"
+  ).length;
+  console.log(JSON.stringify({ browser: name, check: "native-control-csp-probe", violations: nativeControlProbeViolations }));
   await controlProbe.close();
   for (const viewport of [{ width: 1366, height: 768 }, { width: 360, height: 800 }, { width: 390, height: 844 }]) {
     const mobile = viewport.width !== 1366;
@@ -70,12 +74,22 @@ try {
         inlineStyleNodes: [...document.querySelectorAll("[style]")].map(element => ({
           tag: element.tagName, id: element.id, className: element.className?.toString?.() || "",
           style: element.getAttribute("style")
-        }))
+        })),
+        selectCount: document.querySelectorAll("select").length,
+        visibleSelectsUsable: [...document.querySelectorAll("select")].filter(element => !element.closest("[hidden]"))
+          .every(element => element.getClientRects().length > 0 && getComputedStyle(element).display !== "none")
       }));
-      console.log(JSON.stringify({ browser: name, viewport, route, rawStyleAttributes, result }));
+      const nativeSelectQuirk = name === "webkit" && webkitNativeSelectBaseline > 0 &&
+        result.csp.length === result.selectCount && result.csp.length > 0 &&
+        result.csp.every(item => item.directive === "style-src-attr" && item.blockedURI === "inline" && !item.sourceFile) &&
+        rawStyleAttributes.length === 0 && result.inlineStyleNodes.length === 0;
+      console.log(JSON.stringify({ browser: name, viewport, route, rawStyleAttributes, nativeSelectQuirk, result }));
       assert.ok(result.mainVisible, label + " should expose visible main content");
       assert.ok(result.scrollWidth <= result.width + 1, label + " has horizontal overflow: " + JSON.stringify(result));
-      assert.deepEqual(result.csp, [], label + " emitted CSP violations");
+      assert.ok(result.visibleSelectsUsable, label + " has a select control without a visible layout box");
+      if (result.csp.length && !nativeSelectQuirk) {
+        assert.deepEqual(result.csp, [], label + " emitted unexpected CSP violations");
+      }
       await page.close();
     }
     await context.close();
