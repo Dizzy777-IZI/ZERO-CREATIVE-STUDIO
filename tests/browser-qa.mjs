@@ -316,6 +316,14 @@ try {
     console.log(JSON.stringify({ check: "image-near-40mp-accepted", sourcePixels: 6324 * 6324,
       inputBytes: nearLimitPng.length, preview: await imagePage.locator("#preview").evaluate(c => ({width:c.width,height:c.height})),
       rssMiB: chromiumRssMiB(), pssMiB: chromiumPssMiB() }));
+    const overPixelLimitPng = await makePng(imagePage, 6325, 6325);
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-over-40mp.png", mimeType: "image/png", buffer: overPixelLimitPng
+    });
+    await imagePage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melewati batas pemrosesan"));
+    assert.equal(await imagePage.locator("#preview").isVisible(), false,
+      "images above 40 MP must be rejected without retaining the previous preview");
+    console.log(JSON.stringify({ check: "image-over-40mp-rejected", sourcePixels: 6325 * 6325, inputBytes: overPixelLimitPng.length }));
     const oversizedImage = Buffer.alloc(30 * 1024 * 1024 + 1);
     await imagePage.locator("#photo").setInputFiles({
       name: "zero-over-30mb.png", mimeType: "image/png", buffer: oversizedImage
