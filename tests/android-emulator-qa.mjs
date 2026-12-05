@@ -4,6 +4,9 @@ import { chromium } from "playwright";
 
 const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
 const routes = ["/", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"];
+// Start Chrome with an explicit DevTools port so the emulator exposes a stable CDP endpoint.
+execFileSync("adb", ["shell", "sh", "-c", "echo '_ --remote-debugging-port=9222 --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line && chmod 755 /data/local/tmp/chrome-command-line"], { stdio: "inherit" });
+execFileSync("adb", ["shell", "am", "force-stop", "com.android.chrome"], { stdio: "inherit" });
 execFileSync("adb", ["shell", "monkey", "-p", "com.android.chrome", "1"], { stdio: "inherit" });
 execFileSync("adb", ["forward", "tcp:9222", "localabstract:chrome_devtools_remote"], { stdio: "inherit" });
 let devtoolsReady = false;
