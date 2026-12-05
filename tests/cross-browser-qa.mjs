@@ -11,15 +11,25 @@ const routes = ["/", "/studio.html", "/editor.html", "/video-editor.html", "/pro
 const failures = [];
 try {
   const controlProbe = await browser.newPage();
-  await controlProbe.addInitScript(() => {
+  await controlProbe.setContent("<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; style-src 'self' 'nonce-probe'; style-src-attr 'none'\"><main id=\"probe\"></main>");
+  await controlProbe.evaluate(() => {
     window.__probeCsp = [];
     document.addEventListener("securitypolicyviolation", event => {
       window.__probeCsp.push({ directive: event.violatedDirective, blockedURI: event.blockedURI, lineNumber: event.lineNumber });
     });
+    const select = document.createElement("select");
+    const option = document.createElement("option");
+    option.textContent = "One";
+    select.append(option);
+    const range = document.createElement("input");
+    range.type = "range";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Button";
+    document.querySelector("#probe").append(select, range, button);
   });
-  await controlProbe.setContent("<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; style-src 'self' 'nonce-probe'; style-src-attr 'none'\"><main><label>Native select <select><option>One</option></select></label><label>Native range <input type=\"range\"></label><button type=\"button\">Button</button></main>");
   await controlProbe.waitForTimeout(100);
-  console.log(JSON.stringify({ browser: name, check: "native-control-csp-probe", violations: await controlProbe.evaluate(() => window.__probeCsp) }));
+  console.log(JSON.stringify({ browser: name, check: "native-control-csp-probe", violations: await controlProbe.evaluate(() => window.__probeCsp ?? []) }));
   await controlProbe.close();
   for (const viewport of [{ width: 1366, height: 768 }, { width: 360, height: 800 }, { width: 390, height: 844 }]) {
     const mobile = viewport.width !== 1366;
