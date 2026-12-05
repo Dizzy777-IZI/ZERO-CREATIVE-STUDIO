@@ -56,8 +56,17 @@ adb(["shell", "am", "force-stop", "com.android.chrome"]);
 try { adb(["forward", "--remove", "tcp:9222"]); } catch {}
 adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);
 function launchChrome() {
-  const result = adb(["shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
-    "-c", "android.intent.category.LAUNCHER", "-p", "com.android.chrome"]);
+  let result = "";
+  try {
+    result = adb(["shell", "am", "start", "-a", "android.intent.action.MAIN",
+      "-c", "android.intent.category.LAUNCHER", "-p", "com.android.chrome"], { timeout: 15000 });
+  } catch (error) {
+    console.warn("Non-blocking Chrome activity launch failed: " + error.message);
+  }
+  if (!result || /Error:|unable to resolve/i.test(result)) {
+    console.warn("Android launcher intent did not resolve; falling back to the package launcher.");
+    result = adb(["shell", "monkey", "-p", "com.android.chrome", "1"], { timeout: 15000 });
+  }
   console.log("ANDROID_CHROME_LAUNCH " + result.replace(/\s+/g, " ").trim());
   return result;
 }
