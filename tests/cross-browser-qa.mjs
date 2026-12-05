@@ -25,7 +25,13 @@ try {
       await page.addInitScript(() => {
         window.__zeroCspViolations = [];
         document.addEventListener("securitypolicyviolation", event => {
-          window.__zeroCspViolations.push({ directive: event.violatedDirective, blockedURI: event.blockedURI });
+          window.__zeroCspViolations.push({
+            directive: event.violatedDirective,
+            blockedURI: event.blockedURI,
+            sourceFile: event.sourceFile,
+            lineNumber: event.lineNumber,
+            sample: event.sample
+          });
         });
       });
       const response = await page.goto(base + route, { waitUntil: "domcontentloaded", timeout: 45000 });
