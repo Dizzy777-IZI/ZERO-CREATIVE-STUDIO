@@ -148,6 +148,17 @@ jobs:
           done
           echo "Preview health check did not become ready" >&2
           exit 1
+      - name: Record macOS runner resources before emulator boot
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner: $(sw_vers -productVersion)"
+          echo "Logical CPUs: $(sysctl -n hw.ncpu)"
+          echo "Physical memory bytes: $(sysctl -n hw.memsize)"
+          echo "Available disk:"
+          df -h
+          echo "Hypervisor capabilities:"
+          sysctl kern.hv_support || true
       - name: Run Android emulator Chrome QA
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -160,7 +171,9 @@ jobs:
           heap-size: 512M
           emulator-boot-timeout: 900
           disable-animations: true
-          script: node tests/android-emulator-qa.mjs
+          script: |
+            bash tests/android-emulator-preflight.sh
+            node tests/android-emulator-qa.mjs
       - name: Upload Android emulator screenshot
         if: always()
         uses: actions/upload-artifact@v4
