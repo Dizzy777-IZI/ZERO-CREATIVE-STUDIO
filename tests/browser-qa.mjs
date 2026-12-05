@@ -309,6 +309,13 @@ try {
     });
     assert.equal(await imagePage.locator("#jpegBackgroundField").isVisible(), true,
       "JPEG background color control must be visible only for JPEG export");
+    const jpegPickerStyle = await imagePage.locator("#jpegBackground").evaluate(input => {
+      const style = getComputedStyle(input);
+      return { display: style.display, width: style.width, minHeight: style.minHeight };
+    });
+    assert.equal(jpegPickerStyle.display, "block");
+    assert.ok(parseFloat(jpegPickerStyle.width) > 200 && parseFloat(jpegPickerStyle.minHeight) >= 38,
+      "JPEG color picker must use the full-width editor control style: " + JSON.stringify(jpegPickerStyle));
     const [jpegBackgroundDownload] = await Promise.all([
       imagePage.waitForEvent("download", { timeout: 30000 }),
       imagePage.locator("#download").click()
