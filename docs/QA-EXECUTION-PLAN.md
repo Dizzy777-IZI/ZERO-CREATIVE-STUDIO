@@ -1,9 +1,9 @@
 # ZERO Creative Studio — QA Execution Plan
 
-Status date: 2026-12-04  
+Status date: 2026-12-05  
 Target branch: `feat/zero-studio-workspace-shell`  
 Target PR: [#25](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/pull/25)  
-Current audited code head before this documentation update: `63d922d635efbe0d1114a8e5346c4f30d6984b3f`
+Current test expansion head: `1b61e129d5d0446fa4fcf42e49fdfbaa4e43be36` (CI queued at documentation time)
 
 ## Verification rules
 
@@ -27,7 +27,15 @@ Current audited code head before this documentation update: `63d922d635efbe0d111
 | Mobile visual QA | No authorized real-device/emulated-browser session evidence available in this execution | Not run |
 | Real browser media files | Browser-generated 12 MP PNG and 1080p WebM fixtures; import, edit/trim, undo/redo, and export in Chromium | Passed — synthetic fixtures only |
 | Large-media memory/performance | Chromium process RSS and JS heap sampled during 12 MP image and 1080p video workflows; see measured results below | Measured — aggregate RSS is approximate |
-| Manual visual QA on physical phones, Firefox, and Safari | Not covered by Chromium headless/mobile emulation | Not run |
+| Firefox browser QA | New Playwright Firefox desktop/narrow-viewport route, layout, and CSP suite; CI run #47454403415 | Queued — result pending |
+| WebKit browser QA | New Playwright WebKit desktop/mobile-emulation route, layout, and CSP suite; CI run #47454403415 | Queued — WebKit is not Safari on Apple hardware |
+| Repeated image memory cycles | Three 12 MP import/edit/replacement cycles with RSS/PSS/JS heap samples | Queued — CI result pending |
+| Near-limit image checks | 39,992,976-pixel image acceptance, >40 MP rejection, and >30 MiB rejection/recovery | Queued — CI result pending |
+| Video size boundary | >200 MiB rejection while preserving the loaded preview | Queued — CI result pending |
+| Long video and export recovery | 60-second synthetic WebM source and forced MediaRecorder-constructor failure recovery | Queued — CI result pending |
+| Scoped source security audit | Five HTML pages plus Worker CSP, inline attributes/sinks, stale headers, HTTP method and CORS assertions | Queued — CI result pending |
+| Physical iPhone/Android, Safari, and manual device QA | No physical devices or interactive device session available in this execution | Not run — requires owner/device session |
+| Independent antivirus/malware scanning | No AV scanner or isolated malware-analysis environment connected | Not run — CodeQL/dependency audits are not antivirus |
 | Production deployment | Not part of this validation | Not performed |
 
 ## Chromium browser QA results
