@@ -42,6 +42,7 @@ test("Browser QA waits for the current Image and Video Preview assets", () => {
     "targetContext.fillStyle=backgroundColor",
     "MAX_PREVIEW_EDGE=2048",
     "const MAX_WEBM_HEADER_BYTES = 1024 * 1024;",
+    "kecepatan yang dipilih memengaruhi durasi hasil",
     "Ekspor selesai. Metadata durasi WebM berhasil diperbarui.",
     "PR Preview did not serve the expected Image/Video revision"
   ]) assert.ok(browserWorkflow.includes(marker), "Browser QA must wait for " + marker);
