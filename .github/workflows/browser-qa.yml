@@ -95,7 +95,7 @@ jobs:
         run: node tests/cross-browser-qa.mjs
   safari-native-qa:
     if: github.event_name != 'pull_request' || github.event.pull_request.number == 25
-    runs-on: macos-14
+    runs-on: macos-15-intel
     timeout-minutes: 25
     env:
       ZERO_PREVIEW_URL: https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev
@@ -125,7 +125,7 @@ jobs:
 
   android-emulator-qa:
     if: github.event_name != 'pull_request' || github.event.pull_request.number == 25
-    runs-on: ubuntu-latest
+    runs-on: macos-15-intel
     timeout-minutes: 35
     env:
       ZERO_PREVIEW_URL: https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev
