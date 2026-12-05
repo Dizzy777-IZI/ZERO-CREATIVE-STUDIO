@@ -15,7 +15,6 @@ const STATUS = Object.freeze({
 });
 
 const SECURITY_HEADERS = Object.freeze({
-  "content-security-policy": "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'",
   "permissions-policy": "camera=(), microphone=(), geolocation=()",
   "referrer-policy": "strict-origin-when-cross-origin",
   "strict-transport-security": "max-age=31536000; includeSubDomains",
@@ -24,16 +23,36 @@ const SECURITY_HEADERS = Object.freeze({
   "cross-origin-resource-policy": "same-origin"
 });
 
-function withSecurityHeaders(response, { api = false } = {}) {
+async function withSecurityHeaders(response, { api = false } = {}) {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
-  if (api) headers.set("cache-control", "no-store");
-  else if (/text\/html/i.test(headers.get("content-type") || "")) headers.set("cache-control", "no-cache");
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers
-  });
+  const isHtml = !api && /text\/html/i.test(headers.get('content-type') || '');
+  if (isHtml) {
+    headers.set('cache-control', 'no-cache');
+    if (response.body && response.status !== 204 && response.status !== 304) {
+      const bytes = new Uint8Array(18);
+      crypto.getRandomValues(bytes);
+      const nonce = btoa(String.fromCharCode(...bytes));
+      const html = (await response.text())
+        .replace(/<script(?![^>]*\bsrc=)([^>]*)>/gi, '<script nonce="' + nonce + '"$1>')
+        .replace(/<style([^>]*)>/gi, '<style nonce="' + nonce + '"$1>');
+      // The HTML bytes changed. Remove metadata that describes the original
+      // representation so clients never receive stale length, encoding,
+      // validators, or byte-range declarations.
+      for (const name of [
+        'content-encoding', 'content-length', 'content-md5', 'digest',
+        'content-digest', 'repr-digest', 'etag', 'last-modified',
+        'accept-ranges', 'content-range'
+      ]) headers.delete(name);
+      headers.set('content-security-policy', "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'nonce-" + nonce + "'; script-src-attr 'none'; style-src 'self' 'nonce-" + nonce + "'; style-src-attr 'none'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'");
+      return new Response(html, { status: response.status, statusText: response.statusText, headers });
+    }
+    headers.set('content-security-policy', "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'");
+    return new Response(null, { status: response.status, statusText: response.statusText, headers });
+  }
+  headers.set('content-security-policy', "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'");
+  if (api) headers.set('cache-control', 'no-store');
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 function json(body, status = 200) {

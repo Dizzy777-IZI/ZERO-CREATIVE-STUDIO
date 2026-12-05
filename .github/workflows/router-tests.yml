@@ -17,34 +17,161 @@ jobs:
         python-version: ["3.11", "3.12"]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install project and dependencies
         run: python -m pip install -e .
+      - name: Install Python dependency auditor
+        run: python -m pip install --disable-pip-version-check pip-audit
+      - name: Build Python dependency audit manifest
+        run: |
+          python - <<'PY'
+          import tomllib
+          with open("pyproject.toml", "rb") as source:
+              project = tomllib.load(source)
+          dependencies = list(dict.fromkeys(
+              project.get("build-system", {}).get("requires", [])
+              + project.get("project", {}).get("dependencies", [])
+          ))
+          with open("/tmp/zero-audit-requirements.txt", "w", encoding="utf-8") as target:
+              target.write(chr(10).join(dependencies) + chr(10))
+          PY
+      - name: Audit declared Python dependencies and their transitive requirements
+        run: pip-audit --requirement /tmp/zero-audit-requirements.txt --strict
       - name: Run routing policy tests
         env:
           PYTHONPATH: src
         run: python -m unittest discover -s tests -v
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - name: Run browser photo editor safety tests
-        run: node --test tests/photo-editor-page.test.mjs
-      - name: Run browser video editor safety tests
-        run: node --test tests/video-editor-page.test.mjs
-      - name: Run Prompt Studio behavior and privacy tests
-        run: node --test tests/prompt-studio.test.mjs
-      - name: Run dashboard UI and privacy tests
-        run: node --test tests/dashboard-ui.test.mjs
-      - name: Run Cloudflare Worker smoke tests
-        run: node --test tests/cloudflare-worker.test.mjs
-      - name: Run Cloudflare deployment configuration tests
-        run: node --test tests/cloudflare-config.test.mjs
+      - name: Run complete Node.js regression suite
+        run: npm test
+      - name: Install Node dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Audit installed Node dependency tree
+        run: npm audit --audit-level=high
       - name: Validate Wrangler configuration and static assets bundle
+        run: npm run build
+
+  preview-http-smoke:
+    name: Cloudflare Preview HTTP smoke test
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 25
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    timeout-minutes: 12
+    steps:
+      - name: Wait for Cloudflare Preview and verify public routes
+        shell: bash
         run: |
-          npm install --ignore-scripts --no-audit --no-fund
-          npm run deploy -- --dry-run
+          set -euo pipefail
+          base="https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev"
+          ready=0
+          for attempt in $(seq 1 40); do
+            if curl --silent --show-error --fail --max-time 15 "$base/healthz" -o /tmp/health.json; then
+              ready=1
+              break
+            fi
+            echo "Preview not reachable yet (attempt $attempt/40); retrying..."
+            sleep 15
+          done
+          test "$ready" -eq 1
+          python - <<'PY'
+          import json
+          with open("/tmp/health.json", encoding="utf-8") as f:
+              health = json.load(f)
+          assert health == {"status": "ok", "service": "zero-creative-studio"}, health
+          PY
+
+          for path in / /studio.html /editor.html /video-editor.html /prompt-studio.html; do
+            result="$(curl --silent --show-error --location --max-redirs 5 --output /dev/null --write-out '%{http_code} %{url_effective}' --max-time 30 "$base$path")"
+            code="${result%% *}"
+            test "$code" = "200" || { echo "$path resolved as $result"; exit 1; }
+            echo "PASS $path => $result"
+          done
+
+          preview_assets_match() {
+            curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/editor.html" -o /tmp/editor.html || return 1
+            curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/video-editor.html" -o /tmp/video-editor.html || return 1
+            curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/prompt-studio.html" -o /tmp/prompt-studio.html || return 1
+            curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/studio.css" -o /tmp/studio.css || return 1
+
+            for marker in 'href="./studio.css"' 'aria-current="page"' 'id="cropRatio"' 'id="cropX"' 'id="cropY"' 'function syncCropPositionControls(geometry)' 'cropOffsetX*scaleX' 'option value="0.5625">TikTok / Reels · 9:16' 'id="compareOriginal"' 'id="undo"' 'id="redo"' 'id="flipHorizontal"' 'id="flipVertical"' 'id="filterSupport"' 'id="exportFormat"' 'id="exportQuality"' 'id="exportSize"' 'id="jpegBackground"' 'id="jpegBackgroundField"' 'backgroundColor="#ffffff"' 'targetContext.fillStyle=backgroundColor' 'function getExportDimensions()' 'MAX_PREVIEW_EDGE=2048' 'Pratinjau dibatasi hingga 2048 px untuk menghemat memori; ekspor tetap dirender dari gambar sumber.' 'function drawEditedImage(' 'image/webp' 'HISTORY_LIMIT=40' 'aria-label="Pratinjau hasil edit foto"' 'if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return' 'File foto kosong dan tidak dapat diproses.'; do
+              grep -Fq "$marker" /tmp/editor.html || { echo "Waiting for Image Studio marker: $marker"; return 1; }
+            done
+            for marker in 'href="./studio.css"' 'id="videoFile"' 'id="previewClip"' 'id="playbackRate"' 'PLAYBACK_RATES=["0.5","0.75","1","1.25","1.5","2"]' 'video.playbackRate=Number(playbackRateSelect.value)' 'kecepatan yang dipilih memengaruhi durasi hasil' 'id="startExact"' 'id="setStartFromPlayhead"' 'id="setEndFromPlayhead"' 'id="endExact"' 'id="clipDuration"' 'function applyExactRange(which)' 'setRecording(true);say("Menyiapkan ekspor dan mengunci sumber video…");video.pause();await waitForSeek(from);' 'Durasi video terlalu singkat atau tidak dapat dibaca.' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"' 'video.removeAttribute("src")' 'if(!file.size)' 'loadSequence=0' 'if(sequence!==loadSequence||objectUrl!==url)return' 'function releaseSource()' 'const MAX_WEBM_HEADER_BYTES = 1024 * 1024;' 'blob.slice(0, scanLength).arrayBuffer()' 'Ekspor selesai. Metadata durasi WebM berhasil diperbarui.' 'video.onerror=null;video.removeAttribute("src");video.load();releaseSource();fileInput.value="";'; do
+              grep -Fq "$marker" /tmp/video-editor.html || { echo "Waiting for Video Studio marker: $marker"; return 1; }
+            done
+            for marker in 'href="./studio.css"' 'aria-current="page"' 'id="imageMode"' 'id="videoMode"' 'LOCAL-ONLY · NO AI CALL' 'ini prompt builder, bukan generator AI'; do
+              grep -Fq "$marker" /tmp/prompt-studio.html || { echo "Waiting for Prompt Studio marker: $marker"; return 1; }
+            done
+            for marker in '[hidden]{display:none!important}' '.editor-inspector{display:block}' '.video-editor-inspector{display:block}' '.editor-field input[type=color]{display:block;width:100%;min-height:38px' '.prompt-workgrid'; do
+              grep -Fq "$marker" /tmp/studio.css || { echo "Waiting for shared stylesheet marker: $marker"; return 1; }
+            done
+            return 0
+          }
+
+          preview_assets_ready=0
+          for attempt in $(seq 1 20); do
+            if preview_assets_match; then
+              preview_assets_ready=1
+              break
+            fi
+            echo "Preview asset revision is still propagating (attempt $attempt/20); retrying in 15 seconds..."
+            sleep 15
+          done
+          test "$preview_assets_ready" = "1" || { echo "Preview did not serve the latest three-tool workspace assets within five minutes"; exit 1; }
+          echo "PASS Preview serves current Image, Video, Prompt Studio and shared stylesheet markers"
+
+          for path in / /studio.html /editor.html /video-editor.html /prompt-studio.html; do
+            curl --silent --show-error --fail --max-time 30 --dump-header /tmp/preview.headers "$base$path" -o /tmp/preview.html
+            PREVIEW_PATH="$path" python - <<'PY'
+          import os, re
+          from pathlib import Path
+          raw = Path("/tmp/preview.headers").read_text(encoding="latin-1")
+          blocks = re.split(r"\r?\n\r?\n", raw.strip())
+          headers = {}
+          for line in blocks[-1].splitlines()[1:]:
+              if ":" in line:
+                  key, value = line.split(":", 1)
+                  headers[key.strip().lower()] = value.strip()
+          csp = headers.get("content-security-policy", "")
+          assert "script-src 'self'" in csp, (os.environ["PREVIEW_PATH"], csp)
+          assert "style-src 'self'" in csp, (os.environ["PREVIEW_PATH"], csp)
+          assert "script-src-attr 'none'" in csp and "style-src-attr 'none'" in csp, csp
+          assert "'unsafe-inline'" not in csp and "'unsafe-eval'" not in csp, csp
+          script_nonce = re.search(r"script-src 'self' 'nonce-([^']+)'", csp)
+          style_nonce = re.search(r"style-src 'self' 'nonce-([^']+)'", csp)
+          html = Path("/tmp/preview.html").read_text(encoding="utf-8")
+          for attrs in re.findall(r"<script(?![^>]*\bsrc=)([^>]*)>", html, re.I):
+              assert script_nonce and re.search(r'\bnonce=["\']' + re.escape(script_nonce.group(1)) + r'["\']', attrs), (os.environ["PREVIEW_PATH"], attrs, csp)
+          for attrs in re.findall(r"<style\b([^>]*)>", html, re.I):
+              assert style_nonce and re.search(r'\bnonce=["\']' + re.escape(style_nonce.group(1)) + r'["\']', attrs), (os.environ["PREVIEW_PATH"], attrs, csp)
+          print("PASS live preview CSP nonce and inline-attribute policy:", os.environ["PREVIEW_PATH"])
+          PY
+          done
+
+          curl --silent --show-error --fail --head --max-time 20 "$base/editor.html" -o /dev/null --dump-header /tmp/preview-head.headers
+          grep -Eiq "^content-security-policy:.*script-src 'self';" /tmp/preview-head.headers
+          ! grep -Eiq "^content-security-policy:.*'nonce-" /tmp/preview-head.headers
+          echo "PASS HEAD response uses a bodyless restrictive CSP"
+
+          curl --silent --show-error --fail --max-time 20 "$base/api/status" -o /tmp/status.json
+          python - <<'PY'
+          import json
+          with open("/tmp/status.json", encoding="utf-8") as f:
+              status = json.load(f)
+          assert status["service"] == "zero-creative-studio", status
+          for key in ("cloud_inference_enabled", "private_inference_enabled", "media_upload_enabled"):
+              assert status.get(key) is False, (key, status)
+          PY
+
+          post_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 -X POST "$base/api/status")"
+          test "$post_code" = "405"
+          missing_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 "$base/api/unknown")"
+          test "$missing_code" = "404"
+          echo "PASS API status, fail-closed capabilities, POST rejection, and unknown-route handling"

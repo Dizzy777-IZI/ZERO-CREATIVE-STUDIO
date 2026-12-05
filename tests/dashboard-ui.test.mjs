@@ -34,3 +34,94 @@ test("dashboard has responsive navigation and accessible page structure", () => 
   assert.match(html, /<main class="main">/);
   assert.match(html, /repeat\(auto-fit,minmax\(220px,1fr\)\)/);
 });
+
+
+test("unified workspace shell exposes implemented tools and honest capability states", () => {
+  const shell = readFileSync(new URL("../web/cloudflare/studio.html", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../web/cloudflare/studio.css", import.meta.url), "utf8");
+  for (const path of ["./editor.html", "./video-editor.html", "./prompt-studio.html"]) {
+    assert.ok(shell.includes('href="' + path + '"'), "workspace must link to " + path);
+  }
+  assert.match(shell, /LOCAL-FIRST · NO AUTO UPLOAD/);
+  assert.match(shell, /Cloud AI engine[\s\S]*Disabled/);
+  assert.match(shell, /Private inference[\s\S]*Not provisioned/);
+  assert.match(shell, /Media upload[\s\S]*Disabled/);
+  assert.doesNotMatch(shell, /Generate image now|Generate video now|AI generation ready/i);
+  assert.match(styles, /@media\s*\(max-width:\s*680px\)/);
+  assert.match(styles, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  assert.match(shell, /aria-label="Navigasi utama"/);
+  assert.match(shell, /aria-current="page"/);
+  for (const label of ["Home", "Image Studio", "Video Studio", "Prompt Studio", "Classic overview"]) {
+    assert.ok(shell.includes('aria-label="' + label + '"'), "navigation must label " + label);
+  }
+});
+
+
+test("all creative tools provide a consistent route back to the unified workspace", () => {
+  const photo = readFileSync(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
+  const video = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
+  const prompt = readFileSync(new URL("../web/cloudflare/prompt-studio.html", import.meta.url), "utf8");
+  assert.match(photo, /href="\.\/studio\.html"/);
+  assert.match(video, /href="\.\/studio\.html"/);
+  assert.match(prompt, /href="\.\/studio\.html"/);
+});
+
+test("all local HTML asset and navigation references resolve inside the static workspace", async () => {
+  const { readdirSync, existsSync } = await import("node:fs");
+  const htmlDirectory = new URL("../web/cloudflare/", import.meta.url);
+  const pageNames = readdirSync(htmlDirectory).filter((name) => name.endsWith(".html"));
+  assert.ok(pageNames.length > 0, "static workspace contains HTML entry points");
+
+  for (const pageName of pageNames) {
+    const pageUrl = new URL(pageName, htmlDirectory);
+    const page = readFileSync(pageUrl, "utf8");
+    const pattern = /\b(href|src|poster)\s*=\s*["']([^"']+)["']/gi;
+    for (const match of page.matchAll(pattern)) {
+      const attribute = match[1].toLowerCase();
+      const value = match[2].trim();
+      if (!value || /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith("//")) continue;
+      let target;
+      try {
+        target = new URL(value, pageUrl);
+      } catch {
+        assert.fail(pageName + " contains an invalid local " + attribute + " URL: " + value);
+      }
+      if (target.protocol !== "file:") continue;
+      assert.ok(
+        target.href.startsWith(htmlDirectory.href),
+        pageName + " references a local path outside the static workspace: " + value
+      );
+      assert.ok(
+        existsSync(target),
+        pageName + " references a missing local asset: " + value
+      );
+    }
+  }
+});
+
+test("static workspace pages keep unique IDs and valid explicit label targets", async () => {
+  const { readdirSync } = await import("node:fs");
+  const htmlDirectory = new URL("../web/cloudflare/", import.meta.url);
+  const pageNames = readdirSync(htmlDirectory).filter((name) => name.endsWith(".html"));
+
+  for (const pageName of pageNames) {
+    const page = readFileSync(new URL(pageName, htmlDirectory), "utf8");
+    const ids = [...page.matchAll(/\bid=["']([^"']+)["']/gi)].map((match) => match[1]);
+    assert.equal(new Set(ids).size, ids.length, pageName + " must not contain duplicate IDs");
+
+    for (const match of page.matchAll(/<label\b[^>]*\bfor=["']([^"']+)["']/gi)) {
+      assert.ok(
+        ids.includes(match[1]),
+        pageName + " has a label pointing to a missing control: " + match[1]
+      );
+    }
+  }
+});
+
+test("shared styles preserve the hidden attribute on explicitly displayed media elements", () => {
+  const styles = readFileSync(new URL("../web/cloudflare/studio.css", import.meta.url), "utf8");
+  assert.match(styles, /\.editor-canvas\{display:block/);
+  assert.match(styles, /\.editor-video\{display:block/);
+  assert.match(styles, /\.editor-field input\[type=color\]\{display:block;width:100%;min-height:38px/);
+  assert.match(styles, /\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;?\s*\}/);
+});

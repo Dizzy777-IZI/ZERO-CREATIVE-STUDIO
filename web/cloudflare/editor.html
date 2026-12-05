@@ -1,152 +1,284 @@
 <!doctype html>
 <html lang="id">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <meta name="description" content="Editor foto lokal ZERO Creative Studio. Foto diproses di browser dan tidak diunggah.">
-  <title>Editor Foto — ZERO Creative Studio</title>
-  <style>
-    :root{font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:#eef2ff;background:#0b1020;color-scheme:dark}
-    *{box-sizing:border-box}body{margin:0;padding:20px;min-height:100vh}
-    main{max-width:1100px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-    a{color:#a8c7ff}.eyebrow{color:#93a4c7;letter-spacing:.14em;font-size:.72rem;font-weight:700}
-    h1{margin:.35rem 0;font-size:clamp(1.8rem,5vw,2.7rem)}p{color:#b8c4dc;line-height:1.55}
-    .privacy{border:1px solid #28634c;background:#10291f;color:#a7f3d0;border-radius:12px;padding:12px 14px;margin:18px 0}
-    .layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.8fr);gap:16px}
-    .panel{background:#111a2d;border:1px solid #28334d;border-radius:16px;padding:16px;min-width:0}
-    .stage{min-height:360px;display:grid;place-items:center;background:#080d18;border:1px dashed #3a4968;border-radius:12px;overflow:hidden}
-    canvas{display:block;max-width:100%;max-height:70vh;object-fit:contain}
-    .empty{text-align:center;padding:28px;color:#93a4c7}
-    label{display:block;font-size:.9rem;color:#d6def0;margin:16px 0 7px}
-    input[type=file]{width:100%;padding:10px;border:1px solid #394968;border-radius:10px;background:#0b1425}
-    input[type=range]{width:100%;accent-color:#91b8ff}
-    .value{float:right;color:#a8c7ff;font-variant-numeric:tabular-nums}
-    .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
-    button{border:1px solid #405273;border-radius:10px;background:#1b2942;color:#eef2ff;padding:10px 13px;font-weight:650;cursor:pointer}
-    button.primary{background:#dbeafe;color:#10213b;border-color:#dbeafe}
-    button:disabled{opacity:.45;cursor:not-allowed}
-    .hint{font-size:.82rem;color:#93a4c7}.status{min-height:1.4em;color:#a7f3d0;font-size:.88rem}
-    @media(max-width:760px){body{padding:12px}.layout{grid-template-columns:1fr}.stage{min-height:260px}}
-  
-    :root{color-scheme:dark;--bg:#090a0f;--panel:#11131b;--line:#292d39;--text:#f3f4f7;--muted:#9aa2b2;--accent:#b6f36a;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    body{background:radial-gradient(ellipse at 70% -10%,rgba(151,112,255,.11),transparent 36%),var(--bg);color:var(--text);padding:clamp(12px,3vw,30px)}
-    main{max-width:1320px}.top{padding-bottom:18px;border-bottom:1px solid var(--line)}.eyebrow{color:var(--accent);letter-spacing:.18em}
-    h1{letter-spacing:-.045em}.top a{color:#c4a8ff;text-decoration:none;font-size:.88rem}.top a:hover{color:#fff}
-    .privacy{border:1px solid #294332;background:#101b15;color:#c4e6cd;border-radius:14px;padding:14px 16px}
-    .layout{gap:18px;margin-top:18px}.panel{background:linear-gradient(155deg,#151823,#10121a);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.14)}
-    .stage{background:radial-gradient(ellipse at 50% 45%,#1d2230,#090b11 72%);border:1px solid #292e3b;border-radius:14px;min-height:420px}
-    canvas{max-width:100%;max-height:72vh}.empty{color:#9aa2b2}
-    label{color:#e0e4ed;font-weight:600;font-size:.86rem;margin-top:18px}
-    input[type=file]{border:1px solid #363c4b;border-radius:11px;background:#0c0e14;color:#c9cfda;padding:12px}
-    input[type=range]{accent-color:var(--accent)}.value{color:var(--accent)}
-    button{border:1px solid #414758;border-radius:11px;background:#1b202b;color:#f1f3f7;padding:11px 15px;transition:.18s}
-    button:hover:not(:disabled){border-color:#a5d86a;background:#242d20}button.primary{background:var(--accent);border-color:var(--accent);color:#14190e}button.primary:hover:not(:disabled){background:#cbff8a}
-    .hint{color:#9099aa;line-height:1.6}.status{color:#bde7c5}
-    @media(max-width:760px){.stage{min-height:260px}.panel{padding:13px}}
-
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Image Studio ZERO: koreksi foto, riwayat edit, dan ekspor PNG secara lokal di browser.">
+<title>Image Studio — ZIRO Creative Studio</title>
+<link rel="stylesheet" href="./studio.css">
 </head>
 <body>
-<div style="max-width:1320px;margin:0 auto 14px;display:flex;justify-content:space-between;align-items:center;gap:12px"><a href="./index.html" style="text-decoration:none;color:#f4f5f8;font-weight:800;letter-spacing:.12em">ZERO <span style="color:#9aa2b2;font-size:10px;font-weight:600">/ CREATIVE STUDIO</span></a><span style="font-size:10px;color:#bde7c5;border:1px solid #294332;background:#101b15;padding:7px 10px;border-radius:99px">LOCAL PROCESSING</span></div>
-<main>
-  <header class="top">
-    <div><div class="eyebrow">ZERO / CREATIVE STUDIO</div><h1>Editor Foto</h1><p>Alat koreksi foto dasar — versi awal.</p></div>
-    <a href="./index.html">Kembali ke dashboard</a>
-  </header>
-  <div class="privacy"><strong>Privasi:</strong> foto dibuka dan diproses langsung di browser perangkat ini. File tidak dikirim ke server ZERO atau layanan AI.</div>
-  <div class="layout">
-    <section class="panel" aria-label="Pratinjau foto">
-      <div class="stage" id="stage"><div class="empty" id="empty">Pilih foto untuk mulai mengedit.</div><canvas id="preview" hidden></canvas></div>
-      <div class="status" id="status" role="status" aria-live="polite"></div>
-    </section>
-    <aside class="panel">
-      <label for="photo">Pilih foto</label>
-      <input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
-      <p class="hint">Format: JPEG, PNG, WebP, AVIF jika didukung browser. Batas awal 30 MB.</p>
-      <div id="controls" hidden>
-        <label for="brightness">Brightness <span class="value" id="brightnessValue">100%</span></label>
-        <input id="brightness" type="range" min="0" max="200" value="100">
-        <label for="contrast">Contrast <span class="value" id="contrastValue">100%</span></label>
-        <input id="contrast" type="range" min="0" max="200" value="100">
-        <label for="saturation">Saturation <span class="value" id="saturationValue">100%</span></label>
-        <input id="saturation" type="range" min="0" max="200" value="100">
-        <div class="actions">
-          <button id="rotate" type="button">Putar 90°</button>
-          <button id="reset" type="button">Reset</button>
-          <button id="download" class="primary" type="button">Ekspor PNG</button>
-        </div>
-        <p class="hint">Ekspor menghasilkan salinan PNG. File asli tidak diubah.</p>
-      </div>
-    </aside>
-  </div>
-  <p class="hint">Batas versi awal: belum ada retouch AI, penghapusan objek, layer, crop, atau editing video. Jangan tutup halaman sebelum ekspor selesai.</p>
+<a class="skip-link" href="#main-content">Lewati navigasi</a>
+<div class="shell">
+<aside class="sidebar" aria-label="Navigasi utama">
+<a class="brand" href="./studio.html"><span class="brand-mark" aria-hidden="true">Z</span><span class="brand-copy"><strong>ZIRO</strong><small>CREATIVE STUDIO</small></span></a>
+<nav class="nav" aria-label="Workspace">
+<div class="nav-label">Workspace</div>
+<a href="./studio.html" aria-label="Home"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-text">Beranda</span></a>
+<a href="./editor.html" aria-label="Image Studio" aria-current="page"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-text">Image Studio</span></a>
+<a href="./video-editor.html" aria-label="Video Studio"><span class="nav-icon" aria-hidden="true">▷</span><span class="nav-text">Video Studio</span></a>
+<a href="./prompt-studio.html" aria-label="Prompt Studio"><span class="nav-icon" aria-hidden="true">✳</span><span class="nav-text">Prompt Studio</span></a>
+<a href="./index.html" aria-label="Classic overview"><span class="nav-icon" aria-hidden="true">↗</span><span class="nav-text">Ringkasan klasik</span></a>
+</nav>
+<div class="sidebar-foot">Ruang kerja yang mengutamakan privasi<br>Media tetap berada di browser.</div>
+</aside>
+<main class="main" id="main-content" tabindex="-1">
+<header class="topbar"><div class="crumb">ZIRO <span aria-hidden="true">/</span> Image Studio</div><div class="top-actions"><span class="privacy">LOCAL-FIRST · NO AUTO UPLOAD</span></div></header>
+<section class="page-head">
+<div><div class="eyebrow">Photo editing</div><h1>Image Studio</h1><p>Koreksi foto, rotasi, dan ekspor lokal. Semua perubahan dapat dibatalkan tanpa mengubah file asli.</p></div>
+<div class="actions"><a class="button" href="./studio.html">← Kembali ke workspace</a></div>
+</section>
+<section class="workgrid editor-workgrid" aria-label="Editor foto">
+<div class="canvas-panel">
+<div class="canvas-head"><strong>Preview</strong><span id="canvasDimensions" aria-live="polite">—</span><span>LIVE · LOCAL</span></div>
+<p class="editor-hint">Pratinjau dibatasi hingga 2048 px untuk menghemat memori; ekspor tetap dirender dari gambar sumber.</p>
+<div class="canvas-stage" id="stage">
+<div class="empty-state" id="empty"><div class="empty-icon" aria-hidden="true">▧</div><h2>Belum ada foto</h2><p>Impor foto dari perangkat untuk mulai mengoreksi. File tetap berada di browser.</p></div>
+<canvas id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto" aria-describedby="status" hidden>Pratinjau hasil edit foto.</canvas>
+</div>
+<p class="editor-status" id="status" role="status" aria-live="polite"></p>
+</div>
+<aside class="inspector editor-inspector" aria-label="Kontrol Image Studio">
+<h2>Import & Adjust</h2>
+<p>Mulai dari file lokal, lalu atur hasilnya di panel ini.</p>
+<div class="editor-field">
+<label for="photo">Import foto</label>
+<input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
+<p class="editor-hint">JPEG, PNG, WebP, atau AVIF jika didukung browser. Batas file 30 MB dan 40 megapiksel.</p>
+</div>
+<div id="controls" hidden>
+<div class="editor-section">
+<h3>Color</h3>
+<p class="editor-hint" id="filterSupport" hidden>Browser ini tidak mendukung filter Canvas 2D. Koreksi brightness, contrast, dan saturation dinonaktifkan agar perubahan tidak diam-diam hilang saat ekspor. Rotasi, pembalikan, crop rasio, dan ekspor PNG tetap tersedia.</p>
+<div class="editor-field"><label for="brightness">Brightness <span class="editor-value" id="brightnessValue">100%</span></label><input id="brightness" type="range" min="0" max="200" value="100"></div>
+<div class="editor-field"><label for="contrast">Contrast <span class="editor-value" id="contrastValue">100%</span></label><input id="contrast" type="range" min="0" max="200" value="100"></div>
+<div class="editor-field"><label for="saturation">Saturation <span class="editor-value" id="saturationValue">100%</span></label><input id="saturation" type="range" min="0" max="200" value="100"></div>
+</div>
+<div class="editor-section">
+<h3>Composition</h3>
+<div class="editor-field"><label for="cropRatio">Crop ratio</label><select id="cropRatio" class="editor-select"><option value="original">Original</option><option value="1">Square · 1:1</option><option value="0.8">Portrait · 4:5</option><option value="0.5625">TikTok / Reels · 9:16</option><option value="1.7777777778">Landscape · 16:9</option></select><p class="editor-hint">Crop awal berada di tengah. Geser posisi horizontal atau vertikal untuk mengatur komposisi; semua perubahan dapat dibatalkan.</p></div>
+<div class="editor-field" id="cropPositionControls" hidden><label for="cropX">Posisi horizontal <span class="editor-value" id="cropXValue">50%</span></label><input id="cropX" type="range" min="0" max="100" step="1" value="50"><label for="cropY">Posisi vertikal <span class="editor-value" id="cropYValue">50%</span></label><input id="cropY" type="range" min="0" max="100" step="1" value="50"><p class="editor-hint">Geser untuk memilih bagian foto yang dipertahankan di dalam crop.</p></div>
+</div>
+<div class="editor-section">
+<h3>History & Export</h3>
+<div class="editor-actions">
+<button id="compareOriginal" class="button" type="button" aria-pressed="false">Bandingkan asli</button>
+<button id="undo" class="button" type="button" disabled title="Ctrl/Cmd+Z">Urungkan</button>
+<button id="redo" class="button" type="button" disabled title="Ctrl/Cmd+Shift+Z">Ulangi</button>
+<button id="rotate" class="button" type="button">Putar 90°</button>
+<button id="flipHorizontal" class="button" type="button">Balik horizontal</button>
+<button id="flipVertical" class="button" type="button">Balik vertikal</button>
+<button id="reset" class="button" type="button">Reset</button>
+<label class="editor-export-label" for="exportFormat">Format</label><select id="exportFormat" class="editor-select"><option value="image/png">PNG · kualitas lossless</option><option value="image/jpeg">JPEG · ukuran lebih kecil</option><option value="image/webp">WebP · ukuran efisien</option></select><label class="editor-export-label" for="exportSize">Ukuran ekspor</label><select id="exportSize" class="editor-select"><option value="original">Resolusi asli</option><option value="2048">Maks. 2048 px</option><option value="1080">Maks. 1080 px</option><option value="720">Maks. 720 px</option></select><p class="editor-hint">Sisi terpanjang dibatasi tanpa memperbesar foto. Ukuran hasil: <span id="exportDimensions" aria-live="polite">—</span></p><div class="editor-field" id="exportQualityField" hidden><label for="exportQuality">Kualitas <span class="editor-value" id="exportQualityValue">90%</span></label><input id="exportQuality" type="range" min="50" max="100" value="90"></div><div class="editor-field" id="jpegBackgroundField" hidden><label for="jpegBackground">Latar JPEG</label><input id="jpegBackground" class="editor-select" type="color" value="#ffffff"><p class="editor-hint">Warna ini mengisi area transparan saat ekspor JPEG.</p></div><button id="download" class="button primary" type="button">Ekspor gambar</button>
+</div>
+<p class="editor-hint">Pintasan: Ctrl/Cmd+Z untuk urungkan, Ctrl/Cmd+Shift+Z atau Ctrl/Cmd+Y untuk ulangi. Ekspor membuat salinan baru; file asli tidak berubah. JPEG memakai warna latar yang dapat dipilih saat ekspor (default putih).</p>
+</div>
+</div>
+</aside>
+</section>
+<p class="bottom-note">Privasi: foto diproses langsung di browser dan tidak diunggah. Retouch AI, penghapusan objek, dan layer belum tersedia di alat ini.</p>
 </main>
+</div>
 <script>
+
 (() => {
   "use strict";
-  const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000;
-  const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation"];
-  let sourceImage=null,sourceUrl=null,rotation=0,loadSequence=0;
+  const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000,MAX_PREVIEW_EDGE=2048;
+  const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation"],compareButton=document.getElementById("compareOriginal"),undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo"),cropPositionControls=document.getElementById("cropPositionControls"),cropXInput=document.getElementById("cropX"),cropYInput=document.getElementById("cropY"),cropXValue=document.getElementById("cropXValue"),cropYValue=document.getElementById("cropYValue");
+  const HISTORY_LIMIT=40;
+  let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,flipX=false,flipY=false,cropRatio="original",cropX=50,cropY=50,loadSequence=0,editHistory=[],historyIndex=-1,renderedGeometry=null;
+  const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
+  const filterSupport=document.getElementById("filterSupport");
+  filterSupport.hidden=supportsCanvasFilter;
+  sliders.forEach(name=>{document.getElementById(name).disabled=!supportsCanvasFilter});
   function announce(message){status.textContent=message}
-  function releaseSource(){if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
+  function releaseImage(image){if(!image)return;image.onload=null;image.onerror=null;if(typeof image.close==="function"){try{image.close()}catch{}}else{try{image.removeAttribute("src")}catch{try{image.src=""}catch{}}}}
+  function releaseSource(){if(sourceImage){releaseImage(sourceImage);sourceImage=null}if(pendingImage){releaseImage(pendingImage);pendingImage=null}if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
+  function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),rotation,flipX,flipY,cropRatio,cropX,cropY}}
+  function sameEditState(a,b){return a&&b&&a.brightness===b.brightness&&a.contrast===b.contrast&&a.saturation===b.saturation&&a.rotation===b.rotation&&a.flipX===b.flipX&&a.flipY===b.flipY&&a.cropRatio===b.cropRatio&&a.cropX===b.cropX&&a.cropY===b.cropY}
+  function syncHistoryButtons(){undoButton.disabled=!sourceImage||historyIndex<=0;redoButton.disabled=!sourceImage||historyIndex<0||historyIndex>=editHistory.length-1}
+  function recordHistory(){
+    const next=currentEditState();
+    if(sameEditState(editHistory[historyIndex],next)){syncHistoryButtons();return false}
+    editHistory=editHistory.slice(0,historyIndex+1);editHistory.push(next);
+    if(editHistory.length>HISTORY_LIMIT)editHistory.shift();
+    historyIndex=editHistory.length-1;syncHistoryButtons();return true;
+  }
+  function resetHistory(){editHistory=[currentEditState()];historyIndex=0;syncHistoryButtons()}
+  function applyEditState(state){sliders.forEach(name=>{document.getElementById(name).value=String(state[name])});rotation=state.rotation;flipX=state.flipX;flipY=state.flipY;cropRatio=state.cropRatio;document.getElementById("cropRatio").value=cropRatio;cropX=state.cropX;cropY=state.cropY;cropXInput.value=String(cropX);cropYInput.value=String(cropY)}
+  function moveHistory(nextIndex){
+    if(!sourceImage||nextIndex<0||nextIndex>=editHistory.length||nextIndex===historyIndex)return false;
+    const previousIndex=historyIndex;historyIndex=nextIndex;applyEditState(editHistory[historyIndex]);
+    if(!render()){historyIndex=previousIndex;applyEditState(editHistory[historyIndex]);render();syncHistoryButtons();return false}
+    syncHistoryButtons();return true;
+  }
+  function undo(){return moveHistory(historyIndex-1)}
+  function redo(){return moveHistory(historyIndex+1)}
+  function getOutputGeometry(){
+    if(!sourceImage)return null;
+    const rotated=Math.abs(rotation%180)===90,width=sourceImage.naturalWidth,height=sourceImage.naturalHeight;
+    if(!width||!height||width*height>MAX_PIXELS)throw new Error("Dimensi foto tidak valid atau melewati batas pemrosesan.");
+    const orientedWidth=rotated?height:width,orientedHeight=rotated?width:height;
+    let outputWidth=orientedWidth,outputHeight=orientedHeight;
+    if(cropRatio!=="original"){
+      const ratio=Number(cropRatio);
+      if(!Number.isFinite(ratio)||ratio<=0)throw new Error("Rasio crop tidak valid.");
+      if(orientedWidth/orientedHeight>ratio)outputWidth=Math.max(1,Math.round(orientedHeight*ratio));
+      else outputHeight=Math.max(1,Math.round(orientedWidth/ratio));
+    }
+    return {width,height,rotated,orientedWidth,orientedHeight,outputWidth,outputHeight};
+  }
+  function drawEditedImage(targetCanvas,targetContext,geometry,targetWidth,targetHeight,opaque=false,backgroundColor="#ffffff"){
+    targetCanvas.width=targetWidth;targetCanvas.height=targetHeight;
+    if(opaque){targetContext.fillStyle=backgroundColor;targetContext.fillRect(0,0,targetWidth,targetHeight)}
+    const scaleX=targetWidth/geometry.outputWidth,scaleY=targetHeight/geometry.outputHeight;
+    const sourceScaleX=geometry.rotated?scaleY:scaleX,sourceScaleY=geometry.rotated?scaleX:scaleY;
+    targetContext.save();
+    try{
+      const cropOffsetX=(geometry.orientedWidth-geometry.outputWidth)*(0.5-cropX/100),cropOffsetY=(geometry.orientedHeight-geometry.outputHeight)*(0.5-cropY/100);
+      targetContext.translate(targetWidth/2+cropOffsetX*scaleX,targetHeight/2+cropOffsetY*scaleY);
+      targetContext.rotate(rotation*Math.PI/180);
+      targetContext.scale(flipX?-1:1,flipY?-1:1);
+      if(supportsCanvasFilter)targetContext.filter=sliders.map(name=>(name==="saturation"?"saturate":name)+"("+document.getElementById(name).value+"%)").join(" ");
+      targetContext.drawImage(sourceImage,-geometry.width*sourceScaleX/2,-geometry.height*sourceScaleY/2,geometry.width*sourceScaleX,geometry.height*sourceScaleY);
+    }finally{targetContext.restore()}
+  }
+  function syncCropPositionControls(geometry){
+    const canMoveX=geometry.outputWidth<geometry.orientedWidth,canMoveY=geometry.outputHeight<geometry.orientedHeight;
+    cropPositionControls.hidden=cropRatio==="original"||(!canMoveX&&!canMoveY);
+    cropXInput.disabled=!canMoveX;cropYInput.disabled=!canMoveY;
+    cropXInput.value=String(cropX);cropYInput.value=String(cropY);
+    cropXValue.textContent=cropX+"%";cropYValue.textContent=cropY+"%";
+  }
   function render(){
     if(!sourceImage)return false;
-    let saved=false;
+    compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
     try{
-      const rotated=Math.abs(rotation%180)===90,width=sourceImage.naturalWidth,height=sourceImage.naturalHeight;
-      if(!width||!height||width*height>MAX_PIXELS)throw new Error("Dimensi foto tidak valid atau melewati batas pemrosesan.");
-      canvas.width=rotated?height:width;canvas.height=rotated?width:height;
-      ctx.save();saved=true;ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(rotation*Math.PI/180);
-      ctx.filter=sliders.map(name=>(name==="saturation"?"saturate":name)+"("+document.getElementById(name).value+"%)").join(" ");
-      ctx.drawImage(sourceImage,-width/2,-height/2,width,height);ctx.restore();saved=false;
+      const geometry=getOutputGeometry(),scale=Math.min(1,MAX_PREVIEW_EDGE/Math.max(geometry.outputWidth,geometry.outputHeight));
+      const previewWidth=Math.max(1,Math.round(geometry.outputWidth*scale)),previewHeight=Math.max(1,Math.round(geometry.outputHeight*scale));
+      drawEditedImage(canvas,ctx,geometry,previewWidth,previewHeight);
+      renderedGeometry=geometry;syncCropPositionControls(geometry);
       sliders.forEach(name=>{document.getElementById(name+"Value").textContent=document.getElementById(name).value+"%"});
+      document.getElementById("canvasDimensions").textContent=geometry.outputWidth+" × "+geometry.outputHeight+" px";
+      updateExportDimensions();
       canvas.hidden=false;empty.hidden=true;return true;
-    }catch(error){if(saved){try{ctx.restore()}catch{}}announce("Pratinjau gagal: "+error.message);return false}
+    }catch(error){announce("Pratinjau gagal: "+error.message);return false}
   }
   fileInput.addEventListener("change",()=>{
     const file=fileInput.files&&fileInput.files[0];if(!file)return;
     if(!/^image\/(jpeg|png|webp|avif)$/.test(file.type)){announce("Format tidak didukung. Pilih JPEG, PNG, WebP, atau AVIF.");fileInput.value="";return}
+    if(!file.size){announce("File foto kosong dan tidak dapat diproses.");fileInput.value="";return}
     if(file.size>MAX_BYTES){announce("File melebihi batas 30 MB untuk versi awal.");fileInput.value="";return}
     const sequence=++loadSequence;
-    releaseSource();sourceImage=null;canvas.hidden=true;controls.hidden=true;empty.hidden=false;
+    releaseSource();renderedGeometry=null;editHistory=[];historyIndex=-1;syncHistoryButtons();canvas.width=1;canvas.height=1;canvas.hidden=true;controls.hidden=true;empty.hidden=false;
     const url=URL.createObjectURL(file);sourceUrl=url;
-    const image=new Image();
+    const image=new Image();pendingImage=image;
     image.onload=()=>{
-      if(sequence!==loadSequence||sourceUrl!==url){URL.revokeObjectURL(url);return}
+      if(sequence!==loadSequence||sourceUrl!==url){releaseImage(image);URL.revokeObjectURL(url);return}
+      if(pendingImage===image)pendingImage=null;
       if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>MAX_PIXELS){
-        URL.revokeObjectURL(url);sourceUrl=null;fileInput.value="";
+        releaseImage(image);if(pendingImage===image)pendingImage=null;URL.revokeObjectURL(url);sourceUrl=null;fileInput.value="";
         announce("Resolusi foto tidak valid atau terlalu besar (maksimal 40 megapiksel).");return;
       }
-      sourceImage=image;rotation=0;sliders.forEach(name=>{document.getElementById(name).value=100});
-      controls.hidden=false;if(render())announce("Foto berhasil dibuka secara lokal. Tidak ada upload ke server.");
+      sourceImage=image;rotation=0;flipX=false;flipY=false;cropRatio="original";cropX=50;cropY=50;document.getElementById("cropRatio").value="original";cropXInput.value="50";cropYInput.value="50";sliders.forEach(name=>{document.getElementById(name).value=100});
+      controls.hidden=false;resetHistory();if(render())announce(supportsCanvasFilter?"Foto berhasil dibuka secara lokal. Tidak ada upload ke server.":"Foto dibuka secara lokal. Browser tidak mendukung filter Canvas 2D; koreksi warna dinonaktifkan, tetapi rotasi dan ekspor tetap tersedia.");
     };
     image.onerror=()=>{
-      if(sequence!==loadSequence)return;
-      URL.revokeObjectURL(url);if(sourceUrl===url)sourceUrl=null;
-      sourceImage=null;canvas.hidden=true;controls.hidden=true;fileInput.value="";
+      if(sequence!==loadSequence){releaseImage(image);URL.revokeObjectURL(url);return}
+      releaseImage(image);if(pendingImage===image)pendingImage=null;URL.revokeObjectURL(url);if(sourceUrl===url)sourceUrl=null;
+      sourceImage=null;renderedGeometry=null;canvas.hidden=true;controls.hidden=true;fileInput.value="";
       announce("Foto tidak dapat dibaca oleh browser. Coba file gambar lain.");
     };
     image.src=url;
   });
-  sliders.forEach(name=>document.getElementById(name).addEventListener("input",render));
-  document.getElementById("rotate").addEventListener("click",()=>{rotation=(rotation+90)%360;render()});
-  document.getElementById("reset").addEventListener("click",()=>{
-    sliders.forEach(name=>{document.getElementById(name).value=100});rotation=0;render();announce("Pengaturan dikembalikan ke nilai awal.");
+  sliders.forEach(name=>{
+    const input=document.getElementById(name);
+    input.addEventListener("input",render);
+    input.addEventListener("change",recordHistory);
   });
+  compareButton.addEventListener("click",()=>{
+    if(!sourceImage)return;
+    const showOriginal=compareButton.getAttribute("aria-pressed")!=="true";
+    compareButton.setAttribute("aria-pressed",String(showOriginal));
+    compareButton.textContent=showOriginal?"Lihat hasil edit":"Bandingkan asli";
+    if(showOriginal){
+      try{
+        const scale=Math.min(1,MAX_PREVIEW_EDGE/Math.max(sourceImage.naturalWidth,sourceImage.naturalHeight));
+        canvas.width=Math.max(1,Math.round(sourceImage.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(sourceImage.naturalHeight*scale));
+        ctx.save();try{if(supportsCanvasFilter)ctx.filter="none";ctx.drawImage(sourceImage,0,0,canvas.width,canvas.height)}finally{ctx.restore()}
+        document.getElementById("canvasDimensions").textContent=sourceImage.naturalWidth+" × "+sourceImage.naturalHeight+" px · asli";
+        updateExportDimensions();
+        canvas.hidden=false;empty.hidden=true;announce("Menampilkan foto asli tanpa perubahan.");
+      }catch(error){
+        compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
+        announce("Pratinjau foto asli gagal: "+error.message);
+      }
+    }else if(render())announce("Pratinjau hasil edit ditampilkan kembali.");
+  });
+  document.getElementById("rotate").addEventListener("click",()=>{
+    rotation=(rotation+90)%360;
+    if(render()){recordHistory();announce("Foto diputar 90°. Perubahan dapat dibatalkan.")}
+  });
+  document.getElementById("cropRatio").addEventListener("change",event=>{cropRatio=event.target.value;cropX=50;cropY=50;if(render()){recordHistory();announce("Rasio crop diperbarui. Posisi potongan dapat digeser dan dibatalkan.")}});
+  cropXInput.addEventListener("input",()=>{const value=Number(cropXInput.value);if(!Number.isFinite(value))return;cropX=Math.min(100,Math.max(0,value));render()});
+  cropYInput.addEventListener("input",()=>{const value=Number(cropYInput.value);if(!Number.isFinite(value))return;cropY=Math.min(100,Math.max(0,value));render()});
+  cropXInput.addEventListener("change",()=>{if(recordHistory())announce("Posisi crop horizontal diperbarui.")});
+  cropYInput.addEventListener("change",()=>{if(recordHistory())announce("Posisi crop vertikal diperbarui.")});
+  document.getElementById("flipHorizontal").addEventListener("click",()=>{flipX=!flipX;if(render()){recordHistory();announce("Foto dibalik secara horizontal. Perubahan dapat dibatalkan.")}});
+  document.getElementById("flipVertical").addEventListener("click",()=>{flipY=!flipY;if(render()){recordHistory();announce("Foto dibalik secara vertikal. Perubahan dapat dibatalkan.")}});
+  document.getElementById("reset").addEventListener("click",()=>{
+    sliders.forEach(name=>{document.getElementById(name).value=100});rotation=0;flipX=false;flipY=false;cropRatio="original";cropX=50;cropY=50;document.getElementById("cropRatio").value="original";cropXInput.value="50";cropYInput.value="50";
+    if(render()){recordHistory();announce("Pengaturan dikembalikan ke nilai awal.")}
+  });
+  undoButton.addEventListener("click",()=>{if(undo())announce("Perubahan terakhir dibatalkan.")});
+  redoButton.addEventListener("click",()=>{if(redo())announce("Perubahan terakhir diterapkan kembali.")});
+  window.addEventListener("keydown",event=>{
+    if(!sourceImage||event.isComposing||event.target?.id==="photo"||!(event.ctrlKey||event.metaKey)||event.altKey)return;
+    const key=event.key.toLowerCase();
+    if(key==="z"){event.preventDefault();const changed=event.shiftKey?redo():undo();if(changed)announce(event.shiftKey?"Perubahan diterapkan kembali.":"Perubahan terakhir dibatalkan.")}
+    else if(key==="y"){event.preventDefault();if(redo())announce("Perubahan terakhir diterapkan kembali.")}
+  });
+  const exportFormat=document.getElementById("exportFormat"),exportSize=document.getElementById("exportSize"),exportDimensions=document.getElementById("exportDimensions"),exportQuality=document.getElementById("exportQuality"),exportQualityField=document.getElementById("exportQualityField"),exportQualityValue=document.getElementById("exportQualityValue"),jpegBackground=document.getElementById("jpegBackground"),jpegBackgroundField=document.getElementById("jpegBackgroundField");
+  function getExportDimensions(){
+    if(!renderedGeometry)return {width:0,height:0};
+    const limit=exportSize.value==="original"?0:Number(exportSize.value),scale=limit>0?Math.min(1,limit/Math.max(renderedGeometry.outputWidth,renderedGeometry.outputHeight)):1;
+    return {width:Math.max(1,Math.round(renderedGeometry.outputWidth*scale)),height:Math.max(1,Math.round(renderedGeometry.outputHeight*scale))};
+  }
+  function updateExportDimensions(){const dimensions=getExportDimensions();exportDimensions.textContent=dimensions.width&&dimensions.height?dimensions.width+" × "+dimensions.height+" px":"—";}
+  exportSize.addEventListener("change",updateExportDimensions);
+  exportFormat.addEventListener("change",()=>{const lossy=exportFormat.value!=="image/png",jpeg=exportFormat.value==="image/jpeg";exportQualityField.hidden=!lossy;jpegBackgroundField.hidden=!jpeg;exportQualityValue.textContent=exportQuality.value+"%";});
+  exportQuality.addEventListener("input",()=>{exportQualityValue.textContent=exportQuality.value+"%";});
   document.getElementById("download").addEventListener("click",()=>{
     if(!sourceImage)return;
+    if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return;
+    const requestedType=exportFormat.value,quality=Math.min(1,Math.max(0.5,Number(exportQuality.value)/100)),dimensions=getExportDimensions(),geometry=renderedGeometry;
+    let exportCanvas=null;
+    const releaseTemporaryExportCanvas=()=>{if(exportCanvas){exportCanvas.width=1;exportCanvas.height=1;exportCanvas=null}};
     try{
-      canvas.toBlob(blob=>{
-        if(!blob||!blob.size){announce("Ekspor gagal atau menghasilkan file kosong. Coba foto lebih kecil atau browser lain.");return}
-        const url=URL.createObjectURL(blob),link=document.createElement("a");
-        link.href=url;link.download="zero-edit-"+Date.now()+".png";link.click();
-        setTimeout(()=>URL.revokeObjectURL(url),1500);announce("Ekspor PNG dimulai.");
-      },"image/png");
-    }catch(error){announce("Ekspor gagal: "+error.message)}
+      exportCanvas=document.createElement("canvas");
+      const exportContext=exportCanvas.getContext("2d");if(!exportContext)throw new Error("Canvas ekspor tidak tersedia.");
+      drawEditedImage(exportCanvas,exportContext,geometry,dimensions.width,dimensions.height,requestedType==="image/jpeg",jpegBackground.value);
+      exportCanvas.toBlob(blob=>{
+        if(!blob||!blob.size){releaseTemporaryExportCanvas();announce("Ekspor gagal atau menghasilkan file kosong. Coba foto lebih kecil atau browser lain.");return}
+        try{
+          const actualType=blob.type==="image/jpeg"||blob.type==="image/webp"?blob.type:"image/png";
+          const extension=actualType==="image/jpeg"?"jpg":actualType==="image/webp"?"webp":"png";
+          const url=URL.createObjectURL(blob),link=document.createElement("a");
+          link.href=url;link.download="ziro-edit-"+Date.now()+"."+extension;
+          releaseTemporaryExportCanvas();
+          link.click();
+          setTimeout(()=>URL.revokeObjectURL(url),1500);
+          const sizeLabel=dimensions.width+" × "+dimensions.height+" px";
+          announce(actualType===requestedType?"Ekspor "+extension.toUpperCase()+" "+sizeLabel+" dimulai.":"Format "+requestedType+" tidak didukung browser; file diekspor sebagai "+extension.toUpperCase()+" ("+sizeLabel+").");
+        }catch(error){releaseTemporaryExportCanvas();announce("Ekspor gagal: "+error.message)}
+      },requestedType,requestedType==="image/png"?undefined:quality);
+    }catch(error){releaseTemporaryExportCanvas();announce("Ekspor gagal: "+error.message)}
   });
-  window.addEventListener("beforeunload",()=>{loadSequence++;releaseSource()});
+  window.addEventListener("beforeunload",()=>{loadSequence++;releaseSource();renderedGeometry=null;canvas.width=1;canvas.height=1});
 })();
+
 </script>
 </body>
 </html>

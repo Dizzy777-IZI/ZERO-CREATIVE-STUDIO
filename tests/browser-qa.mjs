@@ -1,0 +1,698 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { mkdtemp, readFile, stat, truncate, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright";
+
+const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
+const failures = [];
+const browser = await chromium.launch({ headless: true });
+const desktop = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true });
+
+function chromiumRssMiB() {
+  try {
+    const lines = execFileSync("ps", ["-eo", "rss,args"], { encoding: "utf8" }).split("\n");
+    const kb = lines.reduce((sum, line) => {
+      if (!/(?:chromium|chrome)/i.test(line) || /ps -eo/.test(line)) return sum;
+      const match = line.trim().match(/^(\d+)\s/);
+      return sum + (match ? Number(match[1]) : 0);
+    }, 0);
+    return Number((kb / 1024).toFixed(1));
+  } catch {
+    return null;
+  }
+}
+
+function chromiumPssMiB() {
+  try {
+    const lines = execFileSync("ps", ["-eo", "pid,args"], { encoding: "utf8" }).split("\n");
+    const kb = lines.reduce((sum, line) => {
+      if (!/(?:chromium|chrome)/i.test(line) || /ps -eo/.test(line)) return sum;
+      const match = line.trim().match(/^(\d+)\s/);
+      if (!match) return sum;
+      try {
+        const rollup = readFileSync("/proc/" + match[1] + "/smaps_rollup", "utf8");
+        const pss = rollup.match(/^Pss:\s+(\d+)\s+kB$/m);
+        return sum + (pss ? Number(pss[1]) : 0);
+      } catch {
+        return sum;
+      }
+    }, 0);
+    return Number((kb / 1024).toFixed(1));
+  } catch {
+    return null;
+  }
+}
+
+function watch(page, label) {
+  page.on("pageerror", (error) => failures.push(label + " pageerror: " + error.message));
+  page.addInitScript(() => {
+    window.__zeroCspViolations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      window.__zeroCspViolations.push({
+        directive: event.violatedDirective,
+        blockedURI: event.blockedURI,
+        sourceFile: event.sourceFile,
+        lineNumber: event.lineNumber,
+        sample: event.sample
+      });
+    });
+  });
+}
+
+async function checkPage(context, path, viewportLabel) {
+  const page = await context.newPage();
+  const label = viewportLabel + " " + path;
+  watch(page, label);
+  const response = await page.goto(base + path, { waitUntil: "domcontentloaded", timeout: 45000 });
+  assert.equal(response?.status(), 200, label + " must return HTTP 200");
+  await page.locator("main").waitFor({ state: "visible", timeout: 15000 });
+  const layout = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+    title: document.title,
+    main: Boolean(document.querySelector("main"))
+  }));
+  assert.ok(layout.main, label + " must expose main content");
+  assert.ok(layout.scrollWidth <= layout.width + 1, label + " must not have horizontal page overflow: " + JSON.stringify(layout));
+  const violations = await page.evaluate(() => window.__zeroCspViolations);
+  assert.deepEqual(violations, [], label + " must not emit CSP violations");
+  await page.close();
+}
+
+async function makePng(page, width, height) {
+  const dataUrl = await page.evaluate(({ width, height }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    const gradient = context.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, "#172033");
+    gradient.addColorStop(1, "#b6f36a");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, width, height);
+    const result = canvas.toDataURL("image/png");
+    canvas.width = 1;
+    canvas.height = 1;
+    return result;
+  }, { width, height });
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
+}
+
+async function makeSolidPng(page, width, height) {
+  const dataUrl = await page.evaluate(({ width, height }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#334455";
+    context.fillRect(0, 0, width, height);
+    const result = canvas.toDataURL("image/png");
+    canvas.width = 1;
+    canvas.height = 1;
+    return result;
+  }, { width, height });
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
+}
+
+async function makeWebm(page) {
+  return page.evaluate(async () => {
+    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
+      throw new Error("Chromium does not expose MediaRecorder/canvas captureStream");
+    }
+    const mimeType = ["video/webm;codecs=vp8", "video/webm"].find((type) => MediaRecorder.isTypeSupported(type));
+    if (!mimeType) throw new Error("No supported WebM MediaRecorder codec");
+    const canvas = document.createElement("canvas");
+    canvas.width = 1920;
+    canvas.height = 1080;
+    const context = canvas.getContext("2d");
+    const stream = canvas.captureStream(12);
+    const recorder = new MediaRecorder(stream, { mimeType });
+    const chunks = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data?.size) chunks.push(event.data);
+    };
+    const stopped = new Promise((resolve, reject) => {
+      recorder.onerror = (event) => reject(event.error || new Error("MediaRecorder failed"));
+      recorder.onstop = resolve;
+    });
+    recorder.start(200);
+    for (let frame = 0; frame < 36; frame++) {
+      context.fillStyle = frame % 2 ? "#b6f36a" : "#202638";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = "#ffffff";
+      context.fillRect(frame * 90, 300, 320, 240);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    recorder.stop();
+    await stopped;
+    stream.getTracks().forEach((track) => track.stop());
+    canvas.width = 1;
+    canvas.height = 1;
+    const blob = new Blob(chunks, { type: mimeType });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return { base64: btoa(binary), size: blob.size, mimeType };
+  });
+}
+
+try {
+  // Desktop navigation, rendering, and responsive shell.
+  for (const path of ["/", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"]) {
+    await checkPage(desktop, path, "desktop-1366x768");
+  }
+
+  // Image Studio with a real 12 MP synthetic PNG, edit history, export, and replacement.
+  const imagePage = await desktop.newPage();
+  watch(imagePage, "desktop-image-studio");
+  const imageResponse = await imagePage.goto(base + "/editor.html", { waitUntil: "domcontentloaded", timeout: 45000 });
+  assert.equal(imageResponse?.status(), 200);
+  const largePng = await makePng(imagePage, 4000, 3000);
+  const smallPng = await makePng(imagePage, 128, 96);
+  const rssBeforeImage = chromiumRssMiB();
+  const pssBeforeImage = chromiumPssMiB();
+  let imagePeakRss = rssBeforeImage ?? 0;
+  let imagePeakPss = pssBeforeImage;
+  const imageSampler = setInterval(() => {
+    imagePeakRss = Math.max(imagePeakRss, chromiumRssMiB() ?? 0);
+  }, 75);
+  const imagePssSampler = setInterval(() => {
+    const sample = chromiumPssMiB();
+    if (sample !== null) imagePeakPss = Math.max(imagePeakPss ?? 0, sample);
+  }, 250);
+  try {
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-synthetic-12mp.png",
+      mimeType: "image/png",
+      buffer: largePng
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      const dimensions = document.querySelector("#canvasDimensions")?.textContent;
+      return canvas && !canvas.hidden && canvas.width <= 2048 && canvas.height <= 2048 &&
+        dimensions === "4000 × 3000 px";
+    }, null, { timeout: 30000 });
+    const previewBudget = await imagePage.locator("#preview").evaluate((canvas) => ({
+      width: canvas.width, height: canvas.height, pixels: canvas.width * canvas.height
+    }));
+    assert.deepEqual(previewBudget, { width: 2048, height: 1536, pixels: 3145728 },
+      "12 MP source should use a 3.15 MP maximum preview bitmap");
+    await imagePage.locator("#brightness").evaluate((input) => {
+      input.value = "115";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await imagePage.locator("#undo").click();
+    await imagePage.locator("#redo").click();
+    await imagePage.locator("#exportSize").selectOption("2048");
+    const [imageDownload] = await Promise.all([
+      imagePage.waitForEvent("download", { timeout: 30000 }),
+      imagePage.locator("#download").click()
+    ]);
+    const imageDownloadPath = await imageDownload.path();
+    assert.ok(imageDownloadPath && (await stat(imageDownloadPath)).size > 0, "Image Studio export must create a non-empty file");
+    const exportedImage = await readFile(imageDownloadPath);
+    assert.deepEqual(
+      { width: exportedImage.readUInt32BE(16), height: exportedImage.readUInt32BE(20) },
+      { width: 2048, height: 1536 },
+      "Image export must honor the selected 2048 px maximum edge"
+    );
+    const dimensions = await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
+    assert.deepEqual(dimensions, { width: 2048, height: 1536 });
+    await imagePage.locator("#cropRatio").selectOption("0.5625");
+    const verticalCrop = await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
+    assert.deepEqual(verticalCrop, { width: 1152, height: 2048 }, "9:16 social crop must preserve the vertical aspect ratio within the preview budget");
+    await imagePage.locator("#undo").click();
+    assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 2048, height: 1536 });
+    await imagePage.locator("#redo").click();
+    assert.deepEqual(await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height })), { width: 1152, height: 2048 });
+    const cropPixel = () => imagePage.locator("#preview").evaluate((canvas) => {
+      const context = canvas.getContext("2d");
+      return Array.from(context.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data);
+    });
+    const luma = ([red, green, blue]) => 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    const centeredCropPixel = await cropPixel();
+    const setCropPosition = (value) => imagePage.locator("#cropX").evaluate((input, next) => {
+      input.value = String(next);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, value);
+    await setCropPosition(0);
+    const leftCropPixel = await cropPixel();
+    const cropProbe = {
+      selectedPosition: await imagePage.locator("#cropX").inputValue(),
+      centerLuma: luma(centeredCropPixel),
+      leftLuma: luma(leftCropPixel)
+    };
+    console.log(JSON.stringify({ check: "image-crop-position-probe", ...cropProbe }));
+    assert.ok(cropProbe.leftLuma < cropProbe.centerLuma,
+      "horizontal crop position 0 must select the left side of the source image: " + JSON.stringify(cropProbe));
+    await imagePage.locator("#undo").click();
+    assert.equal(await imagePage.locator("#cropX").inputValue(), "50",
+      "undo restores the centered crop position");
+    await imagePage.locator("#redo").click();
+    assert.equal(await imagePage.locator("#cropX").inputValue(), "0",
+      "redo restores the left crop position");
+    await setCropPosition(100);
+    const rightCropPixel = await cropPixel();
+    assert.ok(luma(rightCropPixel) > luma(leftCropPixel),
+      "horizontal crop position 100 must select the right side of the source image");
+    await imagePage.waitForTimeout(250);
+    const pssAfterImageExport = chromiumPssMiB();
+    const heapAfterLargeImage = await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null);
+    console.log(JSON.stringify({
+      check: "image-12mp-import-edit-undo-redo-export",
+      previewBitmap: previewBudget,
+      cropPositionLuma: { left: luma(leftCropPixel), center: luma(centeredCropPixel), right: luma(rightCropPixel) },
+      inputBytes: largePng.length,
+      exportBytes: (await stat(imageDownloadPath)).size,
+      chromiumRssBeforeMiB: rssBeforeImage,
+      chromiumRssPeakMiB: imagePeakRss,
+      chromiumPssBeforeMiB: pssBeforeImage,
+      chromiumPssPeakMiB: imagePeakPss,
+      chromiumPssAfterExportMiB: pssAfterImageExport,
+      jsHeapAfterImportBytes: heapAfterLargeImage
+    }));
+    const transparentPngBase64 = await imagePage.evaluate(async () => {
+      const source = document.createElement("canvas");
+      source.width = 64;
+      source.height = 64;
+      const blob = await new Promise((resolve, reject) => {
+        source.toBlob(value => value ? resolve(value) : reject(new Error("Transparent PNG fixture encoding failed")), "image/png");
+      });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      return btoa(binary);
+    });
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-transparent-background.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(transparentPngBase64, "base64")
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width === 64 && canvas.height === 64;
+    }, null, { timeout: 30000 });
+    await imagePage.locator("#exportFormat").selectOption("image/jpeg");
+    await imagePage.locator("#jpegBackground").evaluate(input => {
+      input.value = "#ff0000";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.equal(await imagePage.locator("#jpegBackgroundField").isVisible(), true,
+      "JPEG background color control must be visible only for JPEG export");
+    const jpegPickerStyle = await imagePage.locator("#jpegBackground").evaluate(input => {
+      const style = getComputedStyle(input);
+      return { display: style.display, width: style.width, minHeight: style.minHeight };
+    });
+    assert.equal(jpegPickerStyle.display, "block");
+    assert.ok(parseFloat(jpegPickerStyle.width) > 200 && parseFloat(jpegPickerStyle.minHeight) >= 38,
+      "JPEG color picker must use the full-width editor control style: " + JSON.stringify(jpegPickerStyle));
+    const [jpegBackgroundDownload] = await Promise.all([
+      imagePage.waitForEvent("download", { timeout: 30000 }),
+      imagePage.locator("#download").click()
+    ]);
+    const jpegBackgroundPath = await jpegBackgroundDownload.path();
+    assert.ok(jpegBackgroundPath && (await stat(jpegBackgroundPath)).size > 0,
+      "custom JPEG background export must create a non-empty file");
+    const jpegBackgroundPixel = await imagePage.evaluate(async base64 => {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(bitmap, 0, 0);
+      const pixel = [...context.getImageData(0, 0, 1, 1).data];
+      bitmap.close();
+      return { width: canvas.width, height: canvas.height, pixel };
+    }, (await readFile(jpegBackgroundPath)).toString("base64"));
+    assert.ok(jpegBackgroundPixel.pixel[0] > 220 && jpegBackgroundPixel.pixel[1] < 40 &&
+      jpegBackgroundPixel.pixel[2] < 40, "transparent source pixels must use the selected red JPEG background: " + JSON.stringify(jpegBackgroundPixel));
+    console.log(JSON.stringify({ check: "image-jpeg-custom-background-export", ...jpegBackgroundPixel }));
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-synthetic-small.png",
+      mimeType: "image/png",
+      buffer: smallPng
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
+    }, null, { timeout: 30000 });
+    await imagePage.waitForTimeout(1200);
+    console.log(JSON.stringify({
+      check: "image-large-to-small-source-replacement",
+      chromiumRssAfterReplacementMiB: chromiumRssMiB(),
+      chromiumPssAfterReplacementMiB: chromiumPssMiB(),
+      jsHeapAfterReplacementBytes: await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null)
+    }));
+    const repeatedImagePss = [];
+    for (let cycle = 1; cycle <= 3; cycle++) {
+      await imagePage.locator("#photo").setInputFiles({
+        name: "zero-repeat-" + cycle + "-12mp.png",
+        mimeType: "image/png",
+        buffer: largePng
+      });
+      await imagePage.waitForFunction(() => {
+        const canvas = document.querySelector("#preview");
+        return canvas && !canvas.hidden && canvas.width === 2048 && canvas.height === 1536;
+      }, null, { timeout: 30000 });
+      await imagePage.locator("#brightness").evaluate(input => {
+        input.value = "105";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await imagePage.locator("#photo").setInputFiles({
+        name: "zero-repeat-small-" + cycle + ".png",
+        mimeType: "image/png",
+        buffer: smallPng
+      });
+      await imagePage.waitForFunction(() => {
+        const canvas = document.querySelector("#preview");
+        return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
+      }, null, { timeout: 30000 });
+      await imagePage.waitForTimeout(700);
+      repeatedImagePss.push({ cycle, rssMiB: chromiumRssMiB(), pssMiB: chromiumPssMiB(),
+        heapBytes: await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null) });
+    }
+    console.log(JSON.stringify({ check: "image-three-repeat-import-edit-replace-cycles", samples: repeatedImagePss }));
+    const nearLimitPng = await makeSolidPng(imagePage, 6324, 6324);
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-near-40mp.png", mimeType: "image/png", buffer: nearLimitPng
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width <= 2048 && canvas.height <= 2048;
+    }, null, { timeout: 45000 });
+    console.log(JSON.stringify({ check: "image-near-40mp-accepted", sourcePixels: 6324 * 6324,
+      inputBytes: nearLimitPng.length, preview: await imagePage.locator("#preview").evaluate(c => ({width:c.width,height:c.height})),
+      rssMiB: chromiumRssMiB(), pssMiB: chromiumPssMiB() }));
+    const overPixelLimitPng = await makeSolidPng(imagePage, 6325, 6325);
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-over-40mp.png", mimeType: "image/png", buffer: overPixelLimitPng
+    });
+    await imagePage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("maksimal 40 megapiksel"));
+    assert.equal(await imagePage.locator("#preview").isVisible(), false,
+      "images above 40 MP must be rejected without retaining the previous preview");
+    console.log(JSON.stringify({ check: "image-over-40mp-rejected", sourcePixels: 6325 * 6325, inputBytes: overPixelLimitPng.length }));
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-recovery-small-before-30mb.png", mimeType: "image/png", buffer: smallPng
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
+    }, null, { timeout: 30000 });
+    const exactLimitImage = Buffer.concat([smallPng, Buffer.alloc(30 * 1024 * 1024 - smallPng.length)]);
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-exactly-30mb.png", mimeType: "image/png", buffer: exactLimitImage
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
+    }, null, { timeout: 30000 });
+    assert.equal(exactLimitImage.length, 30 * 1024 * 1024);
+    console.log(JSON.stringify({ check: "image-exactly-30mb-accepted", fileBytes: exactLimitImage.length }));
+    const oversizedImage = Buffer.alloc(30 * 1024 * 1024 + 1);
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-over-30mb.png", mimeType: "image/png", buffer: oversizedImage
+    });
+    await imagePage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melebihi batas 30 MB"));
+    assert.equal(await imagePage.locator("#preview").isVisible(), true,
+      "over-30 MB replacement must be rejected while preserving the current valid preview");
+    console.log(JSON.stringify({ check: "image-over-30mb-rejected", fileBytes: oversizedImage.length }));
+    assert.equal(await imagePage.locator("#preview").isVisible(), true,
+      "Image Studio must preserve the valid preview and remain usable after rejecting an oversized replacement");
+    await imagePage.locator("#brightness").evaluate(input => {
+      input.value = "110";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.equal(await imagePage.locator("#undo").isEnabled(), true,
+      "Image Studio edit history must remain usable after rejecting an oversized replacement");
+  } finally {
+    clearInterval(imageSampler);
+    clearInterval(imagePssSampler);
+  }
+  assert.deepEqual(await imagePage.evaluate(() => window.__zeroCspViolations), [], "Image Studio must not emit CSP violations");
+  await imagePage.close();
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  console.log(JSON.stringify({ check: "image-page-closed-memory-sample", chromiumRssAfterCloseMiB: chromiumRssMiB(), chromiumPssAfterCloseMiB: chromiumPssMiB() }));
+
+  // Video Studio with a browser-generated 1080p WebM file, trim, and real MediaRecorder export.
+  const videoPage = await desktop.newPage();
+  watch(videoPage, "desktop-video-studio");
+  const videoResponse = await videoPage.goto(base + "/video-editor.html", { waitUntil: "domcontentloaded", timeout: 45000 });
+  assert.equal(videoResponse?.status(), 200);
+  const webm = await makeWebm(videoPage);
+  assert.ok(webm.size > 0, "Synthetic WebM source must contain media bytes");
+  const mediaTempDir = await mkdtemp(join(tmpdir(), "zero-browser-media-"));
+  const rawWebmPath = join(mediaTempDir, "recorded.webm");
+  const finiteWebmPath = join(mediaTempDir, "recorded-with-duration.webm");
+  await writeFile(rawWebmPath, Buffer.from(webm.base64, "base64"));
+  const ffmpegPath = execFileSync("which", ["ffmpeg"], { encoding: "utf8" }).trim();
+  assert.ok(ffmpegPath, "Playwright FFmpeg binary must be installed");
+  execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-y", "-i", rawWebmPath, "-c", "copy", finiteWebmPath], { stdio: "pipe" });
+  const finiteWebm = await readFile(finiteWebmPath);
+  assert.ok(finiteWebm.length > 0, "Remuxed WebM must contain media bytes and duration metadata");
+  const longWebmPath = join(mediaTempDir, "synthetic-60s.webm");
+  execFileSync(ffmpegPath, [
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-f", "lavfi", "-i", "color=c=#263044:s=640x360:r=10",
+    "-t", "60", "-an", "-c:v", "libvpx", "-deadline", "realtime",
+    "-cpu-used", "8", "-b:v", "180k", longWebmPath
+  ], { stdio: "pipe" });
+  const longWebm = await readFile(longWebmPath);
+  assert.ok(longWebm.length > 0, "60-second synthetic WebM must be generated");
+  const rssBeforeVideo = chromiumRssMiB();
+  const pssBeforeVideo = chromiumPssMiB();
+  let videoPeakRss = rssBeforeVideo ?? 0;
+  let videoPeakPss = pssBeforeVideo;
+  const videoSampler = setInterval(() => {
+    videoPeakRss = Math.max(videoPeakRss, chromiumRssMiB() ?? 0);
+  }, 75);
+  const videoPssSampler = setInterval(() => {
+    const sample = chromiumPssMiB();
+    if (sample !== null) videoPeakPss = Math.max(videoPeakPss ?? 0, sample);
+  }, 250);
+  try {
+    await videoPage.locator("#videoFile").setInputFiles({
+      name: "zero-synthetic-1080p.webm",
+      mimeType: "video/webm",
+      buffer: finiteWebm
+    });
+    try {
+      await videoPage.waitForFunction(() => {
+        const video = document.querySelector("#preview");
+        return video && !video.hidden && Number.isFinite(video.duration) && video.duration > 0.5;
+      }, null, { timeout: 30000 });
+    } catch (error) {
+      const diagnostic = await videoPage.evaluate(() => {
+        const video = document.querySelector("#preview");
+        return {
+          hidden: video?.hidden,
+          duration: video?.duration,
+          readyState: video?.readyState,
+          networkState: video?.networkState,
+          errorCode: video?.error?.code ?? null,
+          errorMessage: video?.error?.message ?? null,
+          status: document.querySelector("#status")?.textContent,
+          source: video?.currentSrc || video?.src,
+          cspViolations: window.__zeroCspViolations
+        };
+      });
+      throw new Error("Video metadata did not become ready: " + JSON.stringify(diagnostic) + "; " + error.message);
+    }
+    const duration = await videoPage.locator("#preview").evaluate((video) => video.duration);
+    console.log(JSON.stringify({ check: "video-fixture-duration", durationSeconds: duration }));
+    assert.ok(duration > 0.8, "synthetic source must be long enough to test two playhead trim points");
+    await videoPage.locator("#playbackRate").selectOption("1.5");
+    assert.equal(await videoPage.locator("#preview").evaluate(video => video.playbackRate), 1.5,
+      "playback speed selector must update the local preview rate");
+    await videoPage.locator("#playbackRate").selectOption("1");
+    assert.equal(await videoPage.locator("#preview").evaluate(video => video.playbackRate), 1,
+      "normal playback speed must be restored before the trim setup");
+    const seekVideo = (target) => videoPage.locator("#preview").evaluate((video, time) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Video seek timed out at " + time)), 10000);
+      video.addEventListener("seeked", () => { clearTimeout(timer); resolve(); }, { once: true });
+      video.currentTime = time;
+    }), target);
+    await seekVideo(0.25);
+    await videoPage.locator("#setStartFromPlayhead").click();
+    assert.equal(await videoPage.locator("#startExact").inputValue(), "0.25");
+    await seekVideo(0.75);
+    await videoPage.locator("#setEndFromPlayhead").click();
+    assert.equal(await videoPage.locator("#endExact").inputValue(), "0.75");
+    const clipText = await videoPage.locator("#clipDuration").textContent();
+    assert.match(clipText || "", /Durasi klip: 0\.50 detik/);
+    await seekVideo(0);
+    await videoPage.locator("#startExact").fill("0.01");
+    await videoPage.locator("#endExact").fill("0.75");
+    const preciseClipText = await videoPage.locator("#clipDuration").textContent();
+    assert.match(preciseClipText || "", /Durasi klip: 0\.74 detik/);
+    const seekedAt = videoPage.locator("#preview").evaluate((video) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Export did not seek to the 10 ms trim boundary")), 5000);
+      video.addEventListener("seeked", () => { clearTimeout(timer); resolve(video.currentTime); }, { once: true });
+    }));
+    await videoPage.locator("#playbackRate").selectOption("1.5");
+    const videoDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
+    await videoPage.locator("#export").click();
+    assert.equal(await videoPage.locator("#playbackRate").isDisabled(), true,
+      "playback speed must lock while the export stream is being captured");
+    const actualSeekTime = await seekedAt;
+    assert.ok(Math.abs(actualSeekTime - 0.01) <= 0.005, "Video export must seek to the requested 0.01-second start, not silently begin at zero");
+    const videoDownload = await videoDownloadPromise;
+    assert.equal(await videoPage.locator("#playbackRate").isEnabled(), true,
+      "playback speed control must unlock after export completes");
+    const videoDownloadPath = await videoDownload.path();
+    assert.ok(videoDownloadPath && (await stat(videoDownloadPath)).size > 0, "Video Studio export must create a non-empty WebM file");
+    const exportedVideo = await readFile(videoDownloadPath);
+    assert.deepEqual([...exportedVideo.subarray(0, 4)], [0x1a, 0x45, 0xdf, 0xa3], "Video export must be a valid EBML/WebM container");
+    const exportedMetadata = await videoPage.evaluate(async (base64) => {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "video/webm" });
+      const url = URL.createObjectURL(blob);
+      const probe = document.createElement("video");
+      probe.preload = "metadata";
+      try {
+        return await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("Exported WebM metadata timed out")), 10000);
+          probe.onloadedmetadata = () => {
+            clearTimeout(timer);
+            resolve({ duration: probe.duration, readyState: probe.readyState });
+          };
+          probe.onerror = () => {
+            clearTimeout(timer);
+            reject(new Error("Exported WebM metadata could not be decoded"));
+          };
+          probe.src = url;
+        });
+      } finally {
+        probe.pause();
+        probe.removeAttribute("src");
+        probe.load();
+        URL.revokeObjectURL(url);
+      }
+    }, exportedVideo.toString("base64"));
+    assert.ok(Number.isFinite(exportedMetadata.duration) && exportedMetadata.duration > 0.35 && exportedMetadata.duration < 0.8,
+      "exported WebM must expose a finite duration shortened by the selected 1.5× playback speed");
+    await videoPage.locator("#videoFile").setInputFiles({
+      name: "zero-synthetic-60s.webm", mimeType: "video/webm", buffer: longWebm
+    });
+    await videoPage.waitForFunction(() => {
+      const video = document.querySelector("#preview");
+      return video && !video.hidden && Number.isFinite(video.duration) && video.duration >= 59.5;
+    }, null, { timeout: 45000 });
+    const longDuration = await videoPage.locator("#preview").evaluate(video => video.duration);
+    for (const [id, value] of [["startExact", "0.00"], ["endExact", "1.00"]]) {
+      await videoPage.locator("#" + id).evaluate((input, next) => {
+        input.value = next;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }, value);
+    }
+    const longClipDurationText = await videoPage.locator("#clipDuration").textContent();
+    console.log(JSON.stringify({ check: "video-60s-trim-range", start: await videoPage.locator("#startExact").inputValue(),
+      end: await videoPage.locator("#endExact").inputValue(), clipDuration: longClipDurationText }));
+    assert.match(longClipDurationText || "", /Durasi klip: 1\.00 detik/);
+    console.log(JSON.stringify({ check: "video-60s-source-metadata-trim", durationSeconds: longDuration, inputBytes: longWebm.length }));
+    const [longDownload] = await Promise.all([
+      videoPage.waitForEvent("download", { timeout: 45000 }),
+      videoPage.locator("#export").click()
+    ]);
+    const longExportPath = await longDownload.path();
+    assert.ok(longExportPath && (await stat(longExportPath)).size > 0,
+      "60-second source with a 1-second trim must export successfully");
+    console.log(JSON.stringify({ check: "video-long-source-one-second-export", outputBytes: (await stat(longExportPath)).size }));
+    console.log(JSON.stringify({
+      check: "video-1080p-preview-trim-export",
+      inputBytes: finiteWebm.length,
+      originalMediaRecorderBytes: webm.size,
+      inputDurationSeconds: Number(duration.toFixed(2)),
+      exportBytes: (await stat(videoDownloadPath)).size,
+      exportedDurationSeconds: exportedMetadata.duration,
+      chromiumRssBeforeMiB: rssBeforeVideo,
+      chromiumRssPeakMiB: videoPeakRss,
+      chromiumPssBeforeMiB: pssBeforeVideo,
+      chromiumPssPeakMiB: videoPeakPss
+    }));
+  } finally {
+    clearInterval(videoSampler);
+    clearInterval(videoPssSampler);
+  }
+  const oversizedVideoPath = join(mediaTempDir, "zero-over-200mb.webm");
+  const oversizedVideoBytes = 200 * 1024 * 1024 + 1;
+  await writeFile(oversizedVideoPath, Buffer.alloc(0));
+  await truncate(oversizedVideoPath, oversizedVideoBytes);
+  await videoPage.locator("#videoFile").setInputFiles(oversizedVideoPath);
+  await videoPage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melebihi batas awal 200 MB"));
+  assert.equal(await videoPage.locator("#preview").isVisible(), true,
+    "rejecting an oversized replacement must preserve the already-loaded video preview");
+  console.log(JSON.stringify({ check: "video-over-200mb-rejected-with-current-source-preserved", fileBytes: (await stat(oversizedVideoPath)).size }));
+  await videoPage.locator("#reset").click();
+  assert.equal(await videoPage.locator("#export").isEnabled(), true,
+    "Video Studio controls must remain usable after oversized-file rejection");
+  const failurePage = await desktop.newPage();
+  await failurePage.addInitScript(() => {
+    Object.defineProperty(window, "MediaRecorder", {
+      configurable: true,
+      value: class {
+        static isTypeSupported() { return true; }
+        constructor() { throw new Error("synthetic recorder constructor failure"); }
+      }
+    });
+  });
+  watch(failurePage, "video-export-failure-recovery");
+  await failurePage.goto(base + "/video-editor.html", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await failurePage.locator("#videoFile").setInputFiles({
+    name: "zero-failure-recovery.webm", mimeType: "video/webm", buffer: finiteWebm
+  });
+  await failurePage.waitForFunction(() => {
+    const video = document.querySelector("#preview");
+    return video && !video.hidden && Number.isFinite(video.duration) && video.duration > 0.5;
+  }, null, { timeout: 30000 });
+  await failurePage.locator("#export").click();
+  await failurePage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("synthetic recorder constructor failure"));
+  assert.equal(await failurePage.locator("#export").isEnabled(), true,
+    "export control must unlock after a failed recorder constructor");
+  assert.equal(await failurePage.locator("#preview").isVisible(), true,
+    "source preview must remain available after export failure");
+  await failurePage.locator("#reset").click();
+  assert.equal(await failurePage.locator("#reset").isEnabled(), true,
+    "editor controls must recover after export failure");
+  assert.deepEqual(await failurePage.evaluate(() => window.__zeroCspViolations), [],
+    "export failure recovery must not emit CSP violations");
+  console.log(JSON.stringify({ check: "video-export-failure-recovery", status: await failurePage.locator("#status").textContent(),
+    exportEnabled: await failurePage.locator("#export").isEnabled(), sourcePreviewVisible: await failurePage.locator("#preview").isVisible() }));
+  await failurePage.close();
+  assert.deepEqual(await videoPage.evaluate(() => window.__zeroCspViolations), [], "Video Studio must not emit CSP violations");
+  await videoPage.close();
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  console.log(JSON.stringify({ check: "video-page-closed-memory-sample", chromiumRssAfterCloseMiB: chromiumRssMiB(), chromiumPssAfterCloseMiB: chromiumPssMiB() }));
+
+  // Mobile emulation at two common phone widths.
+  for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
+    const mobile = await browser.newContext({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    for (const path of ["/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"]) {
+      await checkPage(mobile, path, "mobile-" + viewport.width + "x" + viewport.height);
+    }
+    await mobile.close();
+  }
+
+  assert.deepEqual(failures, [], "No uncaught JavaScript errors should occur: " + failures.join("; "));
+  console.log("PASS Chromium desktop/mobile browser QA, synthetic large-media import/edit/export, CSP runtime checks, and RSS sampling.");
+} finally {
+  await desktop.close();
+  await browser.close();
+}

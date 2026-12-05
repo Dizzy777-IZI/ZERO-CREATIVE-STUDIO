@@ -4,33 +4,264 @@ import { Script } from "node:vm";
 import { test } from "node:test";
 
 const html = await readFile(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
+function extractInlineScript(markup) {
+  const lower = markup.toLowerCase();
+  const opening = lower.indexOf("<script>");
+  if (opening < 0) return null;
+  const contentStart = opening + "<script>".length;
+  const closing = lower.indexOf("</script>", contentStart);
+  return closing < 0 ? null : markup.slice(contentStart, closing);
+}
+
+function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/png", size: 128 }, blobTypeOverride = null) {
+  const ids = [
+    "photo", "preview", "empty", "controls", "status", "filterSupport",
+    "brightness", "brightnessValue", "contrast", "contrastValue",
+    "saturation", "saturationValue", "cropRatio", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+  ];
+  const elements = Object.fromEntries(ids.map((id) => [id, {
+    id,
+    hidden: false,
+    disabled: false,
+    value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : ["cropX", "cropY"].includes(id) ? "50" : "",
+    files: [],
+    textContent: "",
+    listeners: {},
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    addEventListener(type, callback) { this.listeners[type] = callback; }
+  }]));
+  elements.compareOriginal.attributes["aria-pressed"] = "false";
+  elements.exportFormat.value = "image/png";
+  elements.exportSize.value = "original";
+  elements.exportDimensions.textContent = "—";
+  elements.exportQuality.value = "90";
+  elements.exportQualityField.hidden = true;
+  elements.jpegBackground.value = "#ffffff";
+  elements.jpegBackgroundField.hidden = true;
+  let drawCalls = 0;
+  const downloads = [];
+  const exportCalls = [];
+  const exportDrawCalls = [];
+  const exportFillCalls = [];
+  const createdExportCanvases = [];
+  const scales = [];
+  const translations = [];
+  const context = {
+    save() {},
+    restore() {},
+    translate(x, y) { translations.push([x, y]); },
+    rotate() {},
+    scale(x, y) { scales.push([x, y]); },
+    drawImage() { drawCalls += 1; }
+  };
+  if (supportsFilter) context.filter = "none";
+  elements.preview.getContext = () => context;
+  elements.preview.toBlob = (callback, type, quality) => { exportCalls.push({ type, quality, width: elements.preview.width, height: elements.preview.height }); callback({ size: 12, type: blobTypeOverride ?? type }); };
+  const createdUrls = [];
+  const revokedUrls = [];
+  const createdImages = [];
+  const fakeUrl = {
+    createObjectURL(file) { createdUrls.push(file); return "blob:local-photo-" + createdUrls.length; },
+    revokeObjectURL(url) { revokedUrls.push(url); }
+  };
+  class FakeImage {
+    constructor() {
+      const file = elements.photo.files[0] ?? initialFile;
+      this.naturalWidth = file.naturalWidth ?? 4;
+      this.naturalHeight = file.naturalHeight ?? 3;
+      createdImages.push(this);
+    }
+    set src(value) {
+      this.source = value;
+      if (value) this.onload?.();
+    }
+    removeAttribute(name) { if (name === "src") this.source = ""; }
+  }
+  const document = {
+    getElementById(id) { return elements[id]; },
+    createElement(tag) {
+      if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
+      if (tag === "canvas") {
+        const exportContext = { fillStyle: "#000000", save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect(...args) { exportFillCalls.push({ fillStyle: this.fillStyle, args }); }, drawImage(...args) { exportDrawCalls.push(args); } };
+        const exportCanvas = { width: 0, height: 0, getContext() { return exportContext; }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type: blobTypeOverride ?? type }); } };
+        createdExportCanvases.push(exportCanvas);
+        return exportCanvas;
+      }
+      throw new Error("Unexpected DOM element creation: " + tag);
+    }
+  };
+  const windowListeners = {};
+  const script = extractInlineScript(html);
+  assert.ok(script, "inline editor script exists");
+  new Script(script).runInNewContext({
+    document,
+    URL: fakeUrl,
+    Image: FakeImage,
+    window: { addEventListener(type, callback) { windowListeners[type] = callback; } },
+    setTimeout() {},
+    Date
+  });
+  elements.photo.files = [initialFile];
+  elements.photo.listeners.change();
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls };
+}
+
+test("photo editor test harness extracts the inline script without parsing HTML", () => {
+  assert.equal(extractInlineScript("<script>safe()</script>"), "safe()");
+  assert.equal(extractInlineScript("<div>safe()</div>"), null);
+  assert.equal(extractInlineScript("<script>safe()"), null);
+});
+
+test("photo editor rejects empty files before creating an object URL", () => {
+  const { elements, createdUrls, getDrawCalls } = runEditorWithCanvasFilter(true, { type: "image/png", size: 0 });
+  assert.equal(createdUrls.length, 0);
+  assert.equal(getDrawCalls(), 0);
+  assert.equal(elements.photo.value, "");
+  assert.equal(elements.status.textContent, "File foto kosong dan tidak dapat diproses.");
+});
+
+test("photo editor releases decoded images and canvas backing storage on replacement and unload", () => {
+  const { elements, createdImages, revokedUrls, windowListeners } = runEditorWithCanvasFilter(true);
+  const firstImage = createdImages[0];
+  assert.ok(firstImage.source, "initial image is decoded from a local object URL");
+
+  elements.photo.files = [{ type: "image/png", size: 128, naturalWidth: 128, naturalHeight: 96 }];
+  elements.photo.listeners.change();
+  assert.equal(firstImage.source, "", "replaced image source is cleared");
+  assert.equal(firstImage.onload, null);
+  assert.equal(firstImage.onerror, null);
+  assert.ok(revokedUrls.includes("blob:local-photo-1"), "replaced object URL is revoked");
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 128, height: 96 });
+
+  const activeImage = createdImages[1];
+  windowListeners.beforeunload();
+  assert.equal(activeImage.source, "", "active image source is cleared on page exit");
+  assert.equal(activeImage.onload, null);
+  assert.equal(activeImage.onerror, null);
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1, height: 1 });
+});
 
 test("photo editor exposes local image input and supported formats", () => {
   assert.match(html, /type="file" accept="image\/jpeg,image\/png,image\/webp,image\/avif"/);
   assert.match(html, /MAX_BYTES=30\*1024\*1024/);
   assert.match(html, /MAX_PIXELS=40_000_000/);
+  assert.match(html, /MAX_PREVIEW_EDGE=2048/);
+  assert.match(html, /Pratinjau dibatasi hingga 2048 px untuk menghemat memori/);
+  assert.match(html, /option value="1">Square/);
+  assert.match(html, /option value="0\.8">Portrait/);
+  assert.match(html, /option value="1\.7777777778">Landscape/);
   assert.match(html, /URL\.createObjectURL\(file\)/);
 });
 
+test("photo editor crops a 9:16 TikTok/Reels frame and supports undo/redo", () => {
+  assert.match(html, /option value="0\.5625">TikTok \/ Reels · 9:16/);
+  const { elements, exportCalls, createdExportCanvases } = runEditorWithCanvasFilter(true, { type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000 });
+  elements.cropRatio.value = "0.5625";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1152, height: 2048 });
+  assert.equal(elements.undo.disabled, false, "the crop is recorded in edit history");
+  elements.undo.listeners.click();
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 2048, height: 1536 });
+  elements.redo.listeners.click();
+  assert.deepEqual({ width: elements.preview.width, height: elements.preview.height }, { width: 1152, height: 2048 });
+  elements.exportSize.value = "2048";
+  elements.download.listeners.click();
+  assert.deepEqual(exportCalls.at(-1), { type: "image/png", quality: undefined, width: 1152, height: 2048 });
+  assert.deepEqual({ width: createdExportCanvases[0].width, height: createdExportCanvases[0].height }, { width: 1, height: 1 }, "temporary export canvas bitmap is released after Blob creation");
+});
+
+test("large image preview is capped while full-resolution export is rendered from the decoded source", () => {
+  const { elements, exportCalls, exportDrawCalls, createdExportCanvases, createdImages } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  assert.deepEqual(
+    { width: elements.preview.width, height: elements.preview.height },
+    { width: 2048, height: 1536 },
+    "the preview bitmap stays within the 2048 px long-edge budget"
+  );
+  assert.equal(elements.canvasDimensions.textContent, "4000 × 3000 px",
+    "the UI continues to report the full source dimensions");
+  assert.equal(elements.exportDimensions.textContent, "4000 × 3000 px",
+    "the original-resolution export remains available");
+  elements.download.listeners.click();
+  assert.deepEqual(
+    [exportCalls.at(-1).width, exportCalls.at(-1).height],
+    [4000, 3000],
+    "original export is rendered at full source resolution"
+  );
+  assert.equal(exportDrawCalls[0][0], createdImages[0],
+    "export draws from the decoded original instead of enlarging the reduced preview");
+  assert.deepEqual(
+    { width: createdExportCanvases[0].width, height: createdExportCanvases[0].height },
+    { width: 1, height: 1 },
+    "the full-resolution temporary export canvas is released after encoding"
+  );
+});
+
+test("photo editor adjusts crop position and preserves it through undo/redo", () => {
+  const { elements, translations } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  elements.cropRatio.value = "0.5625";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.cropPositionControls.hidden, false, "crop position controls appear for an active crop");
+  assert.equal(elements.cropX.disabled, false, "horizontal crop movement is available for a wide source");
+  assert.equal(elements.cropY.disabled, true, "vertical movement is disabled when the crop already spans the full height");
+  const centered = translations.at(-1)[0];
+  assert.equal(elements.cropX.value, "50");
+  elements.cropX.value = "0";
+  elements.cropX.listeners.input();
+  assert.ok(translations.at(-1)[0] > centered, "position 0 selects the left edge by shifting the source right");
+  elements.cropX.listeners.change();
+  elements.undo.listeners.click();
+  assert.equal(elements.cropX.value, "50", "undo restores the centered crop");
+  assert.ok(Math.abs(translations.at(-1)[0] - centered) < 0.01);
+  elements.redo.listeners.click();
+  assert.equal(elements.cropX.value, "0", "redo restores the selected crop position");
+  elements.cropX.value = "100";
+  elements.cropX.listeners.input();
+  assert.ok(translations.at(-1)[0] < centered, "position 100 selects the right edge");
+});
+
+test("photo editor enables vertical crop positioning when the crop removes image height", () => {
+  const { elements } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 3000, naturalHeight: 4000
+  });
+  elements.cropRatio.value = "1.7777777778";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.cropPositionControls.hidden, false);
+  assert.equal(elements.cropX.disabled, true);
+  assert.equal(elements.cropY.disabled, false);
+});
+
 test("photo editor includes non-destructive adjustments and guarded PNG export", () => {
-  for (const control of ["brightness", "contrast", "saturation", "rotate", "reset", "download"]) {
+  for (const control of ["brightness", "contrast", "saturation", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"]) {
     assert.match(html, new RegExp('id="' + control + '"'));
   }
-  assert.match(html, /canvas\.toBlob/);
+  assert.match(html, /\.toBlob/);
+  assert.match(html, /option value="image\/jpeg"/);
+  assert.match(html, /option value="image\/webp"/);
+  assert.match(html, /id="exportSize"/);
+  assert.match(html, /option value="2048">Maks\. 2048 px/);
+  assert.match(html, /function getExportDimensions\(\)/);
+  assert.match(html, /backgroundColor="#ffffff"/);
+  assert.match(html, /targetContext\.fillStyle=backgroundColor/);
   assert.match(html, /if\(!blob\|\|!blob\.size\)/);
   assert.match(html, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
 });
 
 test("photo editor ignores stale image loads and releases object URLs", () => {
-  assert.match(html, /let sourceImage=null,sourceUrl=null,rotation=0,loadSequence=0/);
+  assert.match(html, /let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,flipX=false,flipY=false,cropRatio="original",cropX=50,cropY=50,loadSequence=0/);
   assert.match(html, /sequence!==loadSequence\|\|sourceUrl!==url/);
   assert.match(html, /function releaseSource\(\)/);
   assert.match(html, /URL\.revokeObjectURL\(sourceUrl\)/);
   assert.match(html, /image\.onerror/);
-  assert.match(html, /if\(render\(\)\)announce\("Foto berhasil dibuka/);
+  assert.match(html, /if\(render\(\)\)announce\(supportsCanvasFilter\?/);
   assert.match(html, /return false/);
   assert.ok(html.indexOf("file.type))") < html.indexOf("const sequence=++loadSequence;"));
-  assert.ok(html.indexOf("let saved=false;") < html.indexOf("catch(error){if(saved)"));
+  assert.ok(html.indexOf("targetContext.save();") < html.indexOf("finally{targetContext.restore()}"), "preview and export contexts are restored even when drawing fails");
 });
 
 test("photo editor rejects invalid dimensions and does not upload media", () => {
@@ -42,9 +273,324 @@ test("photo editor rejects invalid dimensions and does not upload media", () => 
 });
 
 test("photo editor inline script parses and reports preview failures", () => {
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  const script = extractInlineScript(html);
   assert.ok(script, "inline editor script exists");
   assert.doesNotThrow(() => new Script(script));
   assert.match(script, /if\(render\(\)\)announce/);
   assert.match(script, /catch\(error\)/);
+});
+
+test("photo editor disables Canvas-filter controls when the browser lacks support", () => {
+  const { elements, context, getDrawCalls } = runEditorWithCanvasFilter(false);
+  for (const control of ["brightness", "contrast", "saturation"]) {
+    assert.equal(elements[control].disabled, true, control + " must be disabled without Canvas filters");
+  }
+  assert.equal(elements.filterSupport.hidden, false, "compatibility notice must be visible");
+  assert.equal(elements.preview.hidden, false, "local image preview must still render");
+  assert.match(elements.status.textContent, /tidak mendukung filter Canvas 2D/);
+  assert.equal("filter" in context, false, "unsupported filter property must not be assigned");
+  assert.equal(getDrawCalls(), 1, "unfiltered local preview remains available");
+});
+
+test("photo editor keeps adjustment controls enabled when Canvas filters are supported", () => {
+  const { elements, context, getDrawCalls } = runEditorWithCanvasFilter(true);
+  for (const control of ["brightness", "contrast", "saturation"]) {
+    assert.equal(elements[control].disabled, false, control + " should remain available");
+  }
+  assert.equal(elements.filterSupport.hidden, true, "compatibility notice stays hidden");
+  assert.equal(context.filter, "brightness(100%) contrast(100%) saturate(100%)");
+  assert.equal(getDrawCalls(), 1, "supported local preview renders once");
+});
+
+test("photo export always uses the edited frame while original comparison is active", () => {
+  const { elements, exportCalls } = runEditorWithCanvasFilter(true);
+  elements.rotate.listeners.click();
+  elements.compareOriginal.listeners.click();
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "true");
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).width, 3, "export keeps the edited rotated width");
+  assert.equal(exportCalls.at(-1).height, 4, "export keeps the edited rotated height");
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false", "export returns the preview to the edited state");
+});
+
+test("photo editor toggles between original and edited previews accessibly", () => {
+  const { elements, context, getDrawCalls } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false");
+
+  elements.rotate.listeners.click();
+  assert.equal(elements.preview.width, 3);
+  assert.equal(elements.preview.height, 4);
+  elements.compareOriginal.listeners.click();
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "true");
+  assert.equal(elements.compareOriginal.textContent, "Lihat hasil edit");
+  assert.equal(elements.preview.width, 4, "original preview uses the source width, not rotated dimensions");
+  assert.equal(elements.preview.height, 3, "original preview uses the source height, not rotated dimensions");
+  assert.equal(getDrawCalls(), 3, "original comparison draws the untouched source image");
+
+  elements.compareOriginal.listeners.click();
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false");
+  assert.equal(elements.compareOriginal.textContent, "Bandingkan asli");
+  assert.equal(elements.preview.width, 3, "returning to edited view restores the rotated width");
+  assert.equal(elements.preview.height, 4, "returning to edited view restores the rotated height");
+  assert.equal(getDrawCalls(), 4, "second toggle restores the edited canvas");
+  assert.equal(context.filter, "brightness(100%) contrast(100%) saturate(100%)");
+
+  elements.compareOriginal.listeners.click();
+  elements.brightness.value = "125";
+  elements.brightness.listeners.input();
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false",
+    "changing an adjustment exits original-only comparison");
+  assert.equal(elements.compareOriginal.textContent, "Bandingkan asli");
+});
+
+test("photo editor history supports undo, redo, reset, and keyboard shortcuts", () => {
+  const { elements, windowListeners } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.undo.disabled, true, "undo starts disabled");
+  assert.equal(elements.redo.disabled, true, "redo starts disabled");
+
+  elements.brightness.value = "125";
+  elements.brightness.listeners.input();
+  elements.brightness.listeners.change();
+  assert.equal(elements.undo.disabled, false, "committed adjustment can be undone");
+
+  elements.undo.listeners.click();
+  assert.equal(elements.brightness.value, "100");
+  assert.equal(elements.undo.disabled, true);
+  assert.equal(elements.redo.disabled, false);
+
+  elements.redo.listeners.click();
+  assert.equal(elements.brightness.value, "125");
+  assert.equal(elements.undo.disabled, false);
+  assert.equal(elements.redo.disabled, true);
+
+  let prevented = false;
+  windowListeners.keydown({
+    key: "z",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    target: { id: "brightness" },
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(prevented, true, "Ctrl/Cmd+Z is handled by the editor");
+  assert.equal(elements.brightness.value, "100");
+
+  windowListeners.keydown({
+    key: "y",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    target: { id: "brightness" },
+    preventDefault() {}
+  });
+  assert.equal(elements.brightness.value, "125", "Ctrl/Cmd+Y redoes the previous edit");
+
+  windowListeners.keydown({
+    key: "z",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    target: { id: "brightness" },
+    preventDefault() {}
+  });
+  assert.equal(elements.brightness.value, "100");
+
+  elements.contrast.value = "130";
+  elements.contrast.listeners.input();
+  elements.contrast.listeners.change();
+  assert.equal(elements.redo.disabled, true, "a new edit after undo discards the redo branch");
+
+  elements.rotate.listeners.click();
+  assert.equal(elements.preview.width, 3);
+  assert.equal(elements.preview.height, 4);
+
+  elements.reset.listeners.click();
+  assert.equal(elements.preview.width, 4);
+  assert.equal(elements.preview.height, 3);
+
+  windowListeners.keydown({
+    key: "z",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    target: { id: "reset" },
+    preventDefault() {}
+  });
+  assert.equal(elements.preview.width, 3, "Ctrl/Cmd+Z undoes the reset");
+  assert.equal(elements.preview.height, 4);
+
+  windowListeners.keydown({
+    key: "z",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: true,
+    altKey: false,
+    target: { id: "reset" },
+    preventDefault() {}
+  });
+  assert.equal(elements.preview.width, 4, "Ctrl/Cmd+Shift+Z redoes the reset");
+  assert.equal(elements.preview.height, 3);
+});
+
+test("photo editor applies centered crop presets and stores them in undo/redo history", () => {
+  const { elements } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.preview.width, 4);
+  assert.equal(elements.preview.height, 3);
+  elements.cropRatio.value = "1";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.preview.width, 3);
+  assert.equal(elements.preview.height, 3, "square crop uses the centered 3x3 region");
+  elements.undo.listeners.click();
+  assert.equal(elements.preview.width, 4, "undo restores original width");
+  assert.equal(elements.preview.height, 3, "undo restores original height");
+  elements.redo.listeners.click();
+  assert.equal(elements.preview.width, 3);
+  assert.equal(elements.preview.height, 3, "redo restores square crop");
+  elements.reset.listeners.click();
+  assert.equal(elements.cropRatio.value, "original");
+  assert.equal(elements.preview.width, 4);
+  assert.equal(elements.preview.height, 3);
+});
+
+test("photo editor reports live output dimensions for crop and original comparison", () => {
+  const { elements } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.canvasDimensions.textContent, "4 × 3 px");
+  elements.cropRatio.value = "1";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.canvasDimensions.textContent, "3 × 3 px");
+  elements.compareOriginal.listeners.click();
+  assert.equal(elements.canvasDimensions.textContent, "4 × 3 px · asli");
+  elements.compareOriginal.listeners.click();
+  assert.equal(elements.canvasDimensions.textContent, "3 × 3 px");
+});
+
+test("photo editor flips both axes and records them in undo/redo history", () => {
+  const { elements, scales } = runEditorWithCanvasFilter(true);
+  assert.deepEqual(scales.at(-1), [1, 1]);
+  elements.flipHorizontal.listeners.click();
+  assert.deepEqual(scales.at(-1), [-1, 1]);
+  elements.undo.listeners.click();
+  assert.deepEqual(scales.at(-1), [1, 1], "undo restores the unflipped image");
+  elements.redo.listeners.click();
+  assert.deepEqual(scales.at(-1), [-1, 1], "redo restores the horizontal flip");
+  elements.flipVertical.listeners.click();
+  assert.deepEqual(scales.at(-1), [-1, -1], "both flips combine");
+  elements.reset.listeners.click();
+  assert.deepEqual(scales.at(-1), [1, 1], "reset clears both flip axes");
+  elements.undo.listeners.click();
+  assert.deepEqual(scales.at(-1), [-1, -1], "undo restores the combined flip state");
+});
+
+test("photo editor exports PNG, JPEG with opaque background, and WebP at selected quality", () => {
+  const { elements, downloads, exportCalls, exportFillCalls } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.exportQualityField.hidden, true, "PNG does not show lossy quality control");
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).type, "image/png");
+  assert.match(downloads.at(-1).download, /\.png$/);
+
+  elements.exportFormat.value = "image/jpeg";
+  elements.exportFormat.listeners.change();
+  assert.equal(elements.exportQualityField.hidden, false);
+  assert.equal(elements.jpegBackgroundField.hidden, false, "JPEG exposes an opaque background color control");
+  elements.jpegBackground.value = "#1a2b3c";
+  elements.exportQuality.value = "82";
+  elements.exportQuality.listeners.input();
+  assert.equal(elements.exportQualityValue.textContent, "82%");
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).type, "image/jpeg");
+  assert.equal(exportCalls.at(-1).quality, 0.82);
+  assert.equal(exportFillCalls.at(-1).fillStyle, "#1a2b3c", "JPEG fills transparent pixels with the selected color");
+  assert.match(downloads.at(-1).download, /\.jpg$/);
+
+  elements.exportFormat.value = "image/webp";
+  elements.exportFormat.listeners.change();
+  assert.equal(elements.jpegBackgroundField.hidden, true, "non-JPEG formats do not expose the opaque background control");
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).type, "image/webp");
+  assert.equal(exportCalls.at(-1).quality, 0.82);
+  assert.match(downloads.at(-1).download, /\.webp$/);
+});
+
+test("photo export falls back to the actual PNG MIME when the requested encoder returns no type", () => {
+  const { elements, downloads } = runEditorWithCanvasFilter(true, { type: "image/png", size: 128 }, "");
+  elements.exportFormat.value = "image/webp";
+  elements.exportFormat.listeners.change();
+  assert.equal(elements.jpegBackgroundField.hidden, true, "non-JPEG formats do not expose the opaque background control");
+  elements.download.listeners.click();
+  assert.match(downloads.at(-1).download, /\.png$/, "the file extension follows the actual fallback encoding");
+  assert.match(elements.status.textContent, /Format image\/webp tidak didukung browser; file diekspor sebagai PNG/);
+});
+
+test("photo export presets downscale proportionally and never upscale small images", () => {
+  const { elements, exportCalls } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  assert.equal(elements.exportDimensions.textContent, "4000 × 3000 px");
+  elements.exportSize.value = "2048";
+  elements.exportSize.listeners.change();
+  assert.equal(elements.exportDimensions.textContent, "2048 × 1536 px",
+    "export preview preserves the source aspect ratio");
+  elements.download.listeners.click();
+  assert.deepEqual(
+    [exportCalls.at(-1).width, exportCalls.at(-1).height],
+    [2048, 1536],
+    "PNG export uses the selected maximum edge"
+  );
+
+  elements.exportFormat.value = "image/jpeg";
+  elements.exportFormat.listeners.change();
+  elements.download.listeners.click();
+  assert.deepEqual(
+    [exportCalls.at(-1).width, exportCalls.at(-1).height],
+    [2048, 1536],
+    "JPEG flattening keeps the selected output dimensions"
+  );
+
+  elements.exportSize.value = "original";
+  elements.exportSize.listeners.change();
+  assert.equal(elements.exportDimensions.textContent, "4000 × 3000 px");
+});
+
+test("photo export presets do not enlarge a small source image", () => {
+  const { elements, exportCalls } = runEditorWithCanvasFilter(true);
+  elements.exportSize.value = "720";
+  elements.exportSize.listeners.change();
+  assert.equal(elements.exportDimensions.textContent, "4 × 3 px");
+  elements.download.listeners.click();
+  assert.deepEqual([exportCalls.at(-1).width, exportCalls.at(-1).height], [4, 3]);
+});
+
+test("photo editor history stores bounded edit settings rather than pixel snapshots", () => {
+  assert.match(html, /HISTORY_LIMIT=40/);
+  assert.match(html, /function currentEditState\(\)/);
+  assert.match(html, /editHistory=editHistory\.slice\(0,historyIndex\+1\)/);
+  assert.match(html, /cropX,cropY/);
+  assert.match(html, /a\.cropX===b\.cropX&&a\.cropY===b\.cropY/);
+  assert.doesNotMatch(html, /getImageData\s*\(|putImageData\s*\(/);
+});
+
+test("photo editor uses the shared workspace shell and an accessible canvas", () => {
+  assert.match(html, /href="\.\/studio\.css"/);
+  assert.match(html, /class="shell"/);
+  assert.match(html, /aria-current="page"/);
+  assert.match(html, /class="inspector editor-inspector"/);
+  assert.match(html, /id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto"/);
+  assert.match(html, /id="jpegBackground" class="editor-select" type="color" value="#ffffff"/);
+  assert.match(html, /class="skip-link"/);
+});
+
+test("photo editor revokes the previous source on replacement and the active source on page exit", () => {
+  const flow = runEditorWithCanvasFilter(true);
+  const { elements, createdUrls, revokedUrls, windowListeners } = flow;
+  assert.equal(createdUrls.length, 1);
+  elements.photo.files = [{ type: "image/png", size: 256, naturalWidth: 8, naturalHeight: 6 }];
+  elements.photo.listeners.change();
+  assert.deepEqual(revokedUrls, ["blob:local-photo-1"], "replacement releases the prior source URL");
+  assert.equal(createdUrls.length, 2);
+  windowListeners.beforeunload();
+  assert.deepEqual(revokedUrls, ["blob:local-photo-1", "blob:local-photo-2"], "page exit releases the active source URL");
 });
