@@ -166,11 +166,19 @@ jobs:
           target: google_apis_playstore
           arch: x86_64
           profile: pixel_6
-          cores: 4
+          cores: 2
           ram-size: 4096M
           heap-size: 512M
           emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on
           disable-animations: true
+          pre-emulator-launch-script: |
+            set -euo pipefail
+            echo "Android Emulator version:"
+            emulator -version
+            echo "Host VM acceleration check:"
+            emulator -accel-check
+            adb version
           script: |
             bash tests/android-emulator-preflight.sh
             node tests/android-emulator-qa.mjs
