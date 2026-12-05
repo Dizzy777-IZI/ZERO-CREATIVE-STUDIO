@@ -350,6 +350,16 @@ try {
       const canvas = document.querySelector("#preview");
       return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
     }, null, { timeout: 30000 });
+    const exactLimitImage = Buffer.concat([smallPng, Buffer.alloc(30 * 1024 * 1024 - smallPng.length)]);
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-exactly-30mb.png", mimeType: "image/png", buffer: exactLimitImage
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
+    }, null, { timeout: 30000 });
+    assert.equal(exactLimitImage.length, 30 * 1024 * 1024);
+    console.log(JSON.stringify({ check: "image-exactly-30mb-accepted", fileBytes: exactLimitImage.length }));
     const oversizedImage = Buffer.alloc(30 * 1024 * 1024 + 1);
     await imagePage.locator("#photo").setInputFiles({
       name: "zero-over-30mb.png", mimeType: "image/png", buffer: oversizedImage
