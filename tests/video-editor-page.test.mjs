@@ -30,7 +30,7 @@ test("video editor trim sliders preserve decimal steps and export controls exist
     assert.match(html, new RegExp('id="' + id + '"'));
   }
   assert.match(html, /MediaRecorder/);
-  assert.match(html, /zero-video-clip\.webm/);
+  assert.match(html, /ziro-video-clip\.webm/);
 });
 
 test("importing a replacement video clears the previous trim preview boundary", () => {
