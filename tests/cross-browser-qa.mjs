@@ -51,10 +51,10 @@ try {
           style: element.getAttribute("style")
         }))
       }));
+      console.log(JSON.stringify({ browser: name, viewport, route, rawStyleAttributes, result }));
       assert.ok(result.mainVisible, label + " should expose visible main content");
       assert.ok(result.scrollWidth <= result.width + 1, label + " has horizontal overflow: " + JSON.stringify(result));
       assert.deepEqual(result.csp, [], label + " emitted CSP violations");
-      console.log(JSON.stringify({ browser: name, viewport, route, rawStyleAttributes, result }));
       await page.close();
     }
     await context.close();
