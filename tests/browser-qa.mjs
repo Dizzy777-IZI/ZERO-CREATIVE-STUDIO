@@ -453,6 +453,12 @@ try {
     const duration = await videoPage.locator("#preview").evaluate((video) => video.duration);
     console.log(JSON.stringify({ check: "video-fixture-duration", durationSeconds: duration }));
     assert.ok(duration > 0.8, "synthetic source must be long enough to test two playhead trim points");
+    await videoPage.locator("#playbackRate").selectOption("1.5");
+    assert.equal(await videoPage.locator("#preview").evaluate(video => video.playbackRate), 1.5,
+      "playback speed selector must update the local preview rate");
+    await videoPage.locator("#playbackRate").selectOption("1");
+    assert.equal(await videoPage.locator("#preview").evaluate(video => video.playbackRate), 1,
+      "normal playback speed must be restored before the trim setup");
     const seekVideo = (target) => videoPage.locator("#preview").evaluate((video, time) => new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Video seek timed out at " + time)), 10000);
       video.addEventListener("seeked", () => { clearTimeout(timer); resolve(); }, { once: true });
@@ -475,11 +481,16 @@ try {
       const timer = setTimeout(() => reject(new Error("Export did not seek to the 10 ms trim boundary")), 5000);
       video.addEventListener("seeked", () => { clearTimeout(timer); resolve(video.currentTime); }, { once: true });
     }));
+    await videoPage.locator("#playbackRate").selectOption("1.5");
     const videoDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
     await videoPage.locator("#export").click();
+    assert.equal(await videoPage.locator("#playbackRate").isDisabled(), true,
+      "playback speed must lock while the export stream is being captured");
     const actualSeekTime = await seekedAt;
     assert.ok(Math.abs(actualSeekTime - 0.01) <= 0.005, "Video export must seek to the requested 0.01-second start, not silently begin at zero");
     const videoDownload = await videoDownloadPromise;
+    assert.equal(await videoPage.locator("#playbackRate").isEnabled(), true,
+      "playback speed control must unlock after export completes");
     const videoDownloadPath = await videoDownload.path();
     assert.ok(videoDownloadPath && (await stat(videoDownloadPath)).size > 0, "Video Studio export must create a non-empty WebM file");
     const exportedVideo = await readFile(videoDownloadPath);
@@ -512,8 +523,8 @@ try {
         URL.revokeObjectURL(url);
       }
     }, exportedVideo.toString("base64"));
-    assert.ok(Number.isFinite(exportedMetadata.duration) && exportedMetadata.duration > 0.5 && exportedMetadata.duration < 1.2,
-      "exported WebM must expose a finite duration close to the selected 0.74-second trim");
+    assert.ok(Number.isFinite(exportedMetadata.duration) && exportedMetadata.duration > 0.35 && exportedMetadata.duration < 0.8,
+      "exported WebM must expose a finite duration shortened by the selected 1.5× playback speed");
     await videoPage.locator("#videoFile").setInputFiles({
       name: "zero-synthetic-60s.webm", mimeType: "video/webm", buffer: longWebm
     });
