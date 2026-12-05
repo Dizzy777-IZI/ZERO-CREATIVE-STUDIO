@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "cropRatio", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "cropRatio", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -38,10 +38,13 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   elements.exportDimensions.textContent = "—";
   elements.exportQuality.value = "90";
   elements.exportQualityField.hidden = true;
+  elements.jpegBackground.value = "#ffffff";
+  elements.jpegBackgroundField.hidden = true;
   let drawCalls = 0;
   const downloads = [];
   const exportCalls = [];
   const exportDrawCalls = [];
+  const exportFillCalls = [];
   const createdExportCanvases = [];
   const scales = [];
   const translations = [];
@@ -81,7 +84,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     createElement(tag) {
       if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
       if (tag === "canvas") {
-        const exportContext = { save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect() {}, drawImage(...args) { exportDrawCalls.push(args); } };
+        const exportContext = { fillStyle: "#000000", save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect(...args) { exportFillCalls.push({ fillStyle: this.fillStyle, args }); }, drawImage(...args) { exportDrawCalls.push(args); } };
         const exportCanvas = { width: 0, height: 0, getContext() { return exportContext; }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type: blobTypeOverride ?? type }); } };
         createdExportCanvases.push(exportCanvas);
         return exportCanvas;
@@ -102,7 +105,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, translations, downloads, exportCalls, exportDrawCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls };
 }
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
@@ -482,7 +485,7 @@ test("photo editor flips both axes and records them in undo/redo history", () =>
 });
 
 test("photo editor exports PNG, JPEG with opaque background, and WebP at selected quality", () => {
-  const { elements, downloads, exportCalls } = runEditorWithCanvasFilter(true);
+  const { elements, downloads, exportCalls, exportFillCalls } = runEditorWithCanvasFilter(true);
   assert.equal(elements.exportQualityField.hidden, true, "PNG does not show lossy quality control");
   elements.download.listeners.click();
   assert.equal(exportCalls.at(-1).type, "image/png");
@@ -491,16 +494,20 @@ test("photo editor exports PNG, JPEG with opaque background, and WebP at selecte
   elements.exportFormat.value = "image/jpeg";
   elements.exportFormat.listeners.change();
   assert.equal(elements.exportQualityField.hidden, false);
+  assert.equal(elements.jpegBackgroundField.hidden, false, "JPEG exposes an opaque background color control");
+  elements.jpegBackground.value = "#1a2b3c";
   elements.exportQuality.value = "82";
   elements.exportQuality.listeners.input();
   assert.equal(elements.exportQualityValue.textContent, "82%");
   elements.download.listeners.click();
   assert.equal(exportCalls.at(-1).type, "image/jpeg");
   assert.equal(exportCalls.at(-1).quality, 0.82);
+  assert.equal(exportFillCalls.at(-1).fillStyle, "#1a2b3c", "JPEG fills transparent pixels with the selected color");
   assert.match(downloads.at(-1).download, /\.jpg$/);
 
   elements.exportFormat.value = "image/webp";
   elements.exportFormat.listeners.change();
+  assert.equal(elements.jpegBackgroundField.hidden, true, "non-JPEG formats do not expose the opaque background control");
   elements.download.listeners.click();
   assert.equal(exportCalls.at(-1).type, "image/webp");
   assert.equal(exportCalls.at(-1).quality, 0.82);
@@ -511,6 +518,7 @@ test("photo export falls back to the actual PNG MIME when the requested encoder 
   const { elements, downloads } = runEditorWithCanvasFilter(true, { type: "image/png", size: 128 }, "");
   elements.exportFormat.value = "image/webp";
   elements.exportFormat.listeners.change();
+  assert.equal(elements.jpegBackgroundField.hidden, true, "non-JPEG formats do not expose the opaque background control");
   elements.download.listeners.click();
   assert.match(downloads.at(-1).download, /\.png$/, "the file extension follows the actual fallback encoding");
   assert.match(elements.status.textContent, /Format image\/webp tidak didukung browser; file diekspor sebagai PNG/);
@@ -570,6 +578,7 @@ test("photo editor uses the shared workspace shell and an accessible canvas", ()
   assert.match(html, /aria-current="page"/);
   assert.match(html, /class="inspector editor-inspector"/);
   assert.match(html, /id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto"/);
+  assert.match(html, /id="jpegBackground" class="editor-select" type="color" value="#ffffff"/);
   assert.match(html, /class="skip-link"/);
 });
 
