@@ -1,4 +1,4 @@
-# ZERO Creative Studio
+# ZIRO Creative Studio
 
 **Owner:** Dizzy777-IZI  
 **Purpose:** Privacy-first creative workspace for photo, video, and social-media production.
