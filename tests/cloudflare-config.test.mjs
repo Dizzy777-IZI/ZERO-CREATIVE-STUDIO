@@ -58,6 +58,7 @@ test("Cloudflare Preview smoke checks Image and Video media lifecycle regression
     "targetContext.fillStyle=backgroundColor",
     'id="playbackRate"',
     'PLAYBACK_RATES=["0.5","0.75","1","1.25","1.5","2"]',
+    "kecepatan yang dipilih memengaruhi durasi hasil",
     "video.playbackRate=Number(playbackRateSelect.value)",
     "function syncCropPositionControls(geometry)",
     "cropOffsetX*scaleX",
