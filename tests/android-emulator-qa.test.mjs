@@ -6,6 +6,7 @@ const workflow = readFileSync(new URL("../.github/workflows/browser-qa.yml", imp
 const script = readFileSync(new URL("./android-emulator-qa.mjs", import.meta.url), "utf8");
 
 test("Android emulator verifies host acceleration and avoids runner CPU oversubscription", () => {
+  assert.match(workflow, /timeout-minutes: 25/);
   assert.match(workflow, /cores:\s*2/);
   assert.match(workflow, /emulator-options:.*-accel on/);
   assert.match(workflow, /pre-emulator-launch-script:[\s\S]*emulator -accel-check/);
