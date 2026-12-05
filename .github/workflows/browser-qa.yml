@@ -44,6 +44,7 @@ jobs:
                 grep -Fq 'MAX_PREVIEW_EDGE=2048' /tmp/zero-editor.html &&
                 grep -Fq 'id="playbackRate"' /tmp/zero-video-editor.html &&
                 grep -Fq 'PLAYBACK_RATES=["0.5","0.75","1","1.25","1.5","2"]' /tmp/zero-video-editor.html &&
+                grep -Fq 'video.playbackRate=Number(playbackRateSelect.value)' /tmp/zero-video-editor.html &&
                 grep -Fq 'kecepatan yang dipilih memengaruhi durasi hasil' /tmp/zero-video-editor.html &&
                 grep -Fq 'const MAX_WEBM_HEADER_BYTES = 1024 * 1024;' /tmp/zero-video-editor.html &&
                 grep -Fq 'Ekspor selesai. Metadata durasi WebM berhasil diperbarui.' /tmp/zero-video-editor.html; then
