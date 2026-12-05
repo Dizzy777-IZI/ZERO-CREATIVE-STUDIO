@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
 
 const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
 const routes = ["/", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"];
+execFileSync("adb", ["shell", "monkey", "-p", "com.android.chrome", "1"], { stdio: "inherit" });
+execFileSync("adb", ["forward", "tcp:9222", "localabstract:chrome_devtools_remote"], { stdio: "inherit" });
+let devtoolsReady = false;
+for (let attempt = 0; attempt < 40; attempt += 1) {
+  try {
+    const response = await fetch("http://127.0.0.1:9222/json/version", { signal: AbortSignal.timeout(2000) });
+    if (response.ok) { devtoolsReady = true; break; }
+  } catch {}
+  await new Promise(resolve => setTimeout(resolve, 3000));
+}
+assert.ok(devtoolsReady, "Android Chrome DevTools endpoint did not become ready");
 const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
 try {
   const context = browser.contexts()[0] || await browser.newContext();
