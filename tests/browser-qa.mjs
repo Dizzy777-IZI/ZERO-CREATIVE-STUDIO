@@ -560,6 +560,7 @@ try {
   }
   const oversizedVideoPath = join(mediaTempDir, "zero-over-200mb.webm");
   const oversizedVideoBytes = 200 * 1024 * 1024 + 1;
+  await writeFile(oversizedVideoPath, Buffer.alloc(0));
   await truncate(oversizedVideoPath, oversizedVideoBytes);
   await videoPage.locator("#videoFile").setInputFiles(oversizedVideoPath);
   await videoPage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melebihi batas awal 200 MB"));
