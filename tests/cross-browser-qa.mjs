@@ -42,7 +42,11 @@ try {
         scrollWidth: document.documentElement.scrollWidth,
         title: document.title,
         mainVisible: Boolean(document.querySelector("main")?.getClientRects().length),
-        csp: window.__zeroCspViolations
+        csp: window.__zeroCspViolations,
+        inlineStyleNodes: [...document.querySelectorAll("[style]")].map(element => ({
+          tag: element.tagName, id: element.id, className: element.className?.toString?.() || "",
+          style: element.getAttribute("style")
+        }))
       }));
       assert.ok(result.mainVisible, label + " should expose visible main content");
       assert.ok(result.scrollWidth <= result.width + 1, label + " has horizontal overflow: " + JSON.stringify(result));
