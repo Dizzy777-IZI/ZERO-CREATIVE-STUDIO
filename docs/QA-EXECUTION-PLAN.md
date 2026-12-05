@@ -3,7 +3,7 @@
 Status date: 2026-12-05  
 Target branch: `feat/zero-studio-workspace-shell`  
 Target PR: [#25](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/pull/25)  
-Latest verified test head: `cd2b79d5434408888b9ce59eacb050ee034feb14` (Router Tests, CodeQL, and Browser QA completed successfully on 2026-12-05)
+Latest verified test head: `8985ce07a32e5389c5c14c29d4969bfa6990e22c` (Router Tests, CodeQL, Browser QA, and ClamAV repository scan completed successfully on 2026-12-05)
 
 ## Verification rules
 
@@ -27,13 +27,14 @@ Latest verified test head: `cd2b79d5434408888b9ce59eacb050ee034feb14` (Router Te
 | Mobile viewport smoke QA | Chromium, Firefox, and WebKit Playwright at 360×800 and 390×844; layout, main visibility, overflow, native control visibility | Passed — viewport emulation only, not physical-device QA |
 | Real browser media files | Browser-generated 12 MP PNG and 1080p WebM fixtures; import, edit/trim, undo/redo, and export in Chromium | Passed — synthetic fixtures only |
 | Large-media memory/performance | Chromium process RSS and JS heap sampled during 12 MP image and 1080p video workflows; see measured results below | Measured — aggregate RSS is approximate |
-| Firefox browser QA | Playwright Firefox desktop and 360×800/390×844 route, layout, and CSP suite; CI run #47471409630 | Passed |
-| WebKit browser QA | Playwright WebKit desktop and 360×800/390×844 route, layout, and CSP suite; native-control CSP quirk narrowly classified; CI run #47471409630 | Passed — WebKit is not Safari on Apple hardware |
+| Firefox browser QA | Playwright Firefox desktop and 360×800/390×844 route, layout, and CSP suite; CI run #47513866178 | Passed |
+| WebKit browser QA | Playwright WebKit desktop and 360×800/390×844 route, layout, and CSP suite; native-control CSP quirk narrowly classified; CI run #47513866178 | Passed — WebKit is not Safari on Apple hardware |
 | Repeated image memory cycles | Three 12 MP import/edit/replacement cycles with RSS/PSS/JS heap samples; page-close memory sample | Passed — samples fluctuate; not a formal leak guarantee |
 | Near-limit image checks | 39,992,976-pixel image accepted; >40 MP rejected; 30 MiB boundary and >30 MiB rejection | Passed |
 | Video size boundary | 200 MiB + 1 byte rejected while preserving the loaded preview | Passed |
 | Long video and export recovery | 60-second synthetic WebM source; trim/export; forced MediaRecorder-constructor failure recovery | Passed |
 | Scoped source security audit | Five HTML pages plus Worker CSP, inline attributes/sinks, stale headers, HTTP method and CORS assertions | Passed |
+| ClamAV repository malware scan | ClamAV signatures refreshed; repository worktree scanned; no detections; log artifact retained | Passed — repository files only, not uploaded media or production runtime |
 | Physical iPhone/Android, Safari, and manual device QA | No physical devices or interactive device session available in this execution | Not run — requires owner/device session |
 | Independent antivirus/malware scanning | No AV scanner or isolated malware-analysis environment connected | Not run — CodeQL/dependency audits are not antivirus |
 | Production deployment | Not part of this validation | Not performed |
@@ -42,9 +43,9 @@ Latest verified test head: `cd2b79d5434408888b9ce59eacb050ee034feb14` (Router Te
 
 All three workflows completed successfully for head `e7546fa898f8de6b56dd5769c3d55b73ae1508f6`:
 
-- [ZERO Router Tests #47471409513](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47471409513): Python 3.11/3.12, Node regression, dependency audits, Wrangler validation, and preview HTTP smoke test passed.
-- [ZERO CodeQL Security Scan #47471409510](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47471409510): Python and JavaScript/TypeScript analysis passed.
-- [ZERO Browser QA #47471409630](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47471409630): Chromium media stress QA, Firefox smoke QA, and WebKit smoke QA passed.
+- [ZERO Router Tests #47513866136](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47513866136): Python 3.11/3.12, Node regression, dependency audits, Wrangler validation, and preview HTTP smoke test passed.
+- [ZERO CodeQL Security Scan #47513866187](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47513866187): Python and JavaScript/TypeScript analysis passed.
+- [ZERO Browser QA #47513866178](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47513866178): Chromium media stress QA, Firefox smoke QA, and WebKit smoke QA passed.
 
 Chromium media evidence from this run:
 - 200 MiB + 1 byte video rejected while preserving the currently loaded source.
@@ -63,7 +64,7 @@ Limitations: this is a source review plus automated regression/security checks, 
 
 ## Chromium browser QA results
 
-Automated run: [ZERO Browser QA #47471409630](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47471409630).
+Automated run: [ZERO Browser QA #47513866178](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47513866178).
 
 - Desktop Chromium headless: 1366×768; all five routes loaded and exposed visible main content without horizontal overflow.
 - Mobile Chromium emulation: 360×800 and 390×844; workspace, Image Studio, Video Studio, and Prompt Studio passed layout checks.
@@ -158,8 +159,8 @@ Recommended initial stress tiers (synthetic media only):
 ## Additional malware scanning gate
 
 - Added `.github/workflows/malware-scan.yml` to run ClamAV against checked-out repository files on PR #25 and feature-branch pushes.
-- The workflow refreshes ClamAV signatures, scans the repository worktree, and retains the scan log as a short-lived artifact.
-- This is a repository-source malware scan only. It does not scan arbitrary user-uploaded media, running production infrastructure, or replace an independent penetration test. Its first CI result is pending after the workflow commit.
+- The workflow refreshes ClamAV signatures, scans the repository worktree, and retains the scan log as a short-lived artifact. Latest PR run [#47513866153](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47513866153) completed successfully with **no detections**.
+- This is a repository-source malware scan only. It does not scan arbitrary user-uploaded media or running production infrastructure, and it does not replace an independent penetration test.
 
 ## Current next actions
 
