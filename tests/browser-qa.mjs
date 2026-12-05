@@ -278,6 +278,61 @@ try {
       chromiumPssAfterExportMiB: pssAfterImageExport,
       jsHeapAfterImportBytes: heapAfterLargeImage
     }));
+    const transparentPngBase64 = await imagePage.evaluate(async () => {
+      const source = document.createElement("canvas");
+      source.width = 64;
+      source.height = 64;
+      const blob = await new Promise((resolve, reject) => {
+        source.toBlob(value => value ? resolve(value) : reject(new Error("Transparent PNG fixture encoding failed")), "image/png");
+      });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      return btoa(binary);
+    });
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-transparent-background.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(transparentPngBase64, "base64")
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width === 64 && canvas.height === 64;
+    }, null, { timeout: 30000 });
+    await imagePage.locator("#exportFormat").selectOption("image/jpeg");
+    await imagePage.locator("#jpegBackground").evaluate(input => {
+      input.value = "#ff0000";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.equal(await imagePage.locator("#jpegBackgroundField").isVisible(), true,
+      "JPEG background color control must be visible only for JPEG export");
+    const [jpegBackgroundDownload] = await Promise.all([
+      imagePage.waitForEvent("download", { timeout: 30000 }),
+      imagePage.locator("#download").click()
+    ]);
+    const jpegBackgroundPath = await jpegBackgroundDownload.path();
+    assert.ok(jpegBackgroundPath && (await stat(jpegBackgroundPath)).size > 0,
+      "custom JPEG background export must create a non-empty file");
+    const jpegBackgroundPixel = await imagePage.evaluate(async base64 => {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(bitmap, 0, 0);
+      const pixel = [...context.getImageData(0, 0, 1, 1).data];
+      bitmap.close();
+      return { width: canvas.width, height: canvas.height, pixel };
+    }, (await readFile(jpegBackgroundPath)).toString("base64"));
+    assert.ok(jpegBackgroundPixel.pixel[0] > 220 && jpegBackgroundPixel.pixel[1] < 40 &&
+      jpegBackgroundPixel.pixel[2] < 40, "transparent source pixels must use the selected red JPEG background: " + JSON.stringify(jpegBackgroundPixel));
+    console.log(JSON.stringify({ check: "image-jpeg-custom-background-export", ...jpegBackgroundPixel }));
     await imagePage.locator("#photo").setInputFiles({
       name: "zero-synthetic-small.png",
       mimeType: "image/png",
