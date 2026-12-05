@@ -3,7 +3,7 @@
 Status date: 2026-12-05  
 Target branch: `feat/zero-studio-workspace-shell`  
 Target PR: [#25](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/pull/25)  
-Current test expansion head: `1b61e129d5d0446fa4fcf42e49fdfbaa4e43be36` (CI queued at documentation time)
+Latest verified test head: `e7546fa898f8de6b56dd5769c3d55b73ae1508f6` (all listed PR CI workflows completed successfully on 2026-12-05)
 
 ## Verification rules
 
@@ -24,23 +24,46 @@ Current test expansion head: `1b61e129d5d0446fa4fcf42e49fdfbaa4e43be36` (CI queu
 | Preview HTTP routes and CSP headers | PR run #47285992369; live preview nonce policy, inline-attribute restrictions, and HEAD behavior | Passed |
 | CodeQL | Run #47285986389, Python and JavaScript/TypeScript | Passed |
 | Desktop browser QA | Chromium headless at 1366×768; navigation, layout, media import/edit/export, and CSP runtime checks | Passed |
-| Mobile visual QA | No authorized real-device/emulated-browser session evidence available in this execution | Not run |
+| Mobile viewport smoke QA | Chromium, Firefox, and WebKit Playwright at 360×800 and 390×844; layout, main visibility, overflow, native control visibility | Passed — viewport emulation only, not physical-device QA |
 | Real browser media files | Browser-generated 12 MP PNG and 1080p WebM fixtures; import, edit/trim, undo/redo, and export in Chromium | Passed — synthetic fixtures only |
 | Large-media memory/performance | Chromium process RSS and JS heap sampled during 12 MP image and 1080p video workflows; see measured results below | Measured — aggregate RSS is approximate |
-| Firefox browser QA | New Playwright Firefox desktop/narrow-viewport route, layout, and CSP suite; CI run #47454403415 | Queued — result pending |
-| WebKit browser QA | New Playwright WebKit desktop/mobile-emulation route, layout, and CSP suite; CI run #47454403415 | Queued — WebKit is not Safari on Apple hardware |
-| Repeated image memory cycles | Three 12 MP import/edit/replacement cycles with RSS/PSS/JS heap samples | Queued — CI result pending |
-| Near-limit image checks | 39,992,976-pixel image acceptance, >40 MP rejection, and >30 MiB rejection/recovery | Queued — CI result pending |
-| Video size boundary | >200 MiB rejection while preserving the loaded preview | Queued — CI result pending |
-| Long video and export recovery | 60-second synthetic WebM source and forced MediaRecorder-constructor failure recovery | Queued — CI result pending |
-| Scoped source security audit | Five HTML pages plus Worker CSP, inline attributes/sinks, stale headers, HTTP method and CORS assertions | Queued — CI result pending |
+| Firefox browser QA | Playwright Firefox desktop and 360×800/390×844 route, layout, and CSP suite; CI run #47456318084 | Passed |
+| WebKit browser QA | Playwright WebKit desktop and 360×800/390×844 route, layout, and CSP suite; native-control CSP quirk narrowly classified; CI run #47456318084 | Passed — WebKit is not Safari on Apple hardware |
+| Repeated image memory cycles | Three 12 MP import/edit/replacement cycles with RSS/PSS/JS heap samples; page-close memory sample | Passed — samples fluctuate; not a formal leak guarantee |
+| Near-limit image checks | 39,992,976-pixel image accepted; >40 MP rejected; 30 MiB boundary and >30 MiB rejection | Passed |
+| Video size boundary | 200 MiB + 1 byte rejected while preserving the loaded preview | Passed |
+| Long video and export recovery | 60-second synthetic WebM source; trim/export; forced MediaRecorder-constructor failure recovery | Passed |
+| Scoped source security audit | Five HTML pages plus Worker CSP, inline attributes/sinks, stale headers, HTTP method and CORS assertions | Passed |
 | Physical iPhone/Android, Safari, and manual device QA | No physical devices or interactive device session available in this execution | Not run — requires owner/device session |
 | Independent antivirus/malware scanning | No AV scanner or isolated malware-analysis environment connected | Not run — CodeQL/dependency audits are not antivirus |
 | Production deployment | Not part of this validation | Not performed |
 
+## Latest PR CI results (2026-12-05)
+
+All three workflows completed successfully for head `e7546fa898f8de6b56dd5769c3d55b73ae1508f6`:
+
+- [ZERO Router Tests #47456318009](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47456318009): Python 3.11/3.12, Node regression, dependency audits, Wrangler validation, and preview HTTP smoke test passed.
+- [ZERO CodeQL Security Scan #47456318062](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47456318062): Python and JavaScript/TypeScript analysis passed.
+- [ZERO Browser QA #47456318084](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47456318084): Chromium media stress QA, Firefox smoke QA, and WebKit smoke QA passed.
+
+Chromium media evidence from this run:
+- 200 MiB + 1 byte video rejected while preserving the currently loaded source.
+- Forced `MediaRecorder` constructor failure recovered cleanly: full-video range restored, export button re-enabled, and source preview remained visible.
+- A 60-second synthetic video imported; one-second trim/export passed. The 1080p trim/export workflow also passed.
+- Three repeated image import/edit/replace cycles completed. JS heap samples remained at 35.1 MB; process PSS varied between cycles and returned to about 220 MiB after closing the editor page. This is useful evidence, not proof of zero leaks.
+- 39,992,976-pixel image accepted; the >40 MP boundary was rejected. Peak process RSS/PSS reached approximately 1.31 GiB/979 MiB, so large-image memory pressure remains a real device-compatibility concern.
+
+WebKit produced `style-src-attr` events only on pages containing native select controls. The same minimal native-control probe reproduces the behavior; raw HTML style attributes and runtime inline-style nodes were absent, and all controls remained visible/usable. The test narrowly classifies this known engine behavior; CSP remains strict with `style-src-attr 'none'` and no `unsafe-inline`.
+
+## Scoped manual source review (not a penetration test)
+
+Reviewed the current Worker and inline application scripts in `editor.html`, `video-editor.html`, and `prompt-studio.html` at the verified PR head. No `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `eval`, `Function` constructor, string-based timer execution, `document.write`, `XMLHttpRequest`, `postMessage`, cookie access, or hard-coded external URL was found in the reviewed client scripts. Dynamic object URLs are used for local media and have explicit revocation paths. The Worker keeps API endpoints GET-only, returns no-store JSON, rejects unknown API paths, and serves only the read-only status/health surface.
+
+Limitations: this is a source review plus automated regression/security checks, not dynamic penetration testing, fuzzing, dependency exploitability assessment, malware analysis, or antivirus scanning. No AV scanner, real Safari installation, or physical iPhone/Android device session was available. Do not interpret CodeQL or dependency audit success as proof that uploaded media is malware-free.
+
 ## Chromium browser QA results
 
-Automated run: [ZERO Browser QA #47285986430](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47285986430).
+Automated run: [ZERO Browser QA #47456318084](https://github.com/Dizzy777-IZI/ZERO-CREATIVE-STUDIO/actions/runs/47456318084).
 
 - Desktop Chromium headless: 1366×768; all five routes loaded and exposed visible main content without horizontal overflow.
 - Mobile Chromium emulation: 360×800 and 390×844; workspace, Image Studio, Video Studio, and Prompt Studio passed layout checks.
@@ -134,9 +157,7 @@ Recommended initial stress tiers (synthetic media only):
 
 ## Current next actions
 
-1. Run real-browser desktop/mobile QA using the matrix above.
-2. Fix any confirmed P0/P1 editor defects and add a regression test per defect.
-3. Measure large-media behavior on a representative desktop and mobile device.
-4. Verify the nonce CSP and response headers in a real browser against the PR preview; investigate any CSP console violations.
-5. Measure actual browser/task-manager memory across repeated large-media imports, edits, exports, and resets on desktop and mobile; never substitute static source assertions for measured RAM.
-6. Update this document with measured results; never mark unrun checks as passed.
+1. Run Safari on Apple hardware and physical iPhone/Android QA; Playwright WebKit and viewport emulation are not substitutes.
+2. Measure large-media behavior and memory on representative physical desktop/mobile devices; the near-40 MP image test showed substantial peak memory use.
+3. Arrange independent antivirus/malware scanning and an authorized penetration test before enabling untrusted uploads or remote processing.
+4. Keep PR #25 Draft/unmerged until the remaining device and independent security checks are reviewed. No production deployment or merge is authorized.
