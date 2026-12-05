@@ -43,7 +43,7 @@ test("importing a replacement video clears the previous trim preview boundary", 
 });
 
 function runVideoEditorImportFlow() {
-  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startExact", "endExact", "clipDuration", "startValue", "endValue", "setStartFromPlayhead", "setEndFromPlayhead", "export", "previewClip", "reset"];
+  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startExact", "endExact", "clipDuration", "startValue", "endValue", "playbackRate", "setStartFromPlayhead", "setEndFromPlayhead", "export", "previewClip", "reset"];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id, hidden: false, disabled: false, value: "0", files: [], listeners: {},
     addEventListener(type, callback) { this.listeners[type] = callback; },
@@ -54,6 +54,8 @@ function runVideoEditorImportFlow() {
     removeEventListener() {}
   }]));
   const video = elements.preview;
+  elements.playbackRate.value = "1";
+  video.playbackRate = 1;
   video.duration = 0;
   video.currentTime = 0;
   video.addEventListener = () => {};
@@ -74,7 +76,7 @@ function runVideoEditorImportFlow() {
 }
 
 function runVideoEditorExportLockFlow({ startTime = 2, endTime = 5, currentTime = 0 } = {}) {
-  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startExact", "endExact", "clipDuration", "startValue", "endValue", "setStartFromPlayhead", "setEndFromPlayhead", "export", "previewClip", "reset"];
+  const ids = ["videoFile", "preview", "controls", "empty", "status", "start", "end", "startExact", "endExact", "clipDuration", "startValue", "endValue", "playbackRate", "setStartFromPlayhead", "setEndFromPlayhead", "export", "previewClip", "reset"];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id, hidden: false, disabled: false, value: "0", files: [], listeners: {},
     addEventListener(type, callback) { this.listeners[type] = callback; },
@@ -82,6 +84,8 @@ function runVideoEditorExportLockFlow({ startTime = 2, endTime = 5, currentTime 
     load() {}, pause() {}, play() { return Promise.resolve(); }
   }]));
   const video = elements.preview;
+  elements.playbackRate.value = "1";
+  video.playbackRate = 1;
   const mediaListeners = {};
   let captureStreamCalls = 0;
   video.duration = 10;
@@ -291,6 +295,25 @@ test("video editor rejects clips shorter than the minimum trim precision", () =>
   assert.equal(elements.status.textContent, "Durasi video terlalu singkat atau tidak dapat dibaca.");
 });
 
+test("playback speed changes the local preview and resets when a new source is loaded", () => {
+  const { elements } = runVideoEditorImportFlow();
+  const input = elements.videoFile, video = elements.preview;
+  input.files = [{ name: "speed-first.mp4", type: "video/mp4", size: 100 }];
+  input.listeners.change();
+  video.duration = 10;
+  video.onloadedmetadata();
+
+  elements.playbackRate.value = "1.5";
+  elements.playbackRate.listeners.change();
+  assert.equal(video.playbackRate, 1.5);
+  assert.equal(elements.status.textContent, "Kecepatan 1,5× digunakan untuk pratinjau dan ekspor.");
+
+  input.files = [{ name: "speed-second.webm", type: "video/webm", size: 100 }];
+  input.listeners.change();
+  assert.equal(elements.playbackRate.value, "1", "a replacement source starts at normal speed");
+  assert.equal(video.playbackRate, 1, "a replacement source must not inherit the previous clip's rate");
+});
+
 test("video editor JavaScript parses", () => {
   assert.ok(script, "inline editor script exists");
   assert.doesNotThrow(() => new Script(script));
@@ -299,6 +322,8 @@ test("video editor JavaScript parses", () => {
 test("video export locks the source before awaiting seek and ignores duplicate export clicks", async () => {
   const flow = runVideoEditorExportLockFlow();
   const { elements, video, mediaListeners, windowListeners } = flow;
+  elements.playbackRate.value = "1.5";
+  elements.playbackRate.listeners.change();
   const firstExport = elements.export.listeners.click();
 
   assert.equal(elements.export.disabled, true);
@@ -307,6 +332,7 @@ test("video export locks the source before awaiting seek and ignores duplicate e
   assert.equal(elements.end.disabled, true);
   assert.equal(elements.startExact.disabled, true);
   assert.equal(elements.endExact.disabled, true);
+  assert.equal(elements.playbackRate.disabled, true, "playback speed cannot change after export begins");
   assert.equal(elements.setStartFromPlayhead.disabled, true);
   assert.equal(elements.setEndFromPlayhead.disabled, true);
   assert.equal(elements.previewClip.disabled, true);
@@ -321,11 +347,13 @@ test("video export locks the source before awaiting seek and ignores duplicate e
   mediaListeners.seeked[0]();
   await firstExport;
   assert.equal(flow.captureStreamCalls, 1, "only one recording stream is created");
+  assert.equal(video.playbackRate, 1.5, "the selected playback speed remains active for the export stream");
   assert.equal(elements.export.disabled, true, "controls remain locked while recording");
 
   windowListeners.beforeunload();
   assert.equal(elements.export.disabled, false, "cleanup releases the export lock");
   assert.equal(elements.videoFile.disabled, false);
+  assert.equal(elements.playbackRate.disabled, false, "playback speed is restored after export cleanup");
   assert.equal(video.controls, true);
 });
 
@@ -473,6 +501,8 @@ test("video editor uses the shared workspace shell and an accessible preview", (
   assert.match(html, /aria-current="page"/);
   assert.match(html, /class="inspector video-editor-inspector"/);
   assert.match(html, /id="preview" class="editor-video" controls playsinline aria-label="Pratinjau video"/);
+  assert.match(html, /id="playbackRate" class="editor-select"/);
+  assert.match(html, /value="1.5">1,5×/);
   assert.match(html, /class="skip-link"/);
 });
 
