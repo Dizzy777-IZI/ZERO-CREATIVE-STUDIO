@@ -503,6 +503,7 @@ test("video editor uses the shared workspace shell and an accessible preview", (
   assert.match(html, /id="preview" class="editor-video" controls playsinline aria-label="Pratinjau video"/);
   assert.match(html, /id="playbackRate" class="editor-select"/);
   assert.match(html, /value="1.5">1,5×/);
+  assert.match(html, /kecepatan yang dipilih memengaruhi durasi hasil/);
   assert.match(html, /class="skip-link"/);
 });
 
