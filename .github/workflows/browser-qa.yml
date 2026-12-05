@@ -168,6 +168,7 @@ jobs:
           echo "Hypervisor capabilities:"
           sysctl kern.hv_support || true
       - name: Run Android emulator Chrome QA
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
