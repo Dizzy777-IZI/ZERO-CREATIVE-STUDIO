@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { chromium, firefox, webkit } from "playwright";
+
+const engines = { chromium, firefox, webkit };
+const name = process.env.ZERO_BROWSER_ENGINE || "firefox";
+const engine = engines[name];
+if (!engine) throw new Error("Unsupported browser engine: " + name);
+const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
+const browser = await engine.launch({ headless: true });
+const routes = ["/", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"];
+const failures = [];
+try {
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 360, height: 800 }, { width: 390, height: 844 }]) {
+    const mobile = viewport.width !== 1366;
+    const context = await browser.newContext({
+      viewport,
+      isMobile: mobile && name !== "firefox",
+      hasTouch: mobile && name !== "firefox",
+      deviceScaleFactor: mobile ? 2 : 1
+    });
+    for (const route of routes) {
+      const page = await context.newPage();
+      const label = name + " " + viewport.width + "x" + viewport.height + " " + route;
+      page.on("pageerror", error => failures.push(label + " pageerror: " + error.message));
+      await page.addInitScript(() => {
+        window.__zeroCspViolations = [];
+        document.addEventListener("securitypolicyviolation", event => {
+          window.__zeroCspViolations.push({ directive: event.violatedDirective, blockedURI: event.blockedURI });
+        });
+      });
+      const response = await page.goto(base + route, { waitUntil: "domcontentloaded", timeout: 45000 });
+      assert.equal(response?.status(), 200, label + " should return HTTP 200");
+      await page.locator("main").waitFor({ state: "visible", timeout: 15000 });
+      const result = await page.evaluate(() => ({
+        width: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        title: document.title,
+        mainVisible: Boolean(document.querySelector("main")?.getClientRects().length),
+        csp: window.__zeroCspViolations
+      }));
+      assert.ok(result.mainVisible, label + " should expose visible main content");
+      assert.ok(result.scrollWidth <= result.width + 1, label + " has horizontal overflow: " + JSON.stringify(result));
+      assert.deepEqual(result.csp, [], label + " emitted CSP violations");
+      console.log(JSON.stringify({ browser: name, viewport, route, result }));
+      await page.close();
+    }
+    await context.close();
+  }
+  assert.deepEqual(failures, [], "Uncaught page errors: " + failures.join("; "));
+  console.log("PASS " + name + " desktop/mobile-emulation route, layout, and CSP smoke tests.");
+} finally {
+  await browser.close();
+}
