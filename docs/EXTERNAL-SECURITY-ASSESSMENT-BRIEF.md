@@ -47,3 +47,7 @@ Obtain an independent, written security assessment of the ZIRO Creative Studio P
 - Uploads and remote inference remain disabled.
 - CI includes CodeQL, dependency audits, ClamAV repository scanning, Playwright browser QA, and a passive OWASP ZAP baseline scan.
 - Automated scanning is not a substitute for independent manual penetration testing.
+
+## Initial outreach privacy boundary
+
+The initial inquiry may include this brief's objective, requested skills, safety constraints, deliverables, and the fact that a private PR preview exists. Do not include the preview origin, credentials, private source archives, user data, or Cloudflare account details in the first contact. Share the preview origin only after the assessor's identity and suitability are verified and a written scope/confidentiality arrangement is agreed.
