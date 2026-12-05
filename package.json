@@ -2,7 +2,7 @@
   "name": "zero-creative-studio",
   "private": true,
   "version": "0.1.0",
-  "description": "ZERO Creative Studio static workspace and Cloudflare Worker control plane",
+  "description": "ZIRO Creative Studio static workspace and Cloudflare Worker control plane",
   "scripts": {
     "deploy": "wrangler deploy",
     "preview": "wrangler preview",
