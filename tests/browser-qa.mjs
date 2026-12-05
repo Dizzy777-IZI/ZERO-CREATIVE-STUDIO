@@ -387,7 +387,7 @@ try {
   const rawWebmPath = join(mediaTempDir, "recorded.webm");
   const finiteWebmPath = join(mediaTempDir, "recorded-with-duration.webm");
   await writeFile(rawWebmPath, Buffer.from(webm.base64, "base64"));
-  const ffmpegPath = execFileSync("find", [join(process.env.HOME, ".cache", "ms-playwright"), "-type", "f", "-name", "ffmpeg-linux"], { encoding: "utf8" }).trim().split("\n")[0];
+  const ffmpegPath = execFileSync("which", ["ffmpeg"], { encoding: "utf8" }).trim();
   assert.ok(ffmpegPath, "Playwright FFmpeg binary must be installed");
   execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-y", "-i", rawWebmPath, "-c", "copy", finiteWebmPath], { stdio: "pipe" });
   const finiteWebm = await readFile(finiteWebmPath);
