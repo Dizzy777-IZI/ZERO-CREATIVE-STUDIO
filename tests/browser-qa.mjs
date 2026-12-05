@@ -101,6 +101,22 @@ async function makePng(page, width, height) {
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
 }
 
+async function makeSolidPng(page, width, height) {
+  const dataUrl = await page.evaluate(({ width, height }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#334455";
+    context.fillRect(0, 0, width, height);
+    const result = canvas.toDataURL("image/png");
+    canvas.width = 1;
+    canvas.height = 1;
+    return result;
+  }, { width, height });
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
+}
+
 async function makeWebm(page) {
   return page.evaluate(async () => {
     if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
@@ -308,7 +324,7 @@ try {
         heapBytes: await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null) });
     }
     console.log(JSON.stringify({ check: "image-three-repeat-import-edit-replace-cycles", samples: repeatedImagePss }));
-    const nearLimitPng = await makePng(imagePage, 6324, 6324);
+    const nearLimitPng = await makeSolidPng(imagePage, 6324, 6324);
     await imagePage.locator("#photo").setInputFiles({
       name: "zero-near-40mp.png", mimeType: "image/png", buffer: nearLimitPng
     });
@@ -319,7 +335,7 @@ try {
     console.log(JSON.stringify({ check: "image-near-40mp-accepted", sourcePixels: 6324 * 6324,
       inputBytes: nearLimitPng.length, preview: await imagePage.locator("#preview").evaluate(c => ({width:c.width,height:c.height})),
       rssMiB: chromiumRssMiB(), pssMiB: chromiumPssMiB() }));
-    const overPixelLimitPng = await makePng(imagePage, 6325, 6325);
+    const overPixelLimitPng = await makeSolidPng(imagePage, 6325, 6325);
     await imagePage.locator("#photo").setInputFiles({
       name: "zero-over-40mp.png", mimeType: "image/png", buffer: overPixelLimitPng
     });
