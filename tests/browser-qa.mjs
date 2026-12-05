@@ -53,7 +53,10 @@ function watch(page, label) {
     document.addEventListener("securitypolicyviolation", (event) => {
       window.__zeroCspViolations.push({
         directive: event.violatedDirective,
-        blockedURI: event.blockedURI
+        blockedURI: event.blockedURI,
+        sourceFile: event.sourceFile,
+        lineNumber: event.lineNumber,
+        sample: event.sample
       });
     });
   });
