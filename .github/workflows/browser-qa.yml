@@ -133,7 +133,7 @@ jobs:
 
   android-emulator-qa:
     if: github.event_name != 'pull_request' || github.event.pull_request.number == 25
-    runs-on: macos-15-intel
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       ZERO_PREVIEW_URL: https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev
@@ -156,17 +156,24 @@ jobs:
           done
           echo "Preview health check did not become ready" >&2
           exit 1
-      - name: Record macOS runner resources before emulator boot
+      - name: Enable and verify Linux KVM acceleration
         shell: bash
         run: |
           set -euo pipefail
-          echo "Runner: $(sw_vers -productVersion)"
-          echo "Logical CPUs: $(sysctl -n hw.ncpu)"
-          echo "Physical memory bytes: $(sysctl -n hw.memsize)"
-          echo "Available disk:"
+          echo "Runner kernel: $(uname -a)"
+          echo "Logical CPUs: $(nproc)"
+          free -h
           df -h
-          echo "Hypervisor capabilities:"
-          sysctl kern.hv_support || true
+          if [[ ! -e /dev/kvm ]]; then
+            echo "::error::GitHub-hosted runner does not expose /dev/kvm; refusing slow software-emulated Android boot."
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          echo "KVM is present and readable/writable for the runner user."
       - name: Run Android emulator Chrome QA
         timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
@@ -175,10 +182,11 @@ jobs:
           target: google_apis_playstore
           arch: x86_64
           profile: pixel_6
-          cores: 2
+          cores: 4
           ram-size: 4096M
           heap-size: 512M
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 300
+          disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on
           disable-animations: true
           pre-emulator-launch-script: |
