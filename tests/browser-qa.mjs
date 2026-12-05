@@ -275,6 +275,64 @@ try {
       chromiumPssAfterReplacementMiB: chromiumPssMiB(),
       jsHeapAfterReplacementBytes: await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null)
     }));
+    const repeatedImagePss = [];
+    for (let cycle = 1; cycle <= 3; cycle++) {
+      await imagePage.locator("#photo").setInputFiles({
+        name: "zero-repeat-" + cycle + "-12mp.png",
+        mimeType: "image/png",
+        buffer: largePng
+      });
+      await imagePage.waitForFunction(() => {
+        const canvas = document.querySelector("#preview");
+        return canvas && !canvas.hidden && canvas.width === 2048 && canvas.height === 1536;
+      }, null, { timeout: 30000 });
+      await imagePage.locator("#brightness").evaluate(input => {
+        input.value = "105";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await imagePage.locator("#photo").setInputFiles({
+        name: "zero-repeat-small-" + cycle + ".png",
+        mimeType: "image/png",
+        buffer: smallPng
+      });
+      await imagePage.waitForFunction(() => {
+        const canvas = document.querySelector("#preview");
+        return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
+      }, null, { timeout: 30000 });
+      await imagePage.waitForTimeout(700);
+      repeatedImagePss.push({ cycle, rssMiB: chromiumRssMiB(), pssMiB: chromiumPssMiB(),
+        heapBytes: await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null) });
+    }
+    console.log(JSON.stringify({ check: "image-three-repeat-import-edit-replace-cycles", samples: repeatedImagePss }));
+    const nearLimitPng = await makePng(imagePage, 6324, 6324);
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-near-40mp.png", mimeType: "image/png", buffer: nearLimitPng
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width <= 2048 && canvas.height <= 2048;
+    }, null, { timeout: 45000 });
+    console.log(JSON.stringify({ check: "image-near-40mp-accepted", sourcePixels: 6324 * 6324,
+      inputBytes: nearLimitPng.length, preview: await imagePage.locator("#preview").evaluate(c => ({width:c.width,height:c.height})),
+      rssMiB: chromiumRssMiB(), pssMiB: chromiumPssMiB() }));
+    const oversizedImage = Buffer.alloc(30 * 1024 * 1024 + 1);
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-over-30mb.png", mimeType: "image/png", buffer: oversizedImage
+    });
+    await imagePage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melebihi batas 30 MB"));
+    assert.equal(await imagePage.locator("#preview").isVisible(), false,
+      "over-30 MB photo must be rejected without leaving stale preview");
+    console.log(JSON.stringify({ check: "image-over-30mb-rejected", fileBytes: oversizedImage.length }));
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-recovery-small.png", mimeType: "image/png", buffer: smallPng
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
+    }, null, { timeout: 30000 });
+    assert.equal(await imagePage.locator("#preview").isVisible(), true,
+      "Image Studio must recover after rejecting an oversized image");
   } finally {
     clearInterval(imageSampler);
     clearInterval(imagePssSampler);
@@ -419,6 +477,17 @@ try {
     clearInterval(videoSampler);
     clearInterval(videoPssSampler);
   }
+  const oversizedVideo = Buffer.alloc(200 * 1024 * 1024 + 1);
+  await videoPage.locator("#videoFile").setInputFiles({
+    name: "zero-over-200mb.webm", mimeType: "video/webm", buffer: oversizedVideo
+  });
+  await videoPage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melebihi batas awal 200 MB"));
+  assert.equal(await videoPage.locator("#preview").isVisible(), true,
+    "rejecting an oversized replacement must preserve the already-loaded video preview");
+  console.log(JSON.stringify({ check: "video-over-200mb-rejected-with-current-source-preserved", fileBytes: oversizedVideo.length }));
+  await videoPage.locator("#reset").click();
+  assert.equal(await videoPage.locator("#export").isEnabled(), true,
+    "Video Studio controls must remain usable after oversized-file rejection");
   assert.deepEqual(await videoPage.evaluate(() => window.__zeroCspViolations), [], "Video Studio must not emit CSP violations");
   await videoPage.close();
   await new Promise((resolve) => setTimeout(resolve, 1200));
