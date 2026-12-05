@@ -17,10 +17,14 @@ function logDeviceHealth(stage) {
     bootAnimation: adb(["shell", "getprop", "init.svc.bootanim"]),
     androidVersion: adb(["shell", "getprop", "ro.build.version.release"]),
     apiLevel: adb(["shell", "getprop", "ro.build.version.sdk"]),
+    cpuPresent: adb(["shell", "cat", "/sys/devices/system/cpu/present"]),
     cpuOnline: adb(["shell", "cat", "/sys/devices/system/cpu/online"]),
+    loadAverage: adb(["shell", "cat", "/proc/loadavg"]),
     memory: adb(["shell", "cat", "/proc/meminfo"]).split("\n").slice(0, 3),
     storage: adb(["shell", "df", "-h", "/data"]).split("\n").slice(-1)[0],
-    chromePackage: adb(["shell", "pm", "path", "com.android.chrome"], { stdio: ["ignore", "pipe", "pipe"] })
+    chromePackage: adb(["shell", "pm", "path", "com.android.chrome"], { stdio: ["ignore", "pipe", "pipe"] }),
+    chromePid: adb(["shell", "sh", "-c", "pidof com.android.chrome || true"]),
+    chromeSocket: adb(["shell", "sh", "-c", "grep -a chrome_devtools_remote /proc/net/unix || true"])
   };
   console.log("ANDROID_DEVICE_HEALTH " + JSON.stringify(health));
   return health;
@@ -51,7 +55,13 @@ adb(["shell", "sh", "-c", "echo '_ --remote-debugging-port=9222 --no-first-run -
 adb(["shell", "am", "force-stop", "com.android.chrome"]);
 try { adb(["forward", "--remove", "tcp:9222"]); } catch {}
 adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);
-adb(["shell", "monkey", "-p", "com.android.chrome", "1"]);
+function launchChrome() {
+  const result = adb(["shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
+    "-c", "android.intent.category.LAUNCHER", "-p", "com.android.chrome"]);
+  console.log("ANDROID_CHROME_LAUNCH " + result.replace(/\s+/g, " ").trim());
+  return result;
+}
+launchChrome();
 let devtoolsReady = false;
 for (let attempt = 1; attempt <= 60; attempt += 1) {
   try {
@@ -67,11 +77,23 @@ for (let attempt = 1; attempt <= 60; attempt += 1) {
       console.warn("Device health snapshot failed: " + error.message);
     }
   }
+  if (attempt === 30) {
+    console.warn("Chrome DevTools is still unavailable; restarting Chrome once after the device health checkpoint.");
+    try {
+      adb(["shell", "am", "force-stop", "com.android.chrome"]);
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      launchChrome();
+    } catch (error) {
+      console.warn("Chrome restart attempt failed: " + error.message);
+    }
+  }
   await new Promise(resolve => setTimeout(resolve, 3000));
 }
 if (!devtoolsReady) {
   try {
-    console.error("ANDROID_LOGCAT_TAIL\n" + adb(["logcat", "-d", "-t", "1200"]).split("\n").slice(-350).join("\n"));
+    console.error("ANDROID_ACTIVITY_STATE\n" + adb(["shell", "dumpsys", "activity", "activities"]).split("\n").slice(-100).join("\n"));
+    console.error("ANDROID_CHROME_PROCESSES\n" + adb(["shell", "sh", "-c", "ps -A | grep -i chrome || true"]));
+    console.error("ANDROID_LOGCAT_TAIL\n" + adb(["logcat", "-d", "-t", "1600"]).split("\n").slice(-450).join("\n"));
     logDeviceHealth("chrome-start-failed");
   } catch (error) {
     console.error("Failed to collect final Android diagnostics: " + error.message);
