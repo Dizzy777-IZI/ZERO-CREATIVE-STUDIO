@@ -156,16 +156,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: |
-            set -euo pipefail
-            adb shell monkey -p com.android.chrome 1
-            adb forward tcp:9222 localabstract:chrome_devtools_remote
-            for attempt in $(seq 1 40); do
-              if curl --silent --fail http://127.0.0.1:9222/json/version -o /dev/null; then break; fi
-              sleep 3
-            done
-            curl --silent --show-error --fail http://127.0.0.1:9222/json/version
-            node tests/android-emulator-qa.mjs
+          script: node tests/android-emulator-qa.mjs
       - name: Upload Android emulator screenshot
         if: always()
         uses: actions/upload-artifact@v4
