@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -558,14 +558,14 @@ try {
     clearInterval(videoSampler);
     clearInterval(videoPssSampler);
   }
-  const oversizedVideo = Buffer.alloc(200 * 1024 * 1024 + 1);
-  await videoPage.locator("#videoFile").setInputFiles({
-    name: "zero-over-200mb.webm", mimeType: "video/webm", buffer: oversizedVideo
-  });
+  const oversizedVideoPath = join(mediaTempDir, "zero-over-200mb.webm");
+  const oversizedVideoBytes = 200 * 1024 * 1024 + 1;
+  await truncate(oversizedVideoPath, oversizedVideoBytes);
+  await videoPage.locator("#videoFile").setInputFiles(oversizedVideoPath);
   await videoPage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melebihi batas awal 200 MB"));
   assert.equal(await videoPage.locator("#preview").isVisible(), true,
     "rejecting an oversized replacement must preserve the already-loaded video preview");
-  console.log(JSON.stringify({ check: "video-over-200mb-rejected-with-current-source-preserved", fileBytes: oversizedVideo.length }));
+  console.log(JSON.stringify({ check: "video-over-200mb-rejected-with-current-source-preserved", fileBytes: (await stat(oversizedVideoPath)).size }));
   await videoPage.locator("#reset").click();
   assert.equal(await videoPage.locator("#export").isEnabled(), true,
     "Video Studio controls must remain usable after oversized-file rejection");
