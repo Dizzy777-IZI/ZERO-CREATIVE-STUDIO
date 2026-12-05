@@ -1,10 +1,10 @@
-# ZERO Creative Studio — External Security Assessment Brief
+# ZIRO Creative Studio — External Security Assessment Brief
 
 Status: ready for an independent assessor; no external engagement has been confirmed.
 
 ## Objective
 
-Obtain an independent, written security assessment of the ZERO Creative Studio PR preview before enabling untrusted uploads, remote media processing, authentication, persistence, or production release.
+Obtain an independent, written security assessment of the ZIRO Creative Studio PR preview before enabling untrusted uploads, remote media processing, authentication, persistence, or production release.
 
 ## Authorized target and scope
 
