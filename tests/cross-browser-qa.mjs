@@ -37,7 +37,7 @@ try {
       const response = await page.goto(base + route, { waitUntil: "domcontentloaded", timeout: 45000 });
       assert.equal(response?.status(), 200, label + " should return HTTP 200");
       const responseHtml = await response.text();
-      const rawStyleAttributes = [...responseHtml.matchAll(/\\sstyle\\s*=\\s*(["'])(.*?)\\1/gi)]
+      const rawStyleAttributes = [...responseHtml.matchAll(/\sstyle\s*=\\s*(["'])(.*?)\\1/gi)]
         .map(match => match[0].slice(0, 180));
       await page.locator("main").waitFor({ state: "visible", timeout: 15000 });
       const result = await page.evaluate(() => ({
