@@ -51,6 +51,8 @@ jobs:
             echo "PR Preview did not serve the expected Image/Video revision within ten minutes."
             exit 1
           }
+      - name: Run scoped source security audit
+        run: node tests/security-source-audit.mjs
       - name: Run real Chromium desktop/mobile and media QA
         run: node tests/browser-qa.mjs
   cross-browser-smoke:
