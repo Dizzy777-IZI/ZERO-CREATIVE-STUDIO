@@ -39,7 +39,7 @@ test("Browser QA waits for the current Image and Video Preview assets", () => {
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/video-editor.html"',
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/studio.css"',
     'grep -Fq \'id="cropX"\' /tmp/zero-editor.html',
-    'grep -Fq \' .editor-field input[type=color]{display:block;width:100%;min-height:38px\' /tmp/zero-studio.css',
+    'grep -Fq \'.editor-field input[type=color]{display:block;width:100%;min-height:38px\' /tmp/zero-studio.css',
     'grep -Fq \'id="jpegBackground"\' /tmp/zero-editor.html',
     "targetContext.fillStyle=backgroundColor",
     "MAX_PREVIEW_EDGE=2048",
