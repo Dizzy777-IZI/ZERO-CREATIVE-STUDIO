@@ -684,11 +684,23 @@ try {
     // Add two distinct sources, reorder them, trim both, verify sequential preview,
     // then decode the real multi-clip WebM with FFmpeg/ffprobe.
     await videoPage.locator("#playbackRate").selectOption("1");
+    const addClipChooserPromise = videoPage.waitForEvent("filechooser");
     await videoPage.locator("#addClip").click();
-    await videoPage.locator("#videoFile").setInputFiles({
+    const addClipChooser = await addClipChooserPromise;
+    await addClipChooser.setFiles({
       name: "zero-second-scene.webm", mimeType: "video/webm", buffer: finiteWebm
     });
-    await videoPage.waitForFunction(() => document.querySelectorAll("#clipList li").length === 2);
+    try {
+      await videoPage.waitForFunction(() => document.querySelectorAll("#clipList li").length === 2, null, { timeout: 30000 });
+    } catch (error) {
+      const state = await videoPage.evaluate(() => ({
+        clipCount: document.querySelectorAll("#clipList li").length,
+        status: document.querySelector("#status")?.textContent,
+        source: document.querySelector("#preview")?.currentSrc,
+        duration: document.querySelector("#preview")?.duration
+      })).catch(() => ({ status: "page unavailable" }));
+      throw new Error(`Appending a second local clip failed: ${JSON.stringify(state)}; ${error.message}`);
+    }
     const rows = videoPage.locator("#clipList li");
     const firstName = await rows.nth(0).locator(".video-clip-select").textContent();
     const secondName = await rows.nth(1).locator(".video-clip-select").textContent();
