@@ -8,21 +8,118 @@ const pages = [
   "web/cloudflare/video-editor.html",
   "web/cloudflare/prompt-studio.html"
 ];
-const inlineScripts = [];
-for (const path of pages) {
-  const html = await readFile(path, "utf8");
-  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
-  inlineScripts.push(...scripts.map(match => match[2]));
-  const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "");
-  for (const tag of markup.matchAll(/<[a-z][^>]*>/gi)) {
-    assert.doesNotMatch(tag[0], /\son[a-z]+\s*=/i, path + " contains an inline event-handler attribute");
-    assert.doesNotMatch(tag[0], /\sstyle\s*=/i, path + " contains an inline style attribute");
-    const urls = [...tag[0].matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)].map(item => item[1]);
-    for (const url of urls) {
-      assert.doesNotMatch(url, /^https?:\/\//i, path + " contains a hard-coded external resource URL: " + url);
-      assert.doesNotMatch(url, /^javascript:/i, path + " contains a javascript: URL");
+
+function readTag(source, start) {
+  let index = start + 1;
+  let quote = "";
+  while (index < source.length) {
+    const char = source[index];
+    if (quote) {
+      if (char === quote) quote = "";
+    } else if (char === "\"" || char === "'") {
+      quote = char;
+    } else if (char === ">") {
+      break;
+    }
+    index += 1;
+  }
+  if (index === source.length) return null;
+
+  let cursor = start + 1;
+  while (/\s/.test(source[cursor] || "")) cursor += 1;
+  const closing = source[cursor] === "/";
+  if (closing) cursor += 1;
+  const nameStart = cursor;
+  while (/[A-Za-z0-9:-]/.test(source[cursor] || "")) cursor += 1;
+  if (cursor === nameStart) return { end: index + 1, name: "", closing, attrs: [] };
+
+  const name = source.slice(nameStart, cursor).toLowerCase();
+  const attrs = [];
+  while (cursor < index) {
+    while (cursor < index && /\s|\//.test(source[cursor])) cursor += 1;
+    const attrStart = cursor;
+    while (cursor < index && !/[\s=/>]/.test(source[cursor])) cursor += 1;
+    if (cursor === attrStart) {
+      cursor += 1;
+      continue;
+    }
+    const attrName = source.slice(attrStart, cursor).toLowerCase();
+    while (cursor < index && /\s/.test(source[cursor])) cursor += 1;
+    let value = "";
+    if (source[cursor] === "=") {
+      cursor += 1;
+      while (cursor < index && /\s/.test(source[cursor])) cursor += 1;
+      const delimiter = source[cursor] === "\"" || source[cursor] === "'" ? source[cursor++] : "";
+      const valueStart = cursor;
+      if (delimiter) {
+        while (cursor < index && source[cursor] !== delimiter) cursor += 1;
+      } else {
+        while (cursor < index && !/[\s>]/.test(source[cursor])) cursor += 1;
+      }
+      value = source.slice(valueStart, cursor);
+      if (delimiter && source[cursor] === delimiter) cursor += 1;
+    }
+    attrs.push({ name: attrName, value });
+  }
+  return { end: index + 1, name, closing, attrs };
+}
+
+function findScriptEnd(source, from) {
+  let cursor = from;
+  while (cursor < source.length) {
+    const candidate = source.indexOf("<", cursor);
+    if (candidate < 0) return null;
+    if (source[candidate + 1] === "/" &&
+        source.slice(candidate + 2, candidate + 8).toLowerCase() === "script" &&
+        /[\s>]/.test(source[candidate + 8] || "")) {
+      const tag = readTag(source, candidate);
+      if (tag?.closing && tag.name === "script") return { start: candidate, end: tag.end };
+    }
+    cursor = candidate + 1;
+  }
+  return null;
+}
+
+function inspectHtml(source, path, inlineScripts) {
+  let cursor = 0;
+  while (cursor < source.length) {
+    const start = source.indexOf("<", cursor);
+    if (start < 0) break;
+    if (source.startsWith("<!--", start)) {
+      const commentEnd = source.indexOf("-->", start + 4);
+      cursor = commentEnd < 0 ? source.length : commentEnd + 3;
+      continue;
+    }
+    const tag = readTag(source, start);
+    if (!tag) break;
+    cursor = tag.end;
+    if (tag.name === "script" && !tag.closing) {
+      const close = findScriptEnd(source, tag.end);
+      if (!close) break;
+      if (!tag.attrs.some(attribute => attribute.name === "src")) {
+        inlineScripts.push(source.slice(tag.end, close.start));
+      }
+      cursor = close.end;
+      continue;
+    }
+    if (!tag.name || tag.closing) continue;
+    for (const attribute of tag.attrs) {
+      assert.ok(!attribute.name.startsWith("on"),
+        path + " contains an inline event-handler attribute: " + attribute.name);
+      assert.notEqual(attribute.name, "style", path + " contains an inline style attribute");
+      if (attribute.name !== "src" && attribute.name !== "href") continue;
+      const url = attribute.value.trim();
+      assert.ok(!url.toLowerCase().startsWith("http://") && !url.toLowerCase().startsWith("https://"),
+        path + " contains a hard-coded external resource URL: " + url);
+      const compactScheme = url.replace(/[\u0000-\u0020\u007f]/g, "").toLowerCase();
+      assert.ok(!compactScheme.startsWith("javascript:"), path + " contains a javascript: URL");
     }
   }
+}
+
+const inlineScripts = [];
+for (const path of pages) {
+  inspectHtml(await readFile(path, "utf8"), path, inlineScripts);
 }
 const clientCode = inlineScripts.join("\n");
 for (const [label, pattern] of [

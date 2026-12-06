@@ -21,8 +21,12 @@ test("Android startup check confirms device boot, installed Chrome and foregroun
   assert.match(script, /chromePackage: adb\(\["shell", "pm", "path", "com\.android\.chrome"\]\)/);
   assert.match(script, /chromeProcesses:/);
   assert.match(script, /resumedActivity:/);
-  assert.match(script, /am", "start", "-W", "-n"/);
-  assert.match(script, /screencap/);
+  assert.match(script, /am", "start", "-n"/);
+  assert.doesNotMatch(script, /am", "start", "-W"/,
+    "Chrome startup must not block on Android first-run UI");
+  assert.match(script, /uiautomator", "dump"/,
+    "Android QA must dismiss Chrome first-run screens before waiting for DevTools");
+  assert.match(script, /chrome_devtools_remote/);
 });
 
 test("Android Chrome exercises all workspace routes through its real DevTools renderer", () => {

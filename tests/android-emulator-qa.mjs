@@ -42,18 +42,47 @@ const component = adb([
 ]).split("\n").filter(line => line.includes("/")).at(-1);
 assert.ok(component, "Android package manager must resolve Chrome's launcher activity");
 
-const launch = adb(["shell", "am", "start", "-W", "-n", component], { timeout: 20000 });
+const launch = adb(["shell", "am", "start", "-n", component], { timeout: 15000 });
 console.log("ANDROID_CHROME_LAUNCH " + launch.replace(/\s+/g, " ").trim());
+
+function dismissFirstRunUi() {
+  let xml;
+  try {
+    adb(["shell", "uiautomator", "dump", "/sdcard/zero-window.xml"], { timeout: 10000 });
+    xml = adb(["shell", "cat", "/sdcard/zero-window.xml"], { timeout: 10000 })
+      .replaceAll("&amp;", "&");
+  } catch (error) {
+    console.log("ANDROID_FIRST_RUN_UI hierarchy unavailable: " + error.message);
+    return false;
+  }
+  const choices = [
+    "Accept & continue", "Use without an account", "No thanks", "Continue",
+    "Next", "Got it", "Not now"
+  ];
+  for (const choice of choices) {
+    const escaped = choice.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const node = xml.match(new RegExp(`<node\\b(?=[^>]*\\b(?:text|content-desc)="${escaped}")[^>]*\\bbounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"[^>]*/?>`, "i"));
+    if (!node) continue;
+    const [, left, top, right, bottom] = node;
+    const x = Math.round((Number(left) + Number(right)) / 2);
+    const y = Math.round((Number(top) + Number(bottom)) / 2);
+    adb(["shell", "input", "tap", String(x), String(y)]);
+    console.log("ANDROID_FIRST_RUN_UI selected=" + choice);
+    return true;
+  }
+  return false;
+}
 
 let ready = false;
 for (let attempt = 1; attempt <= 30; attempt += 1) {
   const state = chromeState("startup-" + attempt);
   const foreground = state.resumedActivity.join(" ");
   if (state.chromeProcesses.includes("com.android.chrome") &&
-      /com\.android\.chrome/.test(foreground)) {
+      /com\.android\.chrome/.test(foreground) && !/FirstRunActivity/.test(foreground)) {
     ready = true;
     break;
   }
+  if (/FirstRunActivity/.test(foreground)) dismissFirstRunUi();
   await new Promise(resolve => setTimeout(resolve, 3000));
 }
 
