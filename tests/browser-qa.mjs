@@ -266,6 +266,10 @@ try {
     // Custom crop ratios must affect the real preview/export and remain undoable.
     await imagePage.locator("#cropRatio").selectOption("custom");
     assert.equal(await imagePage.locator("#customCropControls").isVisible(), true);
+    const initialCustomRatio = [
+      await imagePage.locator("#customCropWidth").inputValue(),
+      await imagePage.locator("#customCropHeight").inputValue()
+    ];
     await imagePage.locator("#customCropWidth").fill("9");
     await imagePage.locator("#customCropHeight").fill("16");
     await imagePage.waitForFunction(() => document.querySelector("#customCropSummary")?.textContent === "9:16");
@@ -275,7 +279,7 @@ try {
     await imagePage.locator("#undo").click();
     assert.deepEqual(
       [await imagePage.locator("#customCropWidth").inputValue(), await imagePage.locator("#customCropHeight").inputValue()],
-      ["1", "1"], "undo must restore both custom ratio fields"
+      initialCustomRatio, "undo must restore the custom ratio that was active before editing"
     );
     await imagePage.locator("#redo").click();
     await imagePage.locator("#redo").click();
