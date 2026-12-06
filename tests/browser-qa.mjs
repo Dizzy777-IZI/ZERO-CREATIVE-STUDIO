@@ -671,7 +671,7 @@ try {
         const loaded = new Promise((resolve, reject) => {
           const timer = setTimeout(() => reject(new Error("Timeline clip metadata did not load")), 10000);
           const ready = () => {
-            if (preview.readyState >= 1 && preview.currentSrc && (preview.currentSrc !== previousSource || preview.currentSrc === preview.src)) {
+            if (preview.readyState >= 1 && preview.currentSrc && preview.currentSrc !== previousSource) {
               clearTimeout(timer); preview.removeEventListener("loadedmetadata", ready); resolve();
             }
           };
