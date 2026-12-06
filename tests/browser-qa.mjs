@@ -615,6 +615,91 @@ try {
     assert.ok(longExportPath && (await stat(longExportPath)).size > 0,
       "60-second source with a 1-second trim must export successfully");
     console.log(JSON.stringify({ check: "video-long-source-one-second-export", outputBytes: (await stat(longExportPath)).size }));
+
+    // Add two distinct sources, reorder them, trim both, verify sequential preview,
+    // then decode the real multi-clip WebM with FFmpeg/ffprobe.
+    await videoPage.locator("#addClip").click();
+    await videoPage.locator("#videoFile").setInputFiles({
+      name: "zero-second-scene.webm", mimeType: "video/webm", buffer: finiteWebm
+    });
+    await videoPage.waitForFunction(() => document.querySelectorAll("#clipList li").length === 2);
+    const rows = videoPage.locator("#clipList li");
+    const firstName = await rows.nth(0).locator(".video-clip-select").textContent();
+    const secondName = await rows.nth(1).locator(".video-clip-select").textContent();
+    assert.match(firstName || "", /synthetic-60s/);
+    assert.match(secondName || "", /second-scene/);
+    await rows.nth(0).getByRole("button", { name: /Turunkan/ }).click();
+    assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /second-scene/,
+      "timeline reorder changes the playback sequence");
+    await rows.nth(1).getByRole("button", { name: /Naikkan/ }).click();
+    assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /synthetic-60s/);
+
+    const trimClip = async (name, start, end) => {
+      await videoPage.locator(".video-clip-select").filter({ hasText: name }).click();
+      await videoPage.locator("#startExact").fill(start);
+      await videoPage.locator("#endExact").fill(end);
+      assert.equal(await videoPage.locator("#startExact").inputValue(), start);
+      assert.equal(await videoPage.locator("#endExact").inputValue(), end);
+    };
+    await trimClip("synthetic-60s", "0.05", "0.25");
+    await trimClip("second-scene", "0.05", "0.25");
+    assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.40 dtk/);
+
+    const sourceOrder = await videoPage.evaluate(async () => {
+      const rows = [...document.querySelectorAll("#clipList li")];
+      const urls = [];
+      for (const row of rows) {
+        const preview = document.querySelector("#preview");
+        const previousSource = preview.currentSrc;
+        const loaded = new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("Timeline clip metadata did not load")), 10000);
+          const ready = () => {
+            if (preview.readyState >= 1 && preview.currentSrc && (preview.currentSrc !== previousSource || preview.currentSrc === preview.src)) {
+              clearTimeout(timer); preview.removeEventListener("loadedmetadata", ready); resolve();
+            }
+          };
+          preview.addEventListener("loadedmetadata", ready);
+          ready();
+        });
+        row.querySelector(".video-clip-select").click();
+        await loaded;
+        urls.push(preview.currentSrc);
+      }
+      window.__zeroTimelinePlayingSources = [];
+      const preview = document.querySelector("#preview");
+      preview.addEventListener("playing", () => {
+        if (window.__zeroTimelinePlayingSources.at(-1) !== preview.currentSrc) window.__zeroTimelinePlayingSources.push(preview.currentSrc);
+      });
+      rows[0].querySelector(".video-clip-select").click();
+      return urls;
+    });
+    assert.equal(sourceOrder.length, 2);
+    const multiClipDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
+    await videoPage.locator("#previewClip").click();
+    await videoPage.waitForFunction(() => (window.__zeroTimelinePlayingSources || []).length >= 2, null, { timeout: 15000 });
+    const playedSources = await videoPage.evaluate(() => window.__zeroTimelinePlayingSources.slice(0, 2));
+    assert.deepEqual(playedSources, sourceOrder, "timeline preview must play each selected source in order");
+    const [multiClipDownload] = await Promise.all([
+      multiClipDownloadPromise,
+      videoPage.locator("#export").click()
+    ]);
+    const multiClipPath = await multiClipDownload.path();
+    assert.ok(multiClipPath && (await stat(multiClipPath)).size > 0, "multi-clip export must create a non-empty file");
+    const multiClipBytes = await readFile(multiClipPath);
+    assert.deepEqual([...multiClipBytes.subarray(0, 4)], [0x1a, 0x45, 0xdf, 0xa3], "multi-clip export must be a WebM/EBML container");
+    const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
+    const mediaInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name", "-of", "json", multiClipPath], { encoding: "utf8" }));
+    const videoStream = mediaInfo.streams?.find(stream => stream.codec_type === "video");
+    const renderedDuration = Number(mediaInfo.format?.duration);
+    assert.ok(videoStream && /^vp[89]$/.test(videoStream.codec_name), "export must contain a decodable VP8/VP9 video stream");
+    assert.ok(Number.isFinite(renderedDuration) && renderedDuration >= 0.3 && renderedDuration <= 0.75,
+      "export duration must equal the sum of both trimmed clips within real-time frame tolerance");
+    execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-i", multiClipPath, "-f", "null", "-"], { stdio: "pipe" });
+    console.log(JSON.stringify({ check: "multi-clip-timeline-preview-and-decodable-export", order: playedSources,
+      durationSeconds: renderedDuration, codec: videoStream.codec_name, outputBytes: multiClipBytes.length }));
+    await rows.nth(1).getByRole("button", { name: /Hapus/ }).click();
+    assert.equal(await videoPage.locator("#clipList li").count(), 1, "delete removes a clip from the timeline and revokes its source");
+
     console.log(JSON.stringify({
       check: "video-1080p-preview-trim-export",
       inputBytes: finiteWebm.length,
@@ -636,7 +721,7 @@ try {
   await writeFile(oversizedVideoPath, Buffer.alloc(0));
   await truncate(oversizedVideoPath, oversizedVideoBytes);
   await videoPage.locator("#videoFile").setInputFiles(oversizedVideoPath);
-  await videoPage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melebihi batas awal 200 MB"));
+  await videoPage.waitForFunction(() => document.querySelector("#status")?.textContent.includes("melebihi batas 200 MB"));
   assert.equal(await videoPage.locator("#preview").isVisible(), true,
     "rejecting an oversized replacement must preserve the already-loaded video preview");
   console.log(JSON.stringify({ check: "video-over-200mb-rejected-with-current-source-preserved", fileBytes: (await stat(oversizedVideoPath)).size }));

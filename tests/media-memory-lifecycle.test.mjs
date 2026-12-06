@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const image = readFileSync(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
 const video = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
+const videoModule = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
 
 function functionBody(source, name) {
   const start = source.indexOf("function " + name + "(");
@@ -40,17 +41,16 @@ test("image source replacement and page exit release decoded source and canvas r
   assert.match(image, /beforeunload[\s\S]*?releaseSource\(\);renderedGeometry=null;canvas\.width=1;canvas\.height=1/);
 });
 
-test("video source replacement and page exit detach media before revoking its Blob URL", () => {
-  const cleanup = functionBody(video, "releaseSource");
-  assert.match(cleanup, /URL\.revokeObjectURL\(objectUrl\)/);
-  assert.match(cleanup, /objectUrl=null/);
-  assert.match(video, /video\.removeAttribute\("src"\);video\.load\(\);releaseSource\(\)/);
-  assert.match(video, /beforeunload[\s\S]*?video\.removeAttribute\("src"\);video\.load\(\);releaseSource\(\)/);
+test("video source replacement, deletion, and page exit release local Blob URLs", () => {
+  assert.match(videoModule, /URL\.revokeObjectURL\(result\.previous\.url\)/);
+  assert.match(videoModule, /URL\.revokeObjectURL\(removed\.url\)/);
+  assert.match(videoModule, /beforeunload[\s\S]*?URL\.revokeObjectURL\(url\)/);
+  assert.match(videoModule, /sourceObjectUrls\.clear\(\)/);
 });
 
 test("export Blob URLs are revoked after download handoff", () => {
   assert.match(image, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
-  assert.match(video, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
+  assert.match(videoModule, /setTimeout\(\(\) => \{ URL\.revokeObjectURL\(url\); sourceObjectUrls\.delete\(url\); \}, 30000\)/);
 });
 
 test("ImageBitmap and VideoFrame are not allocated by the current browser editors", () => {

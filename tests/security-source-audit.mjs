@@ -124,6 +124,9 @@ for (const path of pages) {
   inspectHtml(await readFile(path, "utf8"), path, inlineScripts);
 }
 const clientCode = inlineScripts.join("\n");
+const videoModule = await readFile("web/cloudflare/video-timeline.mjs", "utf8");
+const timelineCore = await readFile("web/cloudflare/video-timeline-core.mjs", "utf8");
+const externalClientCode = clientCode + "\n" + videoModule + "\n" + timelineCore;
 for (const [label, pattern] of [
   ["eval()", /\beval\s*\(/],
   ["Function constructor", /\bnew\s+Function\s*\(/],
@@ -132,8 +135,9 @@ for (const [label, pattern] of [
   ["outerHTML assignment", /\.outerHTML\s*=/],
   ["XMLHttpRequest", /\bXMLHttpRequest\b/]
 ]) {
-  assert.doesNotMatch(clientCode, pattern, "Client inline scripts contain " + label);
+  assert.doesNotMatch(externalClientCode, pattern, "Client scripts contain " + label);
 }
+assert.doesNotMatch(externalClientCode, /\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/, "Video modules must not upload media or call external services");
 const worker = await readFile("src/cloudflare/worker.js", "utf8");
 assert.match(worker, /crypto\.getRandomValues\(bytes\)/, "HTML CSP nonce must use cryptographic randomness");
 assert.match(worker, /script-src-attr 'none'/, "CSP must block inline script attributes");
@@ -148,4 +152,4 @@ assert.match(worker, /request\.method !== "GET" && request\.method !== "HEAD"/,
 assert.match(worker, /request\.method !== "GET"/,
   "API routes must remain read-only GET endpoints");
 assert.doesNotMatch(worker, /Access-Control-Allow-Origin/i, "Worker must not add permissive CORS headers");
-console.log("PASS scoped source security audit: five HTML pages, inline script sinks, CSP, stale representation headers, HTTP method gates, and CORS.");
+console.log("PASS scoped source security audit: five HTML pages, inline and Video module sinks, CSP, stale representation headers, HTTP method gates, and CORS.");

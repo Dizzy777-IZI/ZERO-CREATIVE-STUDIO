@@ -97,15 +97,21 @@ jobs:
           preview_assets_match() {
             curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/editor.html" -o /tmp/editor.html || return 1
             curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/video-editor.html" -o /tmp/video-editor.html || return 1
+            curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/video-timeline.mjs" -o /tmp/video-timeline.mjs || return 1
+            curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/video-timeline-core.mjs" -o /tmp/video-timeline-core.mjs || return 1
             curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/prompt-studio.html" -o /tmp/prompt-studio.html || return 1
             curl --silent --show-error --fail --location --max-redirs 5 --max-time 30 "$base/studio.css" -o /tmp/studio.css || return 1
 
             for marker in 'href="./studio.css"' 'aria-current="page"' 'id="cropRatio"' 'id="cropX"' 'id="cropY"' 'function syncCropPositionControls(geometry)' 'cropOffsetX*scaleX' 'option value="0.5625">TikTok / Reels · 9:16' 'id="compareOriginal"' 'id="undo"' 'id="redo"' 'id="flipHorizontal"' 'id="flipVertical"' 'id="filterSupport"' 'id="exportFormat"' 'id="exportQuality"' 'id="exportSize"' 'id="jpegBackground"' 'id="jpegBackgroundField"' 'backgroundColor="#ffffff"' 'targetContext.fillStyle=backgroundColor' 'function getExportDimensions()' 'MAX_PREVIEW_EDGE=2048' 'Pratinjau dibatasi hingga 2048 px untuk menghemat memori; ekspor tetap dirender dari gambar sumber.' 'function drawEditedImage(' 'image/webp' 'HISTORY_LIMIT=40' 'aria-label="Pratinjau hasil edit foto"' 'if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return' 'File foto kosong dan tidak dapat diproses.'; do
               grep -Fq "$marker" /tmp/editor.html || { echo "Waiting for Image Studio marker: $marker"; return 1; }
             done
-            for marker in 'href="./studio.css"' 'id="videoFile"' 'id="previewClip"' 'id="playbackRate"' 'PLAYBACK_RATES=["0.5","0.75","1","1.25","1.5","2"]' 'video.playbackRate=Number(playbackRateSelect.value)' 'kecepatan yang dipilih memengaruhi durasi hasil' 'id="startExact"' 'id="setStartFromPlayhead"' 'id="setEndFromPlayhead"' 'id="endExact"' 'id="clipDuration"' 'function applyExactRange(which)' 'setRecording(true);say("Menyiapkan ekspor dan mengunci sumber video…");video.pause();await waitForSeek(from);' 'Durasi video terlalu singkat atau tidak dapat dibaca.' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"' 'video.removeAttribute("src")' 'if(!file.size)' 'loadSequence=0' 'if(sequence!==loadSequence||objectUrl!==url)return' 'function releaseSource()' 'const MAX_WEBM_HEADER_BYTES = 1024 * 1024;' 'blob.slice(0, scanLength).arrayBuffer()' 'Ekspor selesai. Metadata durasi WebM berhasil diperbarui.' 'video.onerror=null;video.removeAttribute("src");video.load();releaseSource();fileInput.value="";'; do
+            for marker in 'href="./studio.css"' 'src="./video-timeline.mjs"' 'id="videoFile"' 'id="previewClip"' 'id="playbackRate"' 'id="timeline"' 'id="clipList"' 'id="timelineDuration"' 'id="addClip"' 'id="startExact"' 'id="endExact"' 'id="clipDuration"' 'aria-label="Daftar klip"' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"' 'type="module"'; do
               grep -Fq "$marker" /tmp/video-editor.html || { echo "Waiting for Video Studio marker: $marker"; return 1; }
             done
+            for marker in 'import { ACCEPTED_VIDEO_TYPES' 'function nextTimelineClip' 'timeline.snapshot()' 'canvas.captureStream(30)' 'new MediaRecorder(videoStream, { mimeType })' 'ziro-video-timeline.webm' 'URL.revokeObjectURL'; do
+              grep -Fq "$marker" /tmp/video-timeline.mjs || { echo "Waiting for multi-clip Video Studio module marker: $marker"; return 1; }
+            done
+            grep -Fq 'export class VideoTimeline' /tmp/video-timeline-core.mjs || { echo "Waiting for timeline model asset"; return 1; }
             for marker in 'href="./studio.css"' 'aria-current="page"' 'id="imageMode"' 'id="videoMode"' 'LOCAL-ONLY · NO AI CALL' 'ini prompt builder, bukan generator AI'; do
               grep -Fq "$marker" /tmp/prompt-studio.html || { echo "Waiting for Prompt Studio marker: $marker"; return 1; }
             done

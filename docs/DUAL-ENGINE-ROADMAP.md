@@ -10,7 +10,7 @@ This roadmap tracks implementation gates, not promises or assumed completion. St
 | C2 | Private inference worker | Separate owner-controlled server, model license review, health and offline-inference tests | Blocked — no worker or verified zero-cost compute |
 | C3 | Cloudflare free control plane | Static dashboard served by named Worker; read-only API and Wrangler bundle validated | Repository implementation present; live account deployment not verified by this audit |
 | D1 | Browser photo editor | Local photo adjustments, preview, export, privacy checks | Implemented — browser-local foundation; real-device QA outstanding |
-| D2 | Browser video editor | Local video preview, trim range, WebM export, privacy checks | Implemented — beta; codec and real-device QA outstanding |
+| D2 | Browser video editor | Local multi-clip timeline, sequential preview, per-clip trim, real WebM export, privacy checks | Implemented — beta; codec and real-device QA outstanding |
 | D3 | AI editing adapter contract | Job contract, privacy gates, engine-disabled behavior, capability reporting | Specified and tested; executable adapter not connected |
 | D4 | Prompt Studio | Local image/video prompt builder, copy/export, no external calls | Implemented — prompt composition only; no AI generation API |
 | E | Orchestration | Queue, progress, cancellation, previews, and exports tested end-to-end | Planned — no live queue or worker |
@@ -19,11 +19,11 @@ This roadmap tracks implementation gates, not promises or assumed completion. St
 ## Browser editing foundation
 
 - Image Studio supports local JPEG/PNG/WebP/AVIF selection where supported, up to 30 MB and 40 megapixels, brightness/contrast/saturation, 90-degree rotation, horizontal/vertical flip, centered crop ratios, original comparison, undo/redo (up to 40 states), reset, and PNG/JPEG/WebP export with quality and output-size controls.
-- Video Studio beta supports local MP4/WebM/MOV selection where supported, up to 200 MB, preview, one trim range with 0.01-second controls, and real-time WebM export through browser MediaRecorder.
+- Video Studio beta supports local MP4/WebM/MOV sources where supported, up to 200 MB per source, add/remove/reorder, per-clip 0.01-second trim, sequential timeline playback, and real-time WebM rendering through canvas capture and browser MediaRecorder.
 - Prompt Studio builds structured image/video prompts locally; it does not generate media or call an AI service.
 - Media stays in the browser; the source is not overwritten and no automatic server upload is implemented.
-- Automated editor tests use mocked browser APIs. Real browser/device behavior, codecs, memory pressure, and exported-file integrity still require manual QA.
-- Video Studio is not a multi-track timeline and does not provide transitions, captions, audio mixing, or advanced effects.
+- Timeline model regressions run in Node; real Chromium QA verifies sequential playback and decodes a multi-clip export with FFmpeg. Codec variation, memory pressure on near-limit sources, and physical-device QA remain concerns.
+- Video Studio provides one sequential video track; transitions, captions, audio mixing controls, and advanced effects are not available.
 
 ## AI editing foundation
 

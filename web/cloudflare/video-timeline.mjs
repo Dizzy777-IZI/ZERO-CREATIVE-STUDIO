@@ -1,0 +1,387 @@
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, validateVideoFile } from "./video-timeline-core.mjs";
+export { VideoTimeline, validateVideoFile };
+
+const timeline = new VideoTimeline();
+const $ = id => document.getElementById(id);
+const video = $("preview");
+const fileInput = $("videoFile");
+const clipList = $("clipList");
+const exportButton = $("export");
+let selectedId = null;
+let importMode = "replace";
+let loadingSequence = 0;
+let playbackSequence = 0;
+let playingTimeline = false;
+let recording = false;
+let transitionInProgress = false;
+let audioContext = null;
+let mediaSource = null;
+let audioDestination = null;
+let exportStream = null;
+let activeRecorder = null;
+let frameRequest = 0;
+let sourceObjectUrls = new Set();
+
+function say(message) { $("status").textContent = message; }
+function selectedClip() { return timeline.clips.find(clip => clip.id === selectedId) || null; }
+function safeName(name) { return String(name).replace(/[\u0000-\u001f\\/:*?"<>|]+/g, "_").slice(0, 100) || "video"; }
+
+function updateDuration() {
+  const rate = Number($("playbackRate").value) || 1;
+  $("timelineDuration").textContent = `Total timeline: ${timeline.totalDuration(0, rate).toFixed(2)} dtk`;
+}
+
+function renderTimeline() {
+  clipList.replaceChildren();
+  timeline.clips.forEach((clip, index) => {
+    const row = document.createElement("li");
+    row.className = "video-clip-row" + (clip.id === selectedId ? " is-selected" : "");
+    row.dataset.clipId = clip.id;
+    const select = document.createElement("button");
+    select.type = "button";
+    select.className = "video-clip-select";
+    select.textContent = `${index + 1}. ${clip.name} · ${(clip.end - clip.start).toFixed(2)} dtk`;
+    select.setAttribute("aria-pressed", String(clip.id === selectedId));
+    select.addEventListener("click", () => selectClip(clip.id, true));
+    const up = document.createElement("button");
+    up.type = "button"; up.textContent = "↑"; up.setAttribute("aria-label", `Naikkan ${clip.name}`); up.disabled = index === 0 || recording;
+    up.addEventListener("click", () => { timeline.move(clip.id, -1); renderTimeline(); updateDuration(); });
+    const down = document.createElement("button");
+    down.type = "button"; down.textContent = "↓"; down.setAttribute("aria-label", `Turunkan ${clip.name}`); down.disabled = index === timeline.clips.length - 1 || recording;
+    down.addEventListener("click", () => { timeline.move(clip.id, 1); renderTimeline(); updateDuration(); });
+    const remove = document.createElement("button");
+    remove.type = "button"; remove.textContent = "Hapus"; remove.setAttribute("aria-label", `Hapus ${clip.name}`); remove.disabled = recording;
+    remove.addEventListener("click", () => removeClip(clip.id));
+    row.append(select, up, down, remove);
+    clipList.append(row);
+  });
+  $("timeline").hidden = timeline.clips.length === 0;
+  $("controls").hidden = timeline.clips.length === 0;
+  $("empty").hidden = timeline.clips.length > 0;
+  video.hidden = timeline.clips.length === 0;
+  $("addClip").disabled = recording;
+  exportButton.disabled = recording || timeline.clips.length === 0;
+  updateDuration();
+}
+
+function syncTrimFields(clip) {
+  if (!clip) return;
+  const max = String(Math.floor(clip.duration * 100) / 100);
+  for (const id of ["start", "end", "startExact", "endExact"]) $(id).max = max;
+  $("start").value = String(clip.start); $("startExact").value = clip.start.toFixed(2);
+  $("end").value = String(clip.end); $("endExact").value = clip.end.toFixed(2);
+  $("startValue").textContent = clip.start.toFixed(1); $("endValue").textContent = clip.end.toFixed(1);
+  $("clipDuration").textContent = `Durasi klip: ${(clip.end - clip.start).toFixed(2)} detik`;
+}
+
+function loadClip(clip, { time = clip.start, autoplay = false, token = ++loadingSequence } = {}) {
+  video.pause();
+  if (video.src !== clip.url) {
+    video.src = clip.url;
+    video.load();
+  }
+  const ready = () => {
+    if (token !== loadingSequence || selectedId !== clip.id && !recording) return;
+    video.currentTime = Math.min(clip.end, Math.max(clip.start, time));
+    video.playbackRate = Number($("playbackRate").value) || 1;
+    if (autoplay) { playingTimeline = true; transitionInProgress = false; video.play().catch(() => say("Tekan play untuk melanjutkan pratinjau timeline.")); }
+  };
+  if (video.readyState >= 1 && video.src === clip.url) ready();
+  else {
+    video.addEventListener("loadedmetadata", ready, { once: true });
+    video.addEventListener("error", () => { if (token === loadingSequence) { playingTimeline = false; transitionInProgress = false; say(`Gagal membuka klip ${clip.name}; codec mungkin tidak didukung.`); } }, { once: true });
+  }
+}
+
+function selectClip(id, seekToStart = false) {
+  const clip = timeline.clips.find(item => item.id === id);
+  if (!clip || recording) return;
+  playingTimeline = false; transitionInProgress = false; playbackSequence++;
+  selectedId = id;
+  syncTrimFields(clip); renderTimeline();
+  loadClip(clip, { time: seekToStart ? clip.start : Math.max(clip.start, Math.min(video.currentTime, clip.end)) });
+}
+
+function probeFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    sourceObjectUrls.add(url);
+    const probe = document.createElement("video");
+    probe.preload = "metadata"; probe.muted = true; probe.src = url;
+    const finish = (error) => {
+      const duration = probe.duration;
+      probe.onloadedmetadata = null; probe.onerror = null;
+      probe.removeAttribute("src"); probe.load();
+      if (error) { URL.revokeObjectURL(url); sourceObjectUrls.delete(url); reject(error); }
+      else resolve({ url, duration });
+    };
+    probe.onloadedmetadata = () => finish();
+    probe.onerror = () => finish(new Error("Browser tidak dapat membaca video ini atau codec tidak didukung."));
+  });
+}
+
+async function importFile(file, mode) {
+  if (!file) return;
+  try { validateVideoFile(file, MAX_VIDEO_BYTES); }
+  catch (error) { say(error.message); return; }
+  say("Memeriksa metadata video secara lokal…");
+  try {
+    const meta = await probeFile(file);
+    if (!Number.isFinite(meta.duration) || meta.duration < 0.01) { URL.revokeObjectURL(meta.url); sourceObjectUrls.delete(meta.url); throw new Error("Durasi video minimal 0,01 detik."); }
+    const current = selectedClip();
+    let clip;
+    if (mode === "replace" && current) {
+      const result = timeline.replace(current.id, { file, url: meta.url, duration: meta.duration, name: file.name });
+      URL.revokeObjectURL(result.previous.url); sourceObjectUrls.delete(result.previous.url);
+      clip = result.replacement;
+    } else clip = timeline.add({ file, url: meta.url, duration: meta.duration, name: file.name });
+    selectedId = clip.id; syncTrimFields(clip); renderTimeline(); loadClip(clip, { time: clip.start });
+    say(`${clip.name} siap dan tetap berada di perangkat ini.`);
+  } catch (error) { say(error.message || "Video gagal dimuat."); }
+}
+
+function removeClip(id) {
+  const removed = timeline.remove(id);
+  if (!removed) return;
+  URL.revokeObjectURL(removed.url); sourceObjectUrls.delete(removed.url);
+  if (selectedId === id) {
+    const fallback = timeline.clips[Math.min(timeline.clips.length - 1, 0)];
+    selectedId = fallback?.id || null;
+    if (fallback) { syncTrimFields(fallback); loadClip(fallback); }
+    else { video.pause(); video.removeAttribute("src"); video.load(); }
+  }
+  renderTimeline(); say("Klip dihapus dari timeline.");
+}
+
+function applyTrim(which) {
+  const clip = selectedClip(); if (!clip) return;
+  const start = Number($("startExact").value), end = Number($("endExact").value);
+  try { timeline.trim(clip.id, which === "start" ? start : Number($("start").value), which === "end" ? end : Number($("end").value)); }
+  catch (error) { say(error.message); syncTrimFields(clip); return; }
+  syncTrimFields(clip); renderTimeline();
+}
+
+function setTrimFromPlayhead(which) {
+  const clip = selectedClip();
+  if (!clip || !Number.isFinite(video.currentTime)) { say("Posisi playhead belum tersedia."); return; }
+  const value = Math.min(clip.duration, Math.max(0, Math.round(video.currentTime * 100) / 100)).toFixed(2);
+  if (which === "start") { $("startExact").value = value; $("start").value = value; }
+  else { $("endExact").value = value; $("end").value = value; }
+  applyTrim(which);
+}
+
+async function nextTimelineClip({ autoplay = true } = {}) {
+  const index = timeline.clips.findIndex(clip => clip.id === selectedId);
+  const next = timeline.clips[index + 1];
+  if (!next) { playingTimeline = false; transitionInProgress = false; video.pause(); return; }
+  playingTimeline = false; transitionInProgress = true; selectedId = next.id; syncTrimFields(next); renderTimeline();
+  const token = ++loadingSequence;
+  loadClip(next, { time: next.start, autoplay, token });
+}
+
+function handleTimelineTime() {
+  if (!playingTimeline || recording || transitionInProgress) return;
+  const clip = selectedClip();
+  if (clip && video.currentTime >= clip.end - 0.015) nextTimelineClip();
+}
+
+function setLocked(value) {
+  recording = value;
+  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "previewClip", "reset", "addClip"].forEach(id => { $(id).disabled = value; });
+  renderTimeline();
+}
+
+function waitForMetadata(clip) {
+  if (video.src === clip.url && video.readyState >= 1) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => finish(new Error("Timeout saat membuka sumber klip.")), 15000);
+    const finish = error => {
+      clearTimeout(timer); video.removeEventListener("loadedmetadata", loaded); video.removeEventListener("error", failed);
+      error ? reject(error) : resolve();
+    };
+    const loaded = () => finish(); const failed = () => finish(new Error(`Gagal memuat ${clip.name}.`));
+    video.addEventListener("loadedmetadata", loaded, { once: true }); video.addEventListener("error", failed, { once: true });
+    video.src = clip.url; video.load();
+  });
+}
+
+function seekVideo(seconds) {
+  return new Promise((resolve, reject) => {
+    if (Math.abs(video.currentTime - seconds) < 0.005) { resolve(); return; }
+    const timer = setTimeout(() => finish(new Error("Seek klip ekspor timeout.")), 10000);
+    const finish = error => { clearTimeout(timer); video.removeEventListener("seeked", done); video.removeEventListener("error", fail); error ? reject(error) : resolve(); };
+    const done = () => finish(); const fail = () => finish(new Error("Seek klip gagal."));
+    video.addEventListener("seeked", done, { once: true }); video.addEventListener("error", fail, { once: true });
+    video.currentTime = seconds;
+  });
+}
+
+function ensureAudioGraph() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return null;
+  if (!audioContext) {
+    audioContext = new AudioContextClass();
+    mediaSource = audioContext.createMediaElementSource(video);
+    audioDestination = audioContext.createMediaStreamDestination();
+    mediaSource.connect(audioContext.destination);
+    mediaSource.connect(audioDestination);
+  }
+  return audioDestination.stream.getAudioTracks();
+}
+
+function stopFramePump() { if (frameRequest) cancelAnimationFrame(frameRequest); frameRequest = 0; }
+
+async function exportTimeline() {
+  if (recording || !timeline.clips.length) return;
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { say("Browser perlu mendukung MediaRecorder dan canvas captureStream untuk ekspor lokal."); return; }
+  const clips = timeline.snapshot();
+  const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(type => MediaRecorder.isTypeSupported(type));
+  if (!mime) { say("Codec WebM tidak tersedia di browser ini."); return; }
+  const canvas = document.createElement("canvas");
+  const width = Math.max(2, Math.min(1920, video.videoWidth || 1280));
+  const height = Math.max(2, Math.round(width * (video.videoHeight || 720) / (video.videoWidth || 1280)));
+  canvas.width = width - width % 2; canvas.height = height - height % 2;
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) { say("Canvas ekspor tidak tersedia."); return; }
+  const videoStream = canvas.captureStream(30);
+  let audioTracks = [];
+  try { audioTracks = ensureAudioGraph() || []; if (audioContext?.state === "suspended") await audioContext.resume(); }
+  catch (error) { videoStream.getTracks().forEach(track => track.stop()); say(`Audio lokal tidak dapat disiapkan: ${error.message}`); return; }
+  for (const track of audioTracks) videoStream.addTrack(track);
+  exportStream = videoStream;
+  const chunks = [];
+  let recorder;
+  let durationMs = 0;
+  const startedAt = performance.now();
+  setLocked(true); video.controls = false; playingTimeline = false; transitionInProgress = false; playbackSequence++; loadingSequence++;
+  say("Merender seluruh timeline secara lokal. Jangan tutup halaman sampai selesai.");
+  const pump = () => {
+    if (recording && video.readyState >= 2 && video.videoWidth) {
+      context.fillStyle = "#000"; context.fillRect(0, 0, canvas.width, canvas.height);
+      const scale = Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+      const drawWidth = video.videoWidth * scale, drawHeight = video.videoHeight * scale;
+      context.drawImage(video, (canvas.width - drawWidth) / 2, (canvas.height - drawHeight) / 2, drawWidth, drawHeight);
+    }
+    if (recording) frameRequest = requestAnimationFrame(pump);
+  };
+  try {
+    recorder = new MediaRecorder(videoStream, { mimeType }); activeRecorder = recorder;
+    recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+    let failRecording;
+    const recorderFailure = new Promise((_, reject) => { failRecording = reject; });
+    const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+    recorder.onerror = event => {
+      failRecording(event.error || new Error("MediaRecorder gagal."));
+      if (recorder.state !== "inactive") { try { recorder.stop(); } catch {} }
+    };
+    recorder.start(250); frameRequest = requestAnimationFrame(pump);
+    for (const clip of clips) {
+      await waitForMetadata(clip);
+      await seekVideo(clip.start);
+      video.playbackRate = Number($("playbackRate").value) || 1;
+      await video.play();
+      await Promise.race([new Promise((resolve, reject) => {
+        const timer = setTimeout(() => finish(new Error(`Render ${clip.name} timeout.`)), Math.max(30000, (clip.end - clip.start) * 1000 / video.playbackRate + 15000));
+        const finish = error => { clearTimeout(timer); video.removeEventListener("timeupdate", tick); video.removeEventListener("ended", ended); video.removeEventListener("error", failed); video.pause(); error ? reject(error) : resolve(); };
+        const tick = () => { if (video.currentTime >= clip.end - 0.015) finish(); };
+        const ended = () => finish(); const failed = () => finish(new Error(`Render ${clip.name} gagal.`));
+        video.addEventListener("timeupdate", tick); video.addEventListener("ended", ended, { once: true }); video.addEventListener("error", failed, { once: true });
+        tick();
+      }), recorderFailure]);
+      durationMs += (clip.end - clip.start) * 1000 / video.playbackRate;
+    }
+    video.pause(); recorder.stop(); await stopped;
+    const blob = new Blob(chunks, { type: mime });
+    if (!blob.size || !chunks.some(chunk => chunk.size > 0)) throw new Error("Browser tidak menghasilkan data video.");
+    const finalBlob = await addWebmDuration(blob, durationMs || performance.now() - startedAt);
+    const url = URL.createObjectURL(finalBlob); sourceObjectUrls.add(url);
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "ziro-video-timeline.webm"; anchor.click();
+    setTimeout(() => { URL.revokeObjectURL(url); sourceObjectUrls.delete(url); }, 30000);
+    say(`Ekspor selesai: ${clips.length} klip, ${finalBlob.size.toLocaleString("id-ID")} byte WebM. Buka berkas untuk memeriksa hasil.`);
+  } catch (error) {
+    if (recorder && recorder.state !== "inactive") { try { recorder.stop(); } catch {} }
+    say(`Ekspor gagal dan berkas tidak dibuat: ${error.message}`);
+  } finally {
+    stopFramePump(); video.pause(); video.controls = true;
+    if (exportStream) { exportStream.getTracks().forEach(track => { if (!audioTracks.includes(track)) track.stop(); }); exportStream = null; }
+    activeRecorder = null; setLocked(false);
+    const clip = selectedClip(); if (clip) loadClip(clip, { time: clip.start });
+  }
+}
+
+async function addWebmDuration(blob, durationMs) {
+  const bytes = new Uint8Array(await blob.slice(0, Math.min(blob.size, 1024 * 1024)).arrayBuffer());
+  const infoId = [0x15, 0x49, 0xa9, 0x66]; let info = -1;
+  for (let i = 0; i <= bytes.length - 4; i++) if (infoId.every((byte, offset) => bytes[i + offset] === byte)) { info = i; break; }
+  if (info < 0) return blob;
+  const readSize = offset => { const first = bytes[offset]; if (!first) return null; let width = 1, marker = 0x80; while (width <= 8 && !(first & marker)) { marker >>= 1; width++; } if (width > 8 || offset + width > bytes.length) return null; let value = first & (marker - 1); for (let i = 1; i < width; i++) value = value * 256 + bytes[offset + i]; return { width, value }; };
+  const sizeOffset = info + 4, size = readSize(sizeOffset); if (!size) return blob;
+  const payloadStart = sizeOffset + size.width, payloadEnd = payloadStart + size.value; if (payloadEnd > bytes.length) return blob;
+  let scale = 1_000_000, durationOffset = -1, durationSize = 0, pos = payloadStart;
+  while (pos < payloadEnd) {
+    const first = bytes[pos]; if (!first) return blob; let idWidth = 1, marker = 0x80; while (idWidth <= 4 && !(first & marker)) { marker >>= 1; idWidth++; }
+    if (idWidth > 4) return blob; let id = 0; for (let i = 0; i < idWidth; i++) id = id * 256 + bytes[pos + i];
+    const childSize = readSize(pos + idWidth); if (!childSize) return blob;
+    const start = pos + idWidth + childSize.width, end = start + childSize.value; if (end > payloadEnd) return blob;
+    if (id === 0x2ad7b1 && childSize.value > 0 && childSize.value <= 8) { scale = 0; for (let i = 0; i < childSize.value; i++) scale = scale * 256 + bytes[start + i]; }
+    if (id === 0x4489) { durationOffset = start; durationSize = childSize.value; }
+    pos = end;
+  }
+  const ticks = durationMs * 1_000_000 / scale;
+  if (!Number.isFinite(ticks) || ticks <= 0) return blob;
+  if (durationOffset >= 0) {
+    if (durationSize !== 8) return blob;
+    const replacement = new Uint8Array(8); new DataView(replacement.buffer).setFloat64(0, ticks, false);
+    return new Blob([blob.slice(0, durationOffset), replacement, blob.slice(durationOffset + 8)], { type: blob.type });
+  }
+  const element = new Uint8Array(11); element.set([0x44, 0x89, 0x88]); new DataView(element.buffer).setFloat64(3, ticks, false);
+  const updated = size.value + element.length; let width = size.width;
+  while (updated > 2 ** (7 * width) - 2 && width < 8) width++;
+  if (updated > 2 ** (7 * width) - 2) return blob;
+  const encoded = new Uint8Array(width); let remaining = updated;
+  for (let i = width - 1; i >= 0; i--) { encoded[i] = remaining & 255; remaining = Math.floor(remaining / 256); }
+  encoded[0] |= 1 << (8 - width);
+  return new Blob([blob.slice(0, sizeOffset), encoded, blob.slice(payloadStart, payloadEnd), element, blob.slice(payloadEnd)], { type: blob.type });
+}
+
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files?.[0];
+  importFile(file, importMode);
+  fileInput.value = "";
+  importMode = "replace";
+});
+$("addClip").addEventListener("click", () => { importMode = "append"; fileInput.click(); });
+$("start").addEventListener("input", () => { $("startExact").value = Number($("start").value).toFixed(2); applyTrim("start"); });
+$("end").addEventListener("input", () => { $("endExact").value = Number($("end").value).toFixed(2); applyTrim("end"); });
+$("startExact").addEventListener("change", () => { $("start").value = $("startExact").value; applyTrim("start"); });
+$("endExact").addEventListener("change", () => { $("end").value = $("endExact").value; applyTrim("end"); });
+$("playbackRate").addEventListener("change", () => { video.playbackRate = Number($("playbackRate").value) || 1; updateDuration(); });
+video.addEventListener("timeupdate", handleTimelineTime);
+video.addEventListener("ended", () => { if (playingTimeline && !recording) nextTimelineClip(); });
+video.addEventListener("play", () => {
+  if (recording || playingTimeline) return;
+  const clip = selectedClip();
+  if (!clip) { video.pause(); return; }
+  playingTimeline = true;
+  if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
+});
+$("setStartFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("start"));
+$("setEndFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("end"));
+$("previewClip").addEventListener("click", () => {
+  if (!selectedClip() || !timeline.clips.length) return;
+  playingTimeline = true; playbackSequence++;
+  const token = ++loadingSequence; const clip = selectedClip();
+  loadClip(clip, { time: clip.start, autoplay: true, token });
+});
+$("reset").addEventListener("click", () => { const clip = selectedClip(); if (!clip) return; timeline.trim(clip.id, 0, Math.floor(clip.duration * 100) / 100); syncTrimFields(clip); renderTimeline(); loadClip(clip, { time: 0 }); say("Trim klip aktif dikembalikan ke durasi sumber."); });
+exportButton.addEventListener("click", exportTimeline);
+window.addEventListener("beforeunload", () => {
+  playbackSequence++; loadingSequence++; playingTimeline = false; video.pause(); stopFramePump();
+  if (activeRecorder && activeRecorder.state !== "inactive") { try { activeRecorder.stop(); } catch {} }
+  video.removeAttribute("src"); video.load();
+  video.removeAttribute("src"); video.load();
+  for (const url of sourceObjectUrls) URL.revokeObjectURL(url);
+  sourceObjectUrls.clear();
+  if (audioContext && audioContext.state !== "closed") audioContext.close();
+});
+renderTimeline();
