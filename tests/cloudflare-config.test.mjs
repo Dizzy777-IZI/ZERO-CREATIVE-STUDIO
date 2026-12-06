@@ -51,6 +51,11 @@ test("Browser QA waits for the current Image and Video Preview assets", () => {
   ]) assert.ok(browserWorkflow.includes(marker), "Browser QA must wait for " + marker);
 });
 
+test("Android emulator installs the Ubuntu PulseAudio runtime dependency", () => {
+  assert.ok(browserWorkflow.includes("sudo apt-get install -y libpulse0"));
+  assert.equal(browserWorkflow.includes("libpulse0t64"), false);
+});
+
 test("Cloudflare Preview smoke checks Image and Video media lifecycle regressions", () => {
   for (const marker of [
     'if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return',
