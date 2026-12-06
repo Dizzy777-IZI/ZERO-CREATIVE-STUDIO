@@ -190,7 +190,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on
           disable-animations: true
           pre-emulator-launch-script: |
-            set -euo pipefail
+            set -eu
             echo "Android Emulator version:"
             emulator -version
             echo "Host VM acceleration check:"
