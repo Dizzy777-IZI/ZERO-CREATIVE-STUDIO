@@ -30,4 +30,5 @@ test("Chrome launch is nonblocking, bounded, and has a package-launch fallback",
   assert.match(script, /monkey", "-p", "com\.android\.chrome"/);
   assert.match(script, /if \(attempt === 30\)/);
   assert.match(script, /chrome_devtools_remote/);
+  assert.match(script, /--disable-fre/, "Chrome first-run UI must not block remote debugging");
 });
