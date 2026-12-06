@@ -191,15 +191,13 @@ jobs:
           disable-animations: true
           pre-emulator-launch-script: |
             set -eu
-            EMULATOR_BIN="/usr/local/lib/android/sdk/emulator/emulator"
-            ADB_BIN="/usr/local/lib/android/sdk/platform-tools/adb"
-            test -x "$EMULATOR_BIN"
-            test -x "$ADB_BIN"
+            test -x /usr/local/lib/android/sdk/emulator/emulator
+            test -x /usr/local/lib/android/sdk/platform-tools/adb
             echo "Android Emulator version:"
-            "$EMULATOR_BIN" -version
+            /usr/local/lib/android/sdk/emulator/emulator -version
             echo "Host VM acceleration check:"
-            "$EMULATOR_BIN" -accel-check
-            "$ADB_BIN" version
+            /usr/local/lib/android/sdk/emulator/emulator -accel-check
+            /usr/local/lib/android/sdk/platform-tools/adb version
           script: |
             bash tests/android-emulator-preflight.sh
             node tests/android-emulator-qa.mjs
