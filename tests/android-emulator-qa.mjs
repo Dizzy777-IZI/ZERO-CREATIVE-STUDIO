@@ -20,7 +20,7 @@ function chromeState(stage) {
     chromePackage: adb(["shell", "pm", "path", "com.android.chrome"]),
     chromeProcesses: adb(["shell", "sh", "-c", "ps -A | grep -E 'com\\.android\\.chrome($|:)' || true"]),
     resumedActivity: adb(["shell", "dumpsys", "activity", "activities"])
-      .split("\\n")
+      .split("\n")
       .filter(line => /mResumedActivity|topResumedActivity/.test(line))
       .slice(-3)
   };
@@ -38,18 +38,18 @@ const component = adb([
   "-a", "android.intent.action.MAIN",
   "-c", "android.intent.category.LAUNCHER",
   "-p", "com.android.chrome"
-]).split("\\n").filter(line => line.includes("/")).at(-1);
+]).split("\n").filter(line => line.includes("/")).at(-1);
 assert.ok(component, "Android package manager must resolve Chrome's launcher activity");
 
 const launch = adb(["shell", "am", "start", "-W", "-n", component], { timeout: 20000 });
-console.log("ANDROID_CHROME_LAUNCH " + launch.replace(/\\s+/g, " ").trim());
+console.log("ANDROID_CHROME_LAUNCH " + launch.replace(/\s+/g, " ").trim());
 
 let ready = false;
 for (let attempt = 1; attempt <= 30; attempt += 1) {
   const state = chromeState("startup-" + attempt);
   const foreground = state.resumedActivity.join(" ");
   if (state.chromeProcesses.includes("com.android.chrome") &&
-      /com\\.android\\.chrome/.test(foreground)) {
+      /com\.android\.chrome/.test(foreground)) {
     ready = true;
     break;
   }
@@ -58,12 +58,12 @@ for (let attempt = 1; attempt <= 30; attempt += 1) {
 
 if (!ready) {
   try {
-    console.error("ANDROID_ACTIVITY_DIAGNOSTICS\\n" +
-      adb(["shell", "dumpsys", "activity", "activities"]).split("\\n").slice(-120).join("\\n"));
-    console.error("ANDROID_CHROME_LOGCAT\\n" +
-      adb(["logcat", "-d", "-t", "1200"]).split("\\n")
+    console.error("ANDROID_ACTIVITY_DIAGNOSTICS\n" +
+      adb(["shell", "dumpsys", "activity", "activities"]).split("\n").slice(-120).join("\n"));
+    console.error("ANDROID_CHROME_LOGCAT\n" +
+      adb(["logcat", "-d", "-t", "1200"]).split("\n")
         .filter(line => /AndroidRuntime|FATAL EXCEPTION|chrom(e|ium)|ActivityTaskManager/.test(line))
-        .slice(-250).join("\\n"));
+        .slice(-250).join("\n"));
   } catch (error) {
     console.error("Android diagnostics collection failed: " + error.message);
   }
