@@ -9,7 +9,9 @@ test("Android emulator verifies host acceleration and avoids runner CPU oversubs
   assert.match(workflow, /timeout-minutes: 25/);
   assert.match(workflow, /cores:\s*2/);
   assert.match(workflow, /emulator-options:.*-accel on/);
-  assert.match(workflow, /Install Android emulator runtime libraries[\s\S]*apt-get install -y libpulse0[\s\S]*ldd \/usr\/local\/lib\/android\/sdk\/emulator\/qemu\/linux-x86_64\/qemu-system-x86_64[\s\S]*not found/);
+  assert.match(workflow, /Install Android emulator runtime libraries[\s\S]*apt-get install -y libpulse0/);
+  assert.doesNotMatch(workflow, /ldd \/usr\/local\/lib\/android\/sdk\/emulator\/qemu\/linux-x86_64\/qemu-system-x86_64/,
+    "Do not run ldd without the emulator bundled-library path; it creates false missing-library failures");
   assert.match(workflow, /pre-emulator-launch-script:[\s\S]*test -x \/usr\/local\/lib\/android\/sdk\/emulator\/emulator[\s\S]*\/usr\/local\/lib\/android\/sdk\/emulator\/emulator -accel-check[\s\S]*\/usr\/local\/lib\/android\/sdk\/platform-tools\/adb version/);
 });
 
