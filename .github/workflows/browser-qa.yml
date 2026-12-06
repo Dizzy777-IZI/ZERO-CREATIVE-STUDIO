@@ -160,10 +160,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libpulse0t64
-          if ldd /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64 | grep -F "not found"; then
-            echo "::error::Android emulator still has unresolved shared-library dependencies."
-            exit 1
-          fi
       - name: Enable and verify Linux KVM acceleration
         shell: bash
         run: |
@@ -201,6 +197,10 @@ jobs:
             set -eu
             test -x /usr/local/lib/android/sdk/emulator/emulator
             test -x /usr/local/lib/android/sdk/platform-tools/adb
+            if ldd /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64 | grep -F "not found"; then
+              echo "::error::Android emulator still has unresolved shared-library dependencies."
+              exit 1
+            fi
             echo "Android Emulator version:"
             /usr/local/lib/android/sdk/emulator/emulator -version
             echo "Host VM acceleration check:"
