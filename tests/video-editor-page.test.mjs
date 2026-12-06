@@ -89,7 +89,7 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /video\.currentTime >= clip\.end/);
   assert.match(editor, /await waitForMetadata\(clip\)[\s\S]*?await seekVideo\(clip\.start\)[\s\S]*?await video\.play\(\)/);
   assert.match(editor, /canvas\.captureStream\(30\)/);
-  assert.match(editor, /new MediaRecorder\(videoStream, \{ mimeType \}\)/);
+  assert.match(editor, /new MediaRecorder\(videoStream, \{ mimeType: mime \}\)/);
   assert.match(editor, /ziro-video-timeline\.webm/);
   assert.match(editor, /drawImage\(video/);
   assert.match(editor, /mediaSource\.connect\(audioDestination\)/);

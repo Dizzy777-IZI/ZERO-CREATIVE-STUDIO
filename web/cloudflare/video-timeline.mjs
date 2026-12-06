@@ -265,7 +265,7 @@ async function exportTimeline() {
     if (recording) frameRequest = requestAnimationFrame(pump);
   };
   try {
-    recorder = new MediaRecorder(videoStream, { mimeType }); activeRecorder = recorder;
+    recorder = new MediaRecorder(videoStream, { mimeType: mime }); activeRecorder = recorder;
     recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
     let failRecording;
     const recorderFailure = new Promise((_, reject) => { failRecording = reject; });

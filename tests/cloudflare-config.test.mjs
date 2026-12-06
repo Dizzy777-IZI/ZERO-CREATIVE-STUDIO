@@ -80,7 +80,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     assert.ok(videoPage.includes(marker), "Video editor must contain " + marker);
   }
   const videoModule = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
-  for (const marker of ["function nextTimelineClip", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
+  for (const marker of ["function nextTimelineClip", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
     assert.ok(videoModule.includes(marker), "multi-clip preview/export must contain " + marker);
   }
 });
