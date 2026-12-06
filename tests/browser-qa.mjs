@@ -650,7 +650,9 @@ try {
     const trimClip = async (name, start, end) => {
       await videoPage.locator(".video-clip-select").filter({ hasText: name }).click();
       await videoPage.locator("#startExact").fill(start);
+      await videoPage.locator("#startExact").press("Tab");
       await videoPage.locator("#endExact").fill(end);
+      await videoPage.locator("#endExact").press("Tab");
       assert.equal(await videoPage.locator("#startExact").inputValue(), start);
       assert.equal(await videoPage.locator("#endExact").inputValue(), end);
     };
