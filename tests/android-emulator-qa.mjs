@@ -54,7 +54,9 @@ assert.ok(beforeChrome.chromePackage.includes("package:"), "Chrome package is no
 adb(["shell", "sh", "-c", "printf '_ --remote-debugging-port=9222 --remote-debugging-socket-name=chrome_devtools_remote --no-first-run --no-default-browser-check --disable-fre\\n' > /data/local/tmp/chrome-command-line && chmod 755 /data/local/tmp/chrome-command-line && cat /data/local/tmp/chrome-command-line"]);
 adb(["shell", "am", "force-stop", "com.android.chrome"]);
 try { adb(["forward", "--remove", "tcp:9222"]); } catch {}
-adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);\ntry { adb(["forward", "--remove", "tcp:9223"]); } catch {}\nadb(["forward", "tcp:9223", "tcp:9222"]);
+adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);
+try { adb(["forward", "--remove", "tcp:9223"]); } catch {}
+adb(["forward", "tcp:9223", "tcp:9222"]);
 function launchChrome() {
   let result = "";
   try {
