@@ -24,8 +24,8 @@ test("Android device health is checked before the separate Chrome launch phase",
 });
 
 test("Chrome launch is nonblocking, bounded, and has a package-launch fallback", () => {
-  assert.match(script, /am", "start", "-a", "android\.intent\.action\.MAIN"/);
-  assert.doesNotMatch(script, /am", "start", "-W"/);
+  assert.match(script, /cmd", "package", "resolve-activity"/);
+  assert.match(script, /am", "start", "-W", "-n"/);
   assert.match(script, /timeout: 15000/);
   assert.match(script, /monkey", "-p", "com\.android\.chrome"/);
   assert.match(script, /if \(attempt === 30\)/);
