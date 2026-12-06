@@ -630,6 +630,7 @@ try {
 
     // Add two distinct sources, reorder them, trim both, verify sequential preview,
     // then decode the real multi-clip WebM with FFmpeg/ffprobe.
+    await videoPage.locator("#playbackRate").selectOption("1");
     await videoPage.locator("#addClip").click();
     await videoPage.locator("#videoFile").setInputFiles({
       name: "zero-second-scene.webm", mimeType: "video/webm", buffer: finiteWebm
@@ -655,6 +656,8 @@ try {
     };
     await trimClip("synthetic-60s", "0.05", "0.25");
     await trimClip("second-scene", "0.05", "0.25");
+    assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /0\.20 dtk/);
+    assert.match(await rows.nth(1).locator(".video-clip-select").textContent() || "", /0\.20 dtk/);
     assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.40 dtk/);
 
     const sourceOrder = await videoPage.evaluate(async () => {
