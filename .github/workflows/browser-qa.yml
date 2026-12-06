@@ -197,10 +197,7 @@ jobs:
             set -eu
             test -x /usr/local/lib/android/sdk/emulator/emulator
             test -x /usr/local/lib/android/sdk/platform-tools/adb
-            if ldd /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64 | grep -F "not found"; then
-              echo "::error::Android emulator still has unresolved shared-library dependencies."
-              exit 1
-            fi
+            ldd /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64 | grep -F "not found" && exit 1 || true
             echo "Android Emulator version:"
             /usr/local/lib/android/sdk/emulator/emulator -version
             echo "Host VM acceleration check:"
