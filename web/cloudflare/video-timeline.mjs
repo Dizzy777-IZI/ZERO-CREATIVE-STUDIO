@@ -141,10 +141,15 @@ async function importFile(file, mode) {
 }
 
 function removeClip(id) {
+  const wasSelected = selectedId === id;
+  if (wasSelected) {
+    playingTimeline = false; transitionInProgress = false; playbackSequence++; loadingSequence++;
+    video.pause();
+  }
   const removed = timeline.remove(id);
   if (!removed) return;
   URL.revokeObjectURL(removed.url); sourceObjectUrls.delete(removed.url);
-  if (selectedId === id) {
+  if (wasSelected) {
     const fallback = timeline.clips[Math.min(timeline.clips.length - 1, 0)];
     selectedId = fallback?.id || null;
     if (fallback) { syncTrimFields(fallback); loadClip(fallback); }
@@ -349,6 +354,10 @@ fileInput.addEventListener("change", () => {
   importFile(file, importMode);
   fileInput.value = "";
   importMode = "replace";
+});
+fileInput.addEventListener("cancel", () => {
+  importMode = "replace";
+  say("Pemilihan dibatalkan. Klip di timeline tidak berubah.");
 });
 $("addClip").addEventListener("click", () => { importMode = "append"; fileInput.click(); });
 $("start").addEventListener("input", () => { $("startExact").value = Number($("start").value).toFixed(2); applyTrim("start"); });

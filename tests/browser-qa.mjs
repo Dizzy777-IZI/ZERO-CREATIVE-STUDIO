@@ -727,8 +727,18 @@ try {
     execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-i", multiClipPath, "-f", "null", "-"], { stdio: "pipe" });
     console.log(JSON.stringify({ check: "multi-clip-timeline-preview-and-decodable-export", order: playedSources,
       durationSeconds: renderedDuration, codec: videoStream.codec_name, outputBytes: multiClipBytes.length }));
+    await videoPage.locator("#previewClip").click();
     await rows.nth(1).getByRole("button", { name: /Hapus/ }).click();
     assert.equal(await videoPage.locator("#clipList li").count(), 1, "delete removes a clip from the timeline and revokes its source");
+    assert.match(await videoPage.locator("#clipList li .video-clip-select").textContent() || "", /synthetic-60s/,
+      "deleting the active clip selects the remaining timeline clip");
+    await videoPage.evaluate(() => {
+      const video = document.querySelector("#preview");
+      window.__zeroReplayAfterDelete = false;
+      video.addEventListener("playing", () => { window.__zeroReplayAfterDelete = true; }, { once: true });
+    });
+    await videoPage.locator("#previewClip").click();
+    await videoPage.waitForFunction(() => window.__zeroReplayAfterDelete === true, null, { timeout: 10000 });
 
     console.log(JSON.stringify({
       check: "video-1080p-preview-trim-export",

@@ -19,6 +19,8 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /aria-label="Daftar klip"/);
   assert.match(html, /video diproses langsung di browser/i);
   assert.doesNotMatch(html + editor, /\bfetch\s*\(|XMLHttpRequest|https?:\/\//i);
+  assert.match(editor, /fileInput\.addEventListener\("cancel"/,
+    "cancelling Add Clip must not leave the next import in append mode");
 });
 
 test("timeline adds clips in order and reports the sum of their trimmed durations", () => {
