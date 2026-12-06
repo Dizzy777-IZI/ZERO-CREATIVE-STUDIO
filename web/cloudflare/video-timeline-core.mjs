@@ -10,6 +10,81 @@ export function validateVideoFile(file, maxBytes = MAX_VIDEO_BYTES) {
   return true;
 }
 
+export function probeVideoMetadata(file, options = {}) {
+  const {
+    createObjectURL = value => URL.createObjectURL(value),
+    revokeObjectURL = url => URL.revokeObjectURL(url),
+    createVideo = () => document.createElement("video"),
+    timeoutMs = 15000,
+    setTimeoutFn = setTimeout,
+    clearTimeoutFn = clearTimeout
+  } = options;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new RangeError("Batas waktu pembacaan metadata harus lebih dari nol.");
+  }
+
+  return new Promise((resolve, reject) => {
+    let url = null;
+    let video = null;
+    let timer = null;
+    let settled = false;
+
+    const cleanup = releaseUrl => {
+      if (timer !== null) {
+        try { clearTimeoutFn(timer); } catch {}
+        timer = null;
+      }
+      if (video) {
+        try { video.removeEventListener("loadedmetadata", onLoaded); } catch {}
+        try { video.removeEventListener("error", onError); } catch {}
+        try { video.pause?.(); } catch {}
+        try {
+          video.removeAttribute?.("src");
+          video.load?.();
+        } catch {}
+      }
+      if (releaseUrl && url) {
+        try { revokeObjectURL(url); } catch {}
+      }
+    };
+
+    const finish = error => {
+      if (settled) return;
+      settled = true;
+      const duration = video?.duration;
+      if (!error && (!Number.isFinite(duration) || duration < 0.01)) {
+        error = new RangeError("Durasi video minimal 0,01 detik.");
+      }
+      cleanup(Boolean(error));
+      if (error) reject(error);
+      else resolve({ url, duration });
+    };
+
+    const onLoaded = () => finish();
+    const onError = () => finish(new Error("Browser tidak dapat membaca video ini atau codec tidak didukung."));
+
+    try {
+      url = createObjectURL(file);
+      if (typeof url !== "string" || !url) throw new TypeError("Browser gagal membuat URL lokal untuk video.");
+      video = createVideo();
+      if (!video || typeof video.addEventListener !== "function") {
+        throw new TypeError("Elemen video tidak tersedia untuk membaca metadata.");
+      }
+      video.preload = "metadata";
+      video.muted = true;
+      video.addEventListener("loadedmetadata", onLoaded);
+      video.addEventListener("error", onError);
+      timer = setTimeoutFn(
+        () => finish(new Error("Timeout saat membaca metadata video. Coba file lain atau codec yang didukung browser.")),
+        timeoutMs
+      );
+      video.src = url;
+    } catch (error) {
+      finish(error);
+    }
+  });
+}
+
 export class VideoTimeline {
   constructor() {
     this.clips = [];
@@ -61,9 +136,15 @@ export class VideoTimeline {
   trim(id, start, end) {
     const clip = this.clips.find(item => item.id === id);
     if (!clip) throw new RangeError("Klip tidak ditemukan.");
-    const from = Math.round(Number(start) * 100) / 100;
-    const to = Math.round(Number(end) * 100) / 100;
-    if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to > clip.duration || to - from < 0.01) {
+    const rawFrom = Number(start);
+    const rawTo = Number(end);
+    if (!Number.isFinite(rawFrom) || !Number.isFinite(rawTo) ||
+        rawFrom < 0 || rawTo > clip.duration || rawTo - rawFrom < 0.01) {
+      throw new RangeError("Rentang trim harus berdurasi minimal 0,01 detik dan berada di dalam sumber.");
+    }
+    const from = Math.round(rawFrom * 100) / 100;
+    const to = Math.round(rawTo * 100) / 100;
+    if (from < 0 || to > clip.duration || to - from < 0.01) {
       throw new RangeError("Rentang trim harus berdurasi minimal 0,01 detik dan berada di dalam sumber.");
     }
     clip.start = from;
