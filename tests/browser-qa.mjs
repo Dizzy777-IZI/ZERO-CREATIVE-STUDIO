@@ -544,13 +544,20 @@ try {
       video.addEventListener("seeked", () => { clearTimeout(timer); resolve(video.currentTime); }, { once: true });
     }));
     await videoPage.locator("#playbackRate").selectOption("1.5");
-    const videoDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
+    // Attach a rejection handler immediately so a preceding assertion remains the
+    // reported failure if the page is closed during test cleanup.
+    const videoDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 })
+      .then(download => ({ download }), error => ({ downloadError: error }));
     await videoPage.locator("#export").click();
+    await videoPage.waitForFunction(() => document.querySelector("#playbackRate")?.disabled === true,
+      null, { timeout: 5000 });
     assert.equal(await videoPage.locator("#playbackRate").isDisabled(), true,
       "playback speed must lock while the export stream is being captured");
     const actualSeekTime = await seekedAt;
     assert.ok(Math.abs(actualSeekTime - 0.01) <= 0.005, "Video export must seek to the requested 0.01-second start, not silently begin at zero");
-    const videoDownload = await videoDownloadPromise;
+    const downloadResult = await videoDownloadPromise;
+    if (downloadResult.downloadError) throw downloadResult.downloadError;
+    const videoDownload = downloadResult.download;
     assert.equal(await videoPage.locator("#playbackRate").isEnabled(), true,
       "playback speed control must unlock after export completes");
     const videoDownloadPath = await videoDownload.path();
