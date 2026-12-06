@@ -549,8 +549,13 @@ try {
     const videoDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 })
       .then(download => ({ download }), error => ({ downloadError: error }));
     await videoPage.locator("#export").click();
-    await videoPage.waitForFunction(() => document.querySelector("#playbackRate")?.disabled === true,
-      null, { timeout: 5000 });
+    try {
+      await videoPage.waitForFunction(() => document.querySelector("#playbackRate")?.disabled === true,
+        null, { timeout: 5000 });
+    } catch (error) {
+      const status = await videoPage.locator("#status").textContent().catch(() => "status unavailable");
+      throw new Error(`Video export did not lock controls; status=${status}; ${error.message}`);
+    }
     assert.equal(await videoPage.locator("#playbackRate").isDisabled(), true,
       "playback speed must lock while the export stream is being captured");
     const actualSeekTime = await seekedAt;
