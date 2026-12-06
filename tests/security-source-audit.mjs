@@ -112,7 +112,9 @@ function inspectHtml(source, path, inlineScripts) {
       assert.ok(!url.toLowerCase().startsWith("http://") && !url.toLowerCase().startsWith("https://"),
         path + " contains a hard-coded external resource URL: " + url);
       const compactScheme = url.replace(/[\u0000-\u0020\u007f]/g, "").toLowerCase();
-      assert.ok(!compactScheme.startsWith("javascript:"), path + " contains a javascript: URL");
+      for (const scheme of ["javascript:", "data:", "vbscript:"]) {
+        assert.ok(!compactScheme.startsWith(scheme), path + " contains a disallowed " + scheme + " URL");
+      }
     }
   }
 }
