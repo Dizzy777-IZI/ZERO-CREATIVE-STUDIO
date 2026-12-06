@@ -25,7 +25,13 @@ test("Android startup check confirms device boot, installed Chrome and foregroun
   assert.match(script, /screencap/);
 });
 
-test("Android smoke does not depend on Chrome DevTools or duplicate Linux browser functional QA", () => {
-  assert.doesNotMatch(script, /DevTools|devtools|chrome_devtools_remote|connectOverCDP|playwright/i);
-  assert.match(script, /foreground Android activity/);
+test("Android Chrome exercises all workspace routes through its real DevTools renderer", () => {
+  assert.match(script, /import \{ chromium \} from "playwright"/);
+  assert.match(script, /chrome_devtools_remote/);
+  assert.match(script, /connectOverCDP/);
+  assert.match(script, /\["\/", "\/studio\.html", "\/editor\.html", "\/video-editor\.html", "\/prompt-studio\.html"\]/);
+  assert.match(script, /response\?\.status\(\)/);
+  assert.match(script, /scrollWidth <= result\.width \+ 1/);
+  assert.match(script, /visibleSelectsUsable/);
+  assert.match(script, /strict-CSP checks/);
 });
