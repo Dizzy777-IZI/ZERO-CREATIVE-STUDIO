@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -9,6 +9,27 @@ const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", impo
 function clip(name, duration = 4) {
   const file = { name };
   return { file, name, url: `blob:${name}`, duration };
+}
+
+function fakeProbeVideo(duration = 2) {
+  const listeners = new Map();
+  return {
+    duration,
+    preload: "",
+    muted: false,
+    src: "",
+    loadCalls: 0,
+    addEventListener(type, callback) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(callback);
+    },
+    removeEventListener(type, callback) { listeners.get(type)?.delete(callback); },
+    dispatch(type) { for (const callback of [...(listeners.get(type) || [])]) callback({ type }); },
+    listenerCount(type) { return listeners.get(type)?.size || 0; },
+    pause() { this.paused = true; },
+    removeAttribute(name) { if (name === "src") this.src = ""; },
+    load() { this.loadCalls += 1; }
+  };
 }
 
 test("Video Studio exposes a local multi-clip timeline and accessible controls", () => {
@@ -53,11 +74,102 @@ test("timeline supports reorder, remove, and replacement while preserving stable
 test("trim boundaries reject empty, reversed, non-finite, and out-of-source ranges", () => {
   const timeline = new VideoTimeline();
   const item = timeline.add(clip("trim.webm", 3.5));
-  for (const range of [[0, 0], [2, 1], [-0.1, 1], [0, 3.51], [NaN, 1], [0, Infinity]]) {
+  for (const range of [[0, 0], [2, 1], [-0.1, 1], [-0.004, 1], [0, 3.51], [0, 3.504], [NaN, 1], [0, Infinity]]) {
     assert.throws(() => timeline.trim(item.id, ...range), RangeError);
   }
   assert.equal(timeline.trim(item.id, 0.01, 3.5).end, 3.5);
   assert.throws(() => timeline.add(clip("tiny.webm", 0.009)), TypeError);
+});
+
+
+test("video metadata probing resolves valid local metadata and releases the temporary probe element", async () => {
+  const video = fakeProbeVideo(2.75);
+  const revoked = [];
+  const cleared = [];
+  const pending = probeVideoMetadata({ name: "local.webm" }, {
+    createObjectURL: () => "blob:metadata-success",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => {
+      queueMicrotask(() => video.dispatch("loadedmetadata"));
+      return video;
+    },
+    setTimeoutFn: callback => { video.timeoutCallback = callback; return "probe-timer"; },
+    clearTimeoutFn: timer => cleared.push(timer)
+  });
+  const result = await pending;
+  assert.deepEqual(result, { url: "blob:metadata-success", duration: 2.75 });
+  assert.equal(video.preload, "metadata");
+  assert.equal(video.muted, true);
+  assert.equal(video.src, "", "the probe element must release its temporary source");
+  assert.equal(video.loadCalls, 1, "load resets the probe element after metadata is captured");
+  assert.equal(video.listenerCount("loadedmetadata"), 0);
+  assert.equal(video.listenerCount("error"), 0);
+  assert.deepEqual(cleared, ["probe-timer"]);
+  assert.deepEqual(revoked, [], "the successful URL remains owned by the timeline");
+});
+
+test("video metadata probing rejects media errors and revokes their local object URL", async () => {
+  const video = fakeProbeVideo(2);
+  const revoked = [];
+  const pending = probeVideoMetadata({ name: "unsupported.webm" }, {
+    createObjectURL: () => "blob:metadata-error",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => {
+      queueMicrotask(() => video.dispatch("error"));
+      return video;
+    },
+    setTimeoutFn: () => 1,
+    clearTimeoutFn() {}
+  });
+  await assert.rejects(pending, /codec tidak didukung/);
+  assert.deepEqual(revoked, ["blob:metadata-error"]);
+  assert.equal(video.listenerCount("loadedmetadata"), 0);
+  assert.equal(video.listenerCount("error"), 0);
+});
+
+test("video metadata probing has a bounded timeout and ignores late events", async () => {
+  const video = fakeProbeVideo(4);
+  const revoked = [];
+  let timeoutCallback;
+  const pending = probeVideoMetadata({ name: "stalled.webm" }, {
+    createObjectURL: () => "blob:metadata-timeout",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => video,
+    timeoutMs: 250,
+    setTimeoutFn: callback => { timeoutCallback = callback; return 9; },
+    clearTimeoutFn() {}
+  });
+  assert.equal(typeof timeoutCallback, "function");
+  timeoutCallback();
+  await assert.rejects(pending, /Timeout saat membaca metadata video/);
+  video.dispatch("loadedmetadata");
+  assert.deepEqual(revoked, ["blob:metadata-timeout"], "a late metadata event must not settle or revoke twice");
+  assert.equal(video.listenerCount("loadedmetadata"), 0);
+  assert.equal(video.listenerCount("error"), 0);
+});
+
+test("video metadata probing rejects unusable durations and releases URLs when setup throws", async () => {
+  const shortVideo = fakeProbeVideo(0.005);
+  const revoked = [];
+  const shortPending = probeVideoMetadata({ name: "too-short.webm" }, {
+    createObjectURL: () => "blob:short",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => {
+      queueMicrotask(() => shortVideo.dispatch("loadedmetadata"));
+      return shortVideo;
+    },
+    setTimeoutFn: () => 1,
+    clearTimeoutFn() {}
+  });
+  await assert.rejects(shortPending, /Durasi video minimal 0,01 detik/);
+  await assert.rejects(probeVideoMetadata({ name: "broken.webm" }, {
+    createObjectURL: () => "blob:setup-failure",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => { throw new Error("video element unavailable"); },
+    setTimeoutFn: () => 1,
+    clearTimeoutFn() {}
+  }), /video element unavailable/);
+  assert.deepEqual(revoked, ["blob:short", "blob:setup-failure"]);
 });
 
 test("video import validates supported MIME types, non-empty content, and the 200 MB ceiling", () => {
