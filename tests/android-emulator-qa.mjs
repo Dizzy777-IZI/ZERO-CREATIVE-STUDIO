@@ -51,7 +51,7 @@ const beforeChrome = logDeviceHealth("before-chrome");
 assert.ok(beforeChrome.chromePackage.includes("package:"), "Chrome package is not installed");
 
 // Chrome startup is a separate phase. Collect diagnostics if it fails.
-adb(["shell", "sh", "-c", "printf '_ --remote-debugging-port=9222 --remote-debugging-socket-name=chrome_devtools_remote --no-first-run --no-default-browser-check --disable-fre\\n' > /data/local/tmp/chrome-command-line && chmod 755 /data/local/tmp/chrome-command-line && cat /data/local/tmp/chrome-command-line"]);
+adb(["shell", "sh", "-c", "echo '_ --remote-debugging-port=9222 --remote-debugging-socket-name=chrome_devtools_remote --no-first-run --no-default-browser-check --disable-fre' > /data/local/tmp/chrome-command-line && chmod 755 /data/local/tmp/chrome-command-line && cat /data/local/tmp/chrome-command-line"]);
 adb(["shell", "am", "force-stop", "com.android.chrome"]);
 try { adb(["forward", "--remove", "tcp:9222"]); } catch {}
 adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);
