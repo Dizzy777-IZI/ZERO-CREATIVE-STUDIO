@@ -12,24 +12,17 @@ test("Android emulator verifies host acceleration and avoids runner CPU oversubs
   assert.match(workflow, /pre-emulator-launch-script:[\s\S]*emulator -accel-check/);
 });
 
-test("Android device health is checked before the separate Chrome launch phase", () => {
+test("Android startup check confirms device boot, installed Chrome and foreground activity", () => {
   assert.match(script, /adbState: adb\(\["get-state"\]\)/);
-  assert.match(script, /cpuPresent:/);
-  assert.match(script, /cpuOnline:/);
-  assert.match(script, /loadAverage:/);
-  assert.ok(
-    script.indexOf('logDeviceHealth("before-chrome")') < script.indexOf("function launchChrome()"),
-    "ADB and Android system readiness must be verified before Chrome is started"
-  );
+  assert.match(script, /bootCompleted: adb\(\["shell", "getprop", "sys\.boot_completed"\]\)/);
+  assert.match(script, /chromePackage: adb\(\["shell", "pm", "path", "com\.android\.chrome"\]\)/);
+  assert.match(script, /chromeProcesses:/);
+  assert.match(script, /resumedActivity:/);
+  assert.match(script, /am", "start", "-W", "-n"/);
+  assert.match(script, /screencap/);
 });
 
-test("Chrome launch is nonblocking, bounded, and has a package-launch fallback", () => {
-  assert.match(script, /cmd", "package", "resolve-activity"/);
-  assert.match(script, /am", "start", "-W", "-n"/);
-  assert.match(script, /timeout: 15000/);
-  assert.match(script, /monkey", "-p", "com\.android\.chrome"/);
-  assert.match(script, /if \(attempt === 30\)/);
-  assert.match(script, /chrome_devtools_remote/);
-  assert.equal(script.includes(String.raw`;\ntry { adb(["forward"`), false, "ADB forwarding statements must be real JavaScript lines, not escaped newline text");
-  assert.match(script, /--disable-fre/, "Chrome first-run UI must not block remote debugging");
+test("Android smoke does not depend on Chrome DevTools or duplicate Linux browser functional QA", () => {
+  assert.doesNotMatch(script, /DevTools|devtools|chrome_devtools_remote|connectOverCDP|playwright/i);
+  assert.match(script, /foreground Android activity/);
 });
