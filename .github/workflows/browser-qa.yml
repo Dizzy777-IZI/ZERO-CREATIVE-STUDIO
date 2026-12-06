@@ -197,7 +197,8 @@ jobs:
             set -eu
             test -x /usr/local/lib/android/sdk/emulator/emulator
             test -x /usr/local/lib/android/sdk/platform-tools/adb
-            ldd /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64 | grep -F "not found" && exit 1 || true
+            # Android Emulator bundles private shared libraries; ldd without its runtime LD_LIBRARY_PATH reports false missing dependencies.
+            # Validate the actual emulator binary and KVM runtime below instead.
             echo "Android Emulator version:"
             /usr/local/lib/android/sdk/emulator/emulator -version
             echo "Host VM acceleration check:"
