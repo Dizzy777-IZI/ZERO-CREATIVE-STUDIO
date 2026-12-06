@@ -691,15 +691,28 @@ try {
       return urls;
     });
     assert.equal(sourceOrder.length, 2);
-    const multiClipDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
+    const multiClipDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 })
+      .then(download => ({ download }), error => ({ downloadError: error }));
     await videoPage.locator("#previewClip").click();
-    await videoPage.waitForFunction(() => (window.__zeroTimelinePlayingSources || []).length >= 2, null, { timeout: 15000 });
+    try {
+      await videoPage.waitForFunction(() => (window.__zeroTimelinePlayingSources || []).length >= 2, null, { timeout: 15000 });
+    } catch (error) {
+      const playbackState = await videoPage.evaluate(() => ({
+        playedSources: window.__zeroTimelinePlayingSources || [],
+        source: document.querySelector("#preview")?.currentSrc,
+        currentTime: document.querySelector("#preview")?.currentTime,
+        status: document.querySelector("#status")?.textContent
+      })).catch(() => ({ status: "page unavailable" }));
+      throw new Error(`Timeline preview did not reach the next clip: ${JSON.stringify(playbackState)}; ${error.message}`);
+    }
     const playedSources = await videoPage.evaluate(() => window.__zeroTimelinePlayingSources.slice(0, 2));
     assert.deepEqual(playedSources, sourceOrder, "timeline preview must play each selected source in order");
-    const [multiClipDownload] = await Promise.all([
+    const [multiDownloadResult] = await Promise.all([
       multiClipDownloadPromise,
       videoPage.locator("#export").click()
     ]);
+    if (multiDownloadResult.downloadError) throw multiDownloadResult.downloadError;
+    const multiClipDownload = multiDownloadResult.download;
     const multiClipPath = await multiClipDownload.path();
     assert.ok(multiClipPath && (await stat(multiClipPath)).size > 0, "multi-clip export must create a non-empty file");
     const multiClipBytes = await readFile(multiClipPath);
