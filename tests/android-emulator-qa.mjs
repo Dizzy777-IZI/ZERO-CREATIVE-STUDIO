@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { chromium } from "playwright";
 
 function adb(args, options = {}) {
   return execFileSync("adb", args, {
@@ -70,7 +71,88 @@ if (!ready) {
 }
 assert.ok(ready, "Chrome process must start and become the resumed foreground Android activity");
 
-const screenshot = execFileSync("adb", ["exec-out", "screencap", "-p"], { encoding: "buffer" });
-assert.ok(screenshot.length > 1000, "Android Chrome startup screenshot must be captured");
-writeFileSync("/tmp/zero-android-emulator.png", screenshot);
-console.log("PASS Android emulator device readiness + Chrome foreground startup smoke.");
+// Exercise the actual Android Chrome renderer against every public workspace route.
+const base = (process.env.ZERO_PREVIEW_URL ||
+  "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
+const routes = ["/", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"];
+adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);
+
+let devtoolsReady = false;
+for (let attempt = 1; attempt <= 30; attempt += 1) {
+  try {
+    const response = await fetch("http://127.0.0.1:9222/json/version");
+    if (response.ok) {
+      const metadata = await response.json();
+      console.log("ANDROID_CHROME_DEVTOOLS " + JSON.stringify({
+        Browser: metadata.Browser,
+        ProtocolVersion: metadata["Protocol-Version"]
+      }));
+      devtoolsReady = true;
+      break;
+    }
+  } catch {}
+  await new Promise(resolve => setTimeout(resolve, 1000));
+}
+assert.ok(devtoolsReady, "Android Chrome DevTools socket must become available");
+
+const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
+try {
+  const context = browser.contexts()[0];
+  assert.ok(context, "Android Chrome must expose its default browser context");
+  const page = await context.newPage();
+  page.on("pageerror", error => {
+    throw new Error("Android Chrome uncaught page error: " + error.message);
+  });
+  await page.addInitScript(() => {
+    window.__zeroCspViolations = [];
+    document.addEventListener("securitypolicyviolation", event => {
+      window.__zeroCspViolations.push({
+        directive: event.violatedDirective,
+        blockedURI: event.blockedURI,
+        sourceFile: event.sourceFile,
+        lineNumber: event.lineNumber,
+        sample: event.sample
+      });
+    });
+  });
+
+  for (const route of routes) {
+    const label = "Android Chrome " + route;
+    const response = await page.goto(base + route, {
+      waitUntil: "domcontentloaded",
+      timeout: 45000
+    });
+    assert.equal(response?.status(), 200, label + " must return HTTP 200");
+    await page.locator("main").waitFor({ state: "visible", timeout: 15000 });
+    const result = await page.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      title: document.title,
+      mainVisible: Boolean(document.querySelector("main")?.getClientRects().length),
+      csp: window.__zeroCspViolations,
+      inlineStyleNodes: document.querySelectorAll("[style]").length,
+      selectCount: document.querySelectorAll("select").length,
+      visibleSelectsUsable: [...document.querySelectorAll("select")]
+        .filter(element => !element.closest("[hidden]"))
+        .every(element => element.getClientRects().length > 0 &&
+          getComputedStyle(element).display !== "none")
+    }));
+    console.log("ANDROID_ROUTE_RESULT " + JSON.stringify({ route, status: response.status(), ...result }));
+    assert.ok(result.mainVisible, label + " must expose visible main content");
+    assert.ok(result.scrollWidth <= result.width + 1,
+      label + " has horizontal overflow: " + JSON.stringify(result));
+    assert.ok(result.visibleSelectsUsable, label + " has an unusable visible select control");
+    assert.deepEqual(result.csp, [], label + " emitted unexpected CSP violations");
+    assert.equal(result.inlineStyleNodes, 0, label + " must not add inline style attributes");
+  }
+
+  await page.goto(base + "/", { waitUntil: "domcontentloaded", timeout: 45000 });
+  const screenshot = await page.screenshot({ type: "png", fullPage: true });
+  assert.ok(screenshot.length > 1000, "Android Chrome route screenshot must be captured");
+  writeFileSync("/tmp/zero-android-emulator.png", screenshot);
+  await page.close();
+} finally {
+  await browser.close();
+  adb(["forward", "--remove", "tcp:9222"]);
+}
+console.log("PASS Android Chrome rendered all five workspace routes with layout, native-select and strict-CSP checks.");
