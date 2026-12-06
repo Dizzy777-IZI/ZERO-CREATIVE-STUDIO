@@ -23,7 +23,7 @@ function logDeviceHealth(stage) {
     memory: adb(["shell", "cat", "/proc/meminfo"]).split("\n").slice(0, 3),
     storage: adb(["shell", "df", "-h", "/data"]).split("\n").slice(-1)[0],
     chromePackage: adb(["shell", "pm", "path", "com.android.chrome"], { stdio: ["ignore", "pipe", "pipe"] }),
-    chromePid: adb(["shell", "sh", "-c", "pidof com.android.chrome || true"]),
+    chromePid: adb(["shell", "sh", "-c", "ps -A | grep -E 'com\\.android\\.chrome($|:)' || true"]),
     chromeSocket: adb(["shell", "sh", "-c", "grep -a chrome_devtools_remote /proc/net/unix || true"])
   };
   console.log("ANDROID_DEVICE_HEALTH " + JSON.stringify(health));
@@ -51,20 +51,24 @@ const beforeChrome = logDeviceHealth("before-chrome");
 assert.ok(beforeChrome.chromePackage.includes("package:"), "Chrome package is not installed");
 
 // Chrome startup is a separate phase. Collect diagnostics if it fails.
-adb(["shell", "sh", "-c", "echo '_ --remote-debugging-port=9222 --no-first-run --no-default-browser-check --disable-fre' > /data/local/tmp/chrome-command-line && chmod 755 /data/local/tmp/chrome-command-line"]);
+adb(["shell", "sh", "-c", "printf '_ --remote-debugging-port=9222 --remote-debugging-socket-name=chrome_devtools_remote --no-first-run --no-default-browser-check --disable-fre\\n' > /data/local/tmp/chrome-command-line && chmod 755 /data/local/tmp/chrome-command-line && cat /data/local/tmp/chrome-command-line"]);
 adb(["shell", "am", "force-stop", "com.android.chrome"]);
 try { adb(["forward", "--remove", "tcp:9222"]); } catch {}
-adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);
+adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);\ntry { adb(["forward", "--remove", "tcp:9223"]); } catch {}\nadb(["forward", "tcp:9223", "tcp:9222"]);
 function launchChrome() {
   let result = "";
   try {
-    result = adb(["shell", "am", "start", "-a", "android.intent.action.MAIN",
-      "-c", "android.intent.category.LAUNCHER", "-p", "com.android.chrome"], { timeout: 15000 });
+    const component = adb(["shell", "cmd", "package", "resolve-activity", "--brief",
+      "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
+      "-p", "com.android.chrome"]).split("\n").filter(line => line.includes("/")).at(-1);
+    if (component) {
+      console.log("ANDROID_CHROME_COMPONENT " + component);
+      result = adb(["shell", "am", "start", "-W", "-n", component], { timeout: 15000 });
+    } else {
+      result = adb(["shell", "monkey", "-p", "com.android.chrome", "1"], { timeout: 15000 });
+    }
   } catch (error) {
-    console.warn("Non-blocking Chrome activity launch failed: " + error.message);
-  }
-  if (!result || /Error:|unable to resolve/i.test(result)) {
-    console.warn("Android launcher intent did not resolve; falling back to the package launcher.");
+    console.warn("Explicit Chrome activity launch failed: " + error.message);
     result = adb(["shell", "monkey", "-p", "com.android.chrome", "1"], { timeout: 15000 });
   }
   console.log("ANDROID_CHROME_LAUNCH " + result.replace(/\s+/g, " ").trim());
@@ -74,7 +78,8 @@ launchChrome();
 let devtoolsReady = false;
 for (let attempt = 1; attempt <= 60; attempt += 1) {
   try {
-    const response = await fetch("http://127.0.0.1:9222/json/version", { signal: AbortSignal.timeout(2000) });
+    let response = await fetch("http://127.0.0.1:9222/json/version", { signal: AbortSignal.timeout(2000) }).catch(() => null);
+    if (!response?.ok) response = await fetch("http://127.0.0.1:9223/json/version", { signal: AbortSignal.timeout(2000) });
     if (response.ok) {
       devtoolsReady = true;
       console.log("Chrome DevTools endpoint ready after attempt " + attempt);
