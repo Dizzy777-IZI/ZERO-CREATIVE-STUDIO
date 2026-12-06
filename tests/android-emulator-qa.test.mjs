@@ -9,7 +9,7 @@ test("Android emulator verifies host acceleration and avoids runner CPU oversubs
   assert.match(workflow, /timeout-minutes: 25/);
   assert.match(workflow, /cores:\s*2/);
   assert.match(workflow, /emulator-options:.*-accel on/);
-  assert.match(workflow, /pre-emulator-launch-script:[\s\S]*EMULATOR_BIN="\/usr\/local\/lib\/android\/sdk\/emulator\/emulator"[\s\S]*ADB_BIN="\/usr\/local\/lib\/android\/sdk\/platform-tools\/adb"[\s\S]*"\\$EMULATOR_BIN" -accel-check/);
+  assert.match(workflow, /pre-emulator-launch-script:[\s\S]*test -x \/usr\/local\/lib\/android\/sdk\/emulator\/emulator[\s\S]*\/usr\/local\/lib\/android\/sdk\/emulator\/emulator -accel-check[\s\S]*\/usr\/local\/lib\/android\/sdk\/platform-tools\/adb version/);
 });
 
 test("Android startup check confirms device boot, installed Chrome and foreground activity", () => {
