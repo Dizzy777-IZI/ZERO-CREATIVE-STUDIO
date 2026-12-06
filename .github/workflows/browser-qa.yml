@@ -191,7 +191,7 @@ jobs:
           disable-animations: true
           pre-emulator-launch-script: |
             set -eu
-            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+            SDK_ROOT="/usr/local/lib/android/sdk"
             EMULATOR_BIN="$SDK_ROOT/emulator/emulator"
             ADB_BIN="$SDK_ROOT/platform-tools/adb"
             test -x "$EMULATOR_BIN"
