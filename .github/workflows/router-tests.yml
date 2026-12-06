@@ -108,7 +108,7 @@ jobs:
             for marker in 'href="./studio.css"' 'src="./video-timeline.mjs"' 'id="videoFile"' 'id="previewClip"' 'id="playbackRate"' 'id="timeline"' 'id="clipList"' 'id="timelineDuration"' 'id="addClip"' 'id="startExact"' 'id="endExact"' 'id="clipDuration"' 'aria-label="Daftar klip"' 'class="inspector video-editor-inspector"' 'aria-label="Pratinjau video"' 'type="module"'; do
               grep -Fq "$marker" /tmp/video-editor.html || { echo "Waiting for Video Studio marker: $marker"; return 1; }
             done
-            for marker in 'import { ACCEPTED_VIDEO_TYPES' 'function nextTimelineClip' 'timeline.snapshot()' 'canvas.captureStream(30)' 'new MediaRecorder(videoStream, { mimeType })' 'ziro-video-timeline.webm' 'URL.revokeObjectURL'; do
+            for marker in 'import { ACCEPTED_VIDEO_TYPES' 'function nextTimelineClip' 'timeline.snapshot()' 'canvas.captureStream(30)' 'new MediaRecorder(videoStream, { mimeType: mime })' 'ziro-video-timeline.webm' 'URL.revokeObjectURL'; do
               grep -Fq "$marker" /tmp/video-timeline.mjs || { echo "Waiting for multi-clip Video Studio module marker: $marker"; return 1; }
             done
             grep -Fq 'export class VideoTimeline' /tmp/video-timeline-core.mjs || { echo "Waiting for timeline model asset"; return 1; }
