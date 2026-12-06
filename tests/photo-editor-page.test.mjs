@@ -17,13 +17,13 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "cropRatio", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
     hidden: false,
     disabled: false,
-    value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : ["cropX", "cropY"].includes(id) ? "50" : "",
+    value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : ["customCropWidth", "customCropHeight"].includes(id) ? "1" : ["cropX", "cropY"].includes(id) ? "50" : "",
     files: [],
     textContent: "",
     listeners: {},
@@ -40,6 +40,8 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   elements.exportQualityField.hidden = true;
   elements.jpegBackground.value = "#ffffff";
   elements.jpegBackgroundField.hidden = true;
+  elements.customCropControls.hidden = true;
+  elements.customCropSummary.textContent = "1:1";
   let drawCalls = 0;
   const downloads = [];
   const exportCalls = [];
@@ -152,6 +154,10 @@ test("photo editor exposes local image input and supported formats", () => {
   assert.match(html, /option value="1">Square/);
   assert.match(html, /option value="0\.8">Portrait/);
   assert.match(html, /option value="1\.7777777778">Landscape/);
+  assert.match(html, /option value="custom">Custom · Rasio sendiri/);
+  assert.match(html, /id="customCropControls"/);
+  assert.match(html, /id="customCropWidth"/);
+  assert.match(html, /id="customCropHeight"/);
   assert.match(html, /URL\.createObjectURL\(file\)/);
 });
 
@@ -234,6 +240,59 @@ test("photo editor enables vertical crop positioning when the crop removes image
   assert.equal(elements.cropPositionControls.hidden, false);
   assert.equal(elements.cropX.disabled, true);
   assert.equal(elements.cropY.disabled, false);
+});
+
+test("photo editor applies custom crop ratios and restores them through undo and redo", () => {
+  const { elements, exportCalls } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  elements.cropRatio.value = "custom";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.customCropControls.hidden, false);
+  assert.deepEqual([elements.customCropWidth.value, elements.customCropHeight.value], ["1", "1"]);
+
+  elements.customCropWidth.value = "9";
+  elements.customCropWidth.listeners.input();
+  elements.customCropWidth.listeners.change();
+  elements.customCropHeight.value = "16";
+  elements.customCropHeight.listeners.input();
+  elements.customCropHeight.listeners.change();
+  assert.equal(elements.customCropSummary.textContent, "9:16");
+  assert.deepEqual(
+    [elements.preview.width, elements.preview.height],
+    [1152, 2048],
+    "a 9:16 custom crop must use the requested aspect ratio within the preview budget"
+  );
+
+  elements.undo.listeners.click();
+  elements.undo.listeners.click();
+  assert.deepEqual([elements.customCropWidth.value, elements.customCropHeight.value], ["1", "1"],
+    "undo restores both custom ratio fields");
+  assert.deepEqual([elements.preview.width, elements.preview.height], [2048, 2048],
+    "undo restores the square crop");
+  elements.redo.listeners.click();
+  elements.redo.listeners.click();
+  assert.deepEqual([elements.customCropWidth.value, elements.customCropHeight.value], ["9", "16"],
+    "redo restores both custom ratio fields");
+  elements.download.listeners.click();
+  assert.deepEqual([exportCalls.at(-1).width, exportCalls.at(-1).height], [1688, 3000],
+    "export uses the original source and the custom 9:16 crop geometry");
+});
+
+test("photo editor rejects invalid custom crop dimensions without corrupting the current ratio", () => {
+  const { elements } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  elements.cropRatio.value = "custom";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  elements.customCropWidth.value = "12";
+  elements.customCropWidth.listeners.input();
+  elements.customCropWidth.listeners.change();
+  elements.customCropHeight.value = "0";
+  elements.customCropHeight.listeners.change();
+  assert.equal(elements.customCropWidth.value, "12");
+  assert.equal(elements.customCropHeight.value, "1");
+  assert.match(elements.status.textContent, /bilangan bulat 1–10\.000/);
 });
 
 test("photo editor includes non-destructive adjustments and guarded PNG export", () => {
