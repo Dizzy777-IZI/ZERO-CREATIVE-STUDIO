@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, validateVideoFile } from "./video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs";
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -102,22 +102,12 @@ function selectClip(id, seekToStart = false) {
   loadClip(clip, { time: seekToStart ? clip.start : Math.max(clip.start, Math.min(video.currentTime, clip.end)) });
 }
 
-function probeFile(file) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    sourceObjectUrls.add(url);
-    const probe = document.createElement("video");
-    probe.preload = "metadata"; probe.muted = true; probe.src = url;
-    const finish = (error) => {
-      const duration = probe.duration;
-      probe.onloadedmetadata = null; probe.onerror = null;
-      probe.removeAttribute("src"); probe.load();
-      if (error) { URL.revokeObjectURL(url); sourceObjectUrls.delete(url); reject(error); }
-      else resolve({ url, duration });
-    };
-    probe.onloadedmetadata = () => finish();
-    probe.onerror = () => finish(new Error("Browser tidak dapat membaca video ini atau codec tidak didukung."));
+async function probeFile(file) {
+  const metadata = await probeVideoMetadata(file, {
+    createVideo: () => document.createElement("video")
   });
+  sourceObjectUrls.add(metadata.url);
+  return metadata;
 }
 
 async function importFile(file, mode) {
@@ -125,9 +115,10 @@ async function importFile(file, mode) {
   try { validateVideoFile(file, MAX_VIDEO_BYTES); }
   catch (error) { say(error.message); return; }
   say("Memeriksa metadata video secara lokal…");
+  let unclaimedUrl = null;
   try {
     const meta = await probeFile(file);
-    if (!Number.isFinite(meta.duration) || meta.duration < 0.01) { URL.revokeObjectURL(meta.url); sourceObjectUrls.delete(meta.url); throw new Error("Durasi video minimal 0,01 detik."); }
+    unclaimedUrl = meta.url;
     const current = selectedClip();
     let clip;
     if (mode === "replace" && current) {
@@ -135,9 +126,13 @@ async function importFile(file, mode) {
       URL.revokeObjectURL(result.previous.url); sourceObjectUrls.delete(result.previous.url);
       clip = result.replacement;
     } else clip = timeline.add({ file, url: meta.url, duration: meta.duration, name: file.name });
+    unclaimedUrl = null;
     selectedId = clip.id; syncTrimFields(clip); renderTimeline(); loadClip(clip, { time: clip.start });
     say(`${clip.name} siap dan tetap berada di perangkat ini.`);
-  } catch (error) { say(error.message || "Video gagal dimuat."); }
+  } catch (error) {
+    if (unclaimedUrl) { URL.revokeObjectURL(unclaimedUrl); sourceObjectUrls.delete(unclaimedUrl); }
+    say(error.message || "Video gagal dimuat.");
+  }
 }
 
 function removeClip(id) {
