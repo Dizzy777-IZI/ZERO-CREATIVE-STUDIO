@@ -262,6 +262,41 @@ try {
     const rightCropPixel = await cropPixel();
     assert.ok(luma(rightCropPixel) > luma(leftCropPixel),
       "horizontal crop position 100 must select the right side of the source image");
+
+    // Custom crop ratios must affect the real preview/export and remain undoable.
+    await imagePage.locator("#cropRatio").selectOption("custom");
+    assert.equal(await imagePage.locator("#customCropControls").isVisible(), true);
+    await imagePage.locator("#customCropWidth").fill("9");
+    await imagePage.locator("#customCropHeight").fill("16");
+    await imagePage.waitForFunction(() => document.querySelector("#customCropSummary")?.textContent === "9:16");
+    assert.deepEqual(await imagePage.locator("#preview").evaluate(canvas => ({ width: canvas.width, height: canvas.height })),
+      { width: 1152, height: 2048 }, "custom 9:16 crop must render at the preview memory cap");
+    await imagePage.locator("#undo").click();
+    await imagePage.locator("#undo").click();
+    assert.deepEqual(
+      [await imagePage.locator("#customCropWidth").inputValue(), await imagePage.locator("#customCropHeight").inputValue()],
+      ["1", "1"], "undo must restore both custom ratio fields"
+    );
+    await imagePage.locator("#redo").click();
+    await imagePage.locator("#redo").click();
+    assert.deepEqual(
+      [await imagePage.locator("#customCropWidth").inputValue(), await imagePage.locator("#customCropHeight").inputValue()],
+      ["9", "16"], "redo must restore the custom 9:16 ratio"
+    );
+    await imagePage.locator("#exportSize").selectOption("original");
+    const [customCropDownload] = await Promise.all([
+      imagePage.waitForEvent("download", { timeout: 30000 }),
+      imagePage.locator("#download").click()
+    ]);
+    const customCropPath = await customCropDownload.path();
+    const customCropBytes = await readFile(customCropPath);
+    assert.deepEqual(
+      { width: customCropBytes.readUInt32BE(16), height: customCropBytes.readUInt32BE(20) },
+      { width: 1688, height: 3000 },
+      "custom crop export must use the original source resolution and requested aspect ratio"
+    );
+    console.log(JSON.stringify({ check: "image-custom-9x16-crop-undo-redo-export", width: 1688, height: 3000,
+      preview: await imagePage.locator("#preview").evaluate(canvas => ({ width: canvas.width, height: canvas.height })) }));
     await imagePage.waitForTimeout(250);
     const pssAfterImageExport = chromiumPssMiB();
     const heapAfterLargeImage = await imagePage.evaluate(() => performance.memory?.usedJSHeapSize ?? null);
@@ -599,6 +634,20 @@ try {
     }, exportedVideo.toString("base64"));
     assert.ok(Number.isFinite(exportedMetadata.duration) && exportedMetadata.duration > 0.35 && exportedMetadata.duration < 0.8,
       "exported WebM must expose a finite duration shortened by the selected 1.5× playback speed");
+    const retainedClipCount = await videoPage.locator("#clipList li").count();
+    await videoPage.locator("#videoFile").setInputFiles({
+      name: "zero-invalid-media.webm", mimeType: "video/webm", buffer: Buffer.from("not a WebM media container")
+    });
+    await videoPage.waitForFunction(() => {
+      const message = document.querySelector("#status")?.textContent || "";
+      return message.includes("codec tidak didukung") || message.includes("Timeout saat membaca metadata video");
+    }, null, { timeout: 20000 });
+    assert.equal(await videoPage.locator("#clipList li").count(), retainedClipCount,
+      "a failed metadata probe must preserve the existing timeline clip");
+    assert.ok(await videoPage.locator("#preview").evaluate(video => Number.isFinite(video.duration) && video.duration > 0.5),
+      "a failed replacement must not detach the currently selected video");
+    console.log(JSON.stringify({ check: "video-invalid-media-probe-fails-without-losing-current-timeline",
+      retainedClipCount, status: await videoPage.locator("#status").textContent() }));
     await videoPage.locator("#videoFile").setInputFiles({
       name: "zero-synthetic-60s.webm", mimeType: "video/webm", buffer: longWebm
     });
