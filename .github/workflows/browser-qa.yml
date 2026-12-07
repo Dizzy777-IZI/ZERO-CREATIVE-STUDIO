@@ -43,6 +43,7 @@ jobs:
               curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/studio.css" -o /tmp/zero-studio.css; then
               if grep -Fq 'id="cropX"' /tmp/zero-editor.html &&
                 grep -Fq 'id="straightenAngle"' /tmp/zero-editor.html &&
+                grep -Fq 'MAX_EXPORT_PIXELS=40_000_000' /tmp/zero-editor.html &&
                 grep -Fq 'id="includeAudio"' /tmp/zero-video-editor.html &&
                 grep -Fq 'const includeAudio = $("includeAudio").checked' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="jpegBackground"' /tmp/zero-editor.html &&
