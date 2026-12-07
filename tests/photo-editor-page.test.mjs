@@ -234,6 +234,20 @@ test("photo editor straightens at arbitrary angles without clipping and restores
   assert.equal(elements.straightenAngle.value, "0");
 });
 
+test("photo export caps expanded arbitrary-angle geometry at 40 megapixels", () => {
+  const { elements } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 8000, naturalHeight: 5000
+  });
+  elements.straightenAngle.value = "45";
+  elements.straightenAngle.listeners.input();
+  assert.match(elements.exportDimensions.textContent, /otomatis dibatasi 40 MP/);
+  const [width, height] = elements.exportDimensions.textContent.split(" px")[0].split(" × ").map(Number);
+  assert.ok(width > 0 && height > 0 && width * height <= 40_000_000,
+    "rotated export must never allocate more than the 40 MP output ceiling");
+  assert.deepEqual([elements.preview.width, elements.preview.height], [2048, 2048],
+    "preview remains within its separate 2048 px edge budget");
+});
+
 test("photo editor adjusts crop position and preserves it through undo/redo", () => {
   const { elements, translations } = runEditorWithCanvasFilter(true, {
     type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
