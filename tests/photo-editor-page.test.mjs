@@ -17,13 +17,13 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
     hidden: false,
     disabled: false,
-    value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : ["customCropWidth", "customCropHeight"].includes(id) ? "1" : ["cropX", "cropY"].includes(id) ? "50" : "",
+    value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : id === "straightenAngle" ? "0" : ["customCropWidth", "customCropHeight"].includes(id) ? "1" : ["cropX", "cropY"].includes(id) ? "50" : "",
     files: [],
     textContent: "",
     listeners: {},
@@ -49,12 +49,13 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const exportFillCalls = [];
   const createdExportCanvases = [];
   const scales = [];
+  const rotations = [];
   const translations = [];
   const context = {
     save() {},
     restore() {},
     translate(x, y) { translations.push([x, y]); },
-    rotate() {},
+    rotate(angle) { rotations.push(angle); },
     scale(x, y) { scales.push([x, y]); },
     drawImage() { drawCalls += 1; }
   };
@@ -107,7 +108,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls, rotations };
 }
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
@@ -204,6 +205,33 @@ test("large image preview is capped while full-resolution export is rendered fro
     { width: 1, height: 1 },
     "the full-resolution temporary export canvas is released after encoding"
   );
+});
+
+test("photo editor straightens at arbitrary angles without clipping and restores angle through undo/redo", () => {
+  const { elements, rotations } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4, naturalHeight: 3
+  });
+  assert.equal(elements.straightenAngle.value, "0");
+  elements.straightenAngle.value = "45";
+  elements.straightenAngle.listeners.input();
+  assert.equal(elements.straightenAngleValue.textContent, "45°");
+  assert.deepEqual([elements.preview.width, elements.preview.height], [5, 5],
+    "45-degree rotation must expand the canvas to contain the complete 4x3 source");
+  assert.ok(Math.abs(rotations.at(-1) - Math.PI / 4) < 1e-10,
+    "straighten angle must be applied as radians to the canvas transform");
+  elements.straightenAngle.listeners.change();
+  elements.undo.listeners.click();
+  assert.deepEqual([elements.preview.width, elements.preview.height], [4, 3],
+    "undo restores the original unrotated geometry");
+  assert.equal(elements.straightenAngle.value, "0");
+  elements.redo.listeners.click();
+  assert.deepEqual([elements.preview.width, elements.preview.height], [5, 5],
+    "redo restores the straightened geometry");
+  assert.equal(elements.straightenAngle.value, "45");
+  elements.reset.listeners.click();
+  assert.deepEqual([elements.preview.width, elements.preview.height], [4, 3],
+    "reset clears the straighten angle");
+  assert.equal(elements.straightenAngle.value, "0");
 });
 
 test("photo editor adjusts crop position and preserves it through undo/redo", () => {
