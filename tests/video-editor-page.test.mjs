@@ -214,7 +214,11 @@ test("per-clip volume uses native preview volume and a smoothed GainNode for pre
   assert.match(editor, /gainNode\.connect\(audioContext\.destination\)/);
   assert.match(editor, /gainNode\.connect\(audioDestination\)/);
   assert.match(editor, /timeline\.setVolume\(clip\.id, percent \/ 100\)/);
-  assert.match(editor, /"clipVolume",/, "the per-clip volume control must lock during export");
+  assert.match(editor, /const clipVolumeControl = \$\("clipVolume"\);/);
+  assert.match(editor, /if \(control\) control\.disabled = value/,
+    "mixed Preview asset versions must not crash when an optional inspector control is absent");
+  assert.match(editor, /if \(clipVolumeControl\) \{/,
+    "volume event handlers must only bind when the inspector control exists");
   assert.match(editor, /for \(const clip of clips\) \{\s*applyClipVolume\(clip\)/);
 });
 

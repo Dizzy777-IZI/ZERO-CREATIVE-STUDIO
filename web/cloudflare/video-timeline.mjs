@@ -85,8 +85,10 @@ function syncTrimFields(clip) {
   $("startValue").textContent = clip.start.toFixed(1); $("endValue").textContent = clip.end.toFixed(1);
   $("clipDuration").textContent = `Durasi klip: ${(clip.end - clip.start).toFixed(2)} detik`;
   const volumePercent = Math.round((clip.volume ?? 1) * 100);
-  $("clipVolume").value = String(volumePercent);
-  $("clipVolumeValue").textContent = volumePercent + "%";
+  const volumeControl = $("clipVolume");
+  const volumeLabel = $("clipVolumeValue");
+  if (volumeControl) volumeControl.value = String(volumePercent);
+  if (volumeLabel) volumeLabel.textContent = volumePercent + "%";
   applyClipVolume(clip);
 }
 
@@ -204,7 +206,7 @@ function handleTimelineTime() {
 
 function setLocked(value) {
   recording = value;
-  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "previewClip", "reset", "addClip", "includeAudio"].forEach(id => { $(id).disabled = value; });
+  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "previewClip", "reset", "addClip", "includeAudio"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
   renderTimeline();
 }
 
@@ -392,16 +394,20 @@ $("start").addEventListener("input", () => { $("startExact").value = Number($("s
 $("end").addEventListener("input", () => { $("endExact").value = Number($("end").value).toFixed(2); applyTrim("end"); });
 $("startExact").addEventListener("change", () => { $("start").value = $("startExact").value; applyTrim("start"); });
 $("endExact").addEventListener("change", () => { $("end").value = $("endExact").value; applyTrim("end"); });
-$("clipVolume").addEventListener("input", () => {
-  const clip = selectedClip();
-  if (!clip || recording) return;
-  const percent = Number($("clipVolume").value);
-  try { timeline.setVolume(clip.id, percent / 100); }
-  catch (error) { say(error.message); syncTrimFields(clip); return; }
-  $("clipVolumeValue").textContent = percent + "%";
-  applyClipVolume(clip);
-});
-$("clipVolume").addEventListener("change", renderTimeline);
+const clipVolumeControl = $("clipVolume");
+if (clipVolumeControl) {
+  clipVolumeControl.addEventListener("input", () => {
+    const clip = selectedClip();
+    if (!clip || recording) return;
+    const percent = Number(clipVolumeControl.value);
+    try { timeline.setVolume(clip.id, percent / 100); }
+    catch (error) { say(error.message); syncTrimFields(clip); return; }
+    const volumeLabel = $("clipVolumeValue");
+    if (volumeLabel) volumeLabel.textContent = percent + "%";
+    applyClipVolume(clip);
+  });
+  clipVolumeControl.addEventListener("change", renderTimeline);
+}
 $("playbackRate").addEventListener("change", () => { video.playbackRate = Number($("playbackRate").value) || 1; updateDuration(); });
 video.addEventListener("timeupdate", handleTimelineTime);
 video.addEventListener("ended", () => { if (playingTimeline && !recording) nextTimelineClip(); });
