@@ -44,6 +44,8 @@ test("Android Chrome exercises all workspace routes through its real DevTools re
   assert.match(script, /attempt <= 3/);
   assert.match(script, /response\?\.status\(\)/);
   assert.match(script, /scrollWidth <= result\.width \+ 1/);
+  assert.match(script, /mainCount: document\.querySelectorAll\("main"\)\.length/);
+  assert.match(script, /page\.screenshot\(\{ type: "png", fullPage: false \}\)/);
   assert.match(script, /visibleSelectsUsable/);
   assert.match(script, /strict-CSP checks/);
   assert.match(script, /enableChromeRemoteDebuggingCommandLine/);

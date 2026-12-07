@@ -271,6 +271,7 @@ try {
     const result = await page.evaluate(() => ({
       width: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
+      mainCount: document.querySelectorAll("main").length,
       title: document.title,
       mainVisible: Boolean(document.querySelector("main")?.getClientRects().length),
       csp: window.__zeroCspViolations,
@@ -282,6 +283,7 @@ try {
           getComputedStyle(element).display !== "none")
     }));
     console.log("ANDROID_ROUTE_RESULT " + JSON.stringify({ route, status: response.status(), ...result }));
+    assert.equal(result.mainCount, 1, label + " must expose exactly one main landmark");
     assert.ok(result.mainVisible, label + " must expose visible main content");
     assert.ok(result.scrollWidth <= result.width + 1,
       label + " has horizontal overflow: " + JSON.stringify(result));
@@ -291,7 +293,7 @@ try {
   }
 
   await page.goto(base + "/", { waitUntil: "domcontentloaded", timeout: 45000 });
-  const screenshot = await page.screenshot({ type: "png", fullPage: true });
+  const screenshot = await page.screenshot({ type: "png", fullPage: false });
   assert.ok(screenshot.length > 1000, "Android Chrome route screenshot must be captured");
   writeFileSync("/tmp/zero-android-emulator.png", screenshot);
   await page.close();
