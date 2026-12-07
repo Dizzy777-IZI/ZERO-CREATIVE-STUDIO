@@ -29,6 +29,66 @@ function chromeState(stage) {
   return state;
 }
 
+
+function readAndroidUiHierarchy() {
+  adb(["shell", "uiautomator", "dump", "/sdcard/zero-window.xml"], { timeout: 10000 });
+  return adb(["shell", "cat", "/sdcard/zero-window.xml"], { timeout: 10000 })
+    .replaceAll("&amp;", "&");
+}
+
+function tapAndroidUiText(text, hierarchy = readAndroidUiHierarchy()) {
+  const node = hierarchy.match(new RegExp('<node\\b(?=[^>]*\\b(?:text|content-desc)="' + text +
+    '")[^>]*\\bbounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"[^>]*/?>', "i"));
+  if (!node) return false;
+  const [, left, top, right, bottom] = node;
+  const x = Math.round((Number(left) + Number(right)) / 2);
+  const y = Math.round((Number(top) + Number(bottom)) / 2);
+  adb(["shell", "input", "tap", String(x), String(y)]);
+  console.log("ANDROID_UI_TAP " + text);
+  return true;
+}
+
+async function enableChromeRemoteDebuggingCommandLine() {
+  const flagsUrl = "chrome://flags/#enable-command-line-on-non-rooted-devices";
+  adb(["shell", "am", "force-stop", "com.android.chrome"]);
+  adb(["shell", "am", "start", "-a", "android.intent.action.VIEW", "-n", component, "-d", flagsUrl]);
+
+  let hierarchy = "";
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    try { hierarchy = readAndroidUiHierarchy(); } catch {}
+    if (/Enable command line on non-rooted devices/i.test(hierarchy)) break;
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  assert.match(hierarchy, /Enable command line on non-rooted devices/i,
+    "Chrome flags must expose the command-line option needed for remote debugging");
+
+  assert.ok(tapAndroidUiText("Default", hierarchy),
+    "Chrome command-line flag must expose its current setting");
+  let optionHierarchy = "";
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try { optionHierarchy = readAndroidUiHierarchy(); } catch {}
+    if (/content-desc="Enabled"|text="Enabled"/i.test(optionHierarchy)) break;
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  assert.ok(tapAndroidUiText("Enabled", optionHierarchy),
+    "Chrome command-line flag setting must allow enabling remote debugging");
+
+  adb(["shell", "sh", "-c", "printf '%s\\n' '_ --remote-debugging-port=9222' > /data/local/tmp/chrome-command-line"]);
+  let relaunchHierarchy = "";
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    try { relaunchHierarchy = readAndroidUiHierarchy(); } catch {}
+    if (/Relaunch/i.test(relaunchHierarchy)) break;
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  if (tapAndroidUiText("Relaunch", relaunchHierarchy)) {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+  }
+
+  adb(["shell", "am", "force-stop", "com.android.chrome"]);
+  adb(["shell", "am", "start", "-n", component]);
+  console.log("ANDROID_CHROME_REMOTE_DEBUGGING_FLAG enabled for this ephemeral emulator only");
+}
+
 assert.equal(adb(["get-state"]), "device", "Android emulator must be visible to ADB");
 assert.equal(adb(["shell", "getprop", "sys.boot_completed"]), "1", "Android must finish booting");
 assert.ok(adb(["shell", "pm", "path", "com.android.chrome"]).includes("package:"),
@@ -106,21 +166,29 @@ const base = (process.env.ZERO_PREVIEW_URL ||
 const routes = ["/", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"];
 adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);
 
-let devtoolsReady = false;
-for (let attempt = 1; attempt <= 30; attempt += 1) {
-  try {
-    const response = await fetch("http://127.0.0.1:9222/json/version");
-    if (response.ok) {
-      const metadata = await response.json();
-      console.log("ANDROID_CHROME_DEVTOOLS " + JSON.stringify({
-        Browser: metadata.Browser,
-        ProtocolVersion: metadata["Protocol-Version"]
-      }));
-      devtoolsReady = true;
-      break;
-    }
-  } catch {}
-  await new Promise(resolve => setTimeout(resolve, 1000));
+async function waitForDevTools(attempts) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch("http://127.0.0.1:9222/json/version");
+      if (response.ok) {
+        const metadata = await response.json();
+        console.log("ANDROID_CHROME_DEVTOOLS " + JSON.stringify({
+          Browser: metadata.Browser,
+          ProtocolVersion: metadata["Protocol-Version"]
+        }));
+        return true;
+      }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  return false;
+}
+
+let devtoolsReady = await waitForDevTools(8);
+if (!devtoolsReady) {
+  await enableChromeRemoteDebuggingCommandLine();
+  adb(["forward", "tcp:9222", "localabstract:chrome_devtools_remote"]);
+  devtoolsReady = await waitForDevTools(30);
 }
 assert.ok(devtoolsReady, "Android Chrome DevTools socket must become available");
 
