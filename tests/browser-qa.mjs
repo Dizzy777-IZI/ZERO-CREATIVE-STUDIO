@@ -224,6 +224,29 @@ try {
     );
     const dimensions = await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
     assert.deepEqual(dimensions, { width: 2048, height: 1536 });
+    await imagePage.locator("#straightenAngle").evaluate(input => {
+      input.value = "45";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.deepEqual(await imagePage.locator("#preview").evaluate(canvas => ({ width: canvas.width, height: canvas.height })),
+      { width: 2048, height: 2048 }, "45-degree straightening must expand the preview without clipping the source bounds");
+    await imagePage.locator("#exportSize").selectOption("original");
+    const [straightenDownload] = await Promise.all([
+      imagePage.waitForEvent("download", { timeout: 30000 }),
+      imagePage.locator("#download").click()
+    ]);
+    const straightenPath = await straightenDownload.path();
+    const straightenBytes = await readFile(straightenPath);
+    assert.deepEqual({ width: straightenBytes.readUInt32BE(16), height: straightenBytes.readUInt32BE(20) },
+      { width: 4950, height: 4950 }, "straighten export must contain the complete rotated source at full output geometry");
+    await imagePage.locator("#undo").click();
+    assert.equal(await imagePage.locator("#straightenAngle").inputValue(), "0", "undo restores the zero-degree straighten value");
+    await imagePage.locator("#redo").click();
+    assert.equal(await imagePage.locator("#straightenAngle").inputValue(), "45", "redo restores the 45-degree straighten value");
+    await imagePage.locator("#undo").click();
+    await imagePage.locator("#exportSize").selectOption("2048");
+    console.log(JSON.stringify({ check: "image-straighten-45-degree-preview-export", width: 4950, height: 4950 }));
     await imagePage.locator("#cropRatio").selectOption("0.5625");
     const verticalCrop = await imagePage.locator("#preview").evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
     assert.deepEqual(verticalCrop, { width: 1152, height: 2048 }, "9:16 social crop must preserve the vertical aspect ratio within the preview budget");
