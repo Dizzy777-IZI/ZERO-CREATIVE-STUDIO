@@ -43,17 +43,30 @@ test("unified workspace shell exposes implemented tools and honest capability st
     assert.ok(shell.includes('href="' + path + '"'), "workspace must link to " + path);
   }
   assert.match(shell, /LOCAL-FIRST · NO AUTO UPLOAD/);
-  assert.match(shell, /Cloud AI engine[\s\S]*Disabled/);
-  assert.match(shell, /Private inference[\s\S]*Not provisioned/);
-  assert.match(shell, /Media upload[\s\S]*Disabled/);
-  assert.doesNotMatch(shell, /Generate image now|Generate video now|AI generation ready/i);
+  assert.match(shell, /AI generatif[\s\S]*Belum tersedia/);
+  assert.match(shell, /Unggah ke server[\s\S]*Nonaktif/);
+  assert.match(shell, /Media tetap di browser/);
+  assert.match(shell, /beberapa klip[\s\S]*ekspor WebM/);
+  assert.doesNotMatch(shell, /memotong satu klip|trim satu klip/i);
   assert.match(styles, /@media\s*\(max-width:\s*680px\)/);
   assert.match(styles, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   assert.match(shell, /aria-label="Navigasi utama"/);
   assert.match(shell, /aria-current="page"/);
-  for (const label of ["Home", "Image Studio", "Video Studio", "Prompt Studio", "Classic overview"]) {
+  for (const label of ["Beranda", "Image Studio", "Video Studio", "Prompt Studio", "Ringkasan klasik"]) {
     assert.ok(shell.includes('aria-label="' + label + '"'), "navigation must label " + label);
   }
+});
+
+test("workspace home provides clear tool cards and readable responsive navigation", () => {
+  const shell = readFileSync(new URL("../web/cloudflare/studio.html", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../web/cloudflare/studio.css", import.meta.url), "utf8");
+  assert.match(shell, /class="workspace-tools"/);
+  assert.match(shell, /class="workspace-status"/);
+  assert.equal((shell.match(/class="workspace-tool"/g) || []).length, 3);
+  assert.doesNotMatch(shell, /class="canvas-stage"|Pilih titik awal/);
+  assert.ok(styles.includes(".brand-copy,.nav-text{display:block}"), "tablet navigation keeps labels visible");
+  assert.ok(styles.includes(".nav{display:flex;width:100%;gap:4px;overflow-x:auto"), "mobile navigation can scroll without hiding tool names");
+  assert.ok(styles.includes(".workspace-tools{grid-template-columns:1fr;"), "tool cards stack on mobile");
 });
 
 
