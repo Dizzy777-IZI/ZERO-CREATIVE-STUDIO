@@ -350,7 +350,6 @@ test("photo editor includes non-destructive adjustments and guarded PNG export",
   assert.match(html, /backgroundColor="#ffffff"/);
   assert.ok(html.includes("targetContext.scale(scaleX,scaleY);") && html.includes("targetContext.rotate((rotation+straightenAngle)*Math.PI/180);"),
     "straighten rotation must scale and rotate the full source bounding box");
-    "arbitrary-angle rotation must scale the rotated bounds before drawing the source");
   assert.match(html, /if\(!blob\|\|!blob\.size\)/);
   assert.match(html, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
 });
