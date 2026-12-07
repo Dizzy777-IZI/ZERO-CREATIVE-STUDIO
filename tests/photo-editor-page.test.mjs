@@ -334,7 +334,8 @@ test("photo editor includes non-destructive adjustments and guarded PNG export",
   assert.match(html, /option value="2048">Maks\. 2048 px/);
   assert.match(html, /function getExportDimensions\(\)/);
   assert.match(html, /backgroundColor="#ffffff"/);
-  assert.match(html, /targetContext\.fillStyle=backgroundColor/);
+  assert.ok(html.includes("targetContext.scale(scaleX,scaleY);targetContext.rotate((rotation+straightenAngle)*Math.PI/180)"),
+    "arbitrary-angle rotation must scale the rotated bounds before drawing the source");
   assert.match(html, /if\(!blob\|\|!blob\.size\)/);
   assert.match(html, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
 });
