@@ -7,7 +7,7 @@ const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url),
 const routerWorkflow = readFileSync(new URL("../.github/workflows/router-tests.yml", import.meta.url), "utf8");
 const browserWorkflow = readFileSync(new URL("../.github/workflows/browser-qa.yml", import.meta.url), "utf8");
 
-test("Cloudflare Worker config serves static assets through the hardened Worker", () => {
+test("Cloudflare Worker config routes HTML through the hardened Worker while static assets bypass request quota", () => {
   for (const expected of [
     'name = "zero-creative-studio"',
     'main = "src/cloudflare/worker.js"',
@@ -15,8 +15,10 @@ test("Cloudflare Worker config serves static assets through the hardened Worker"
     '[assets]',
     'directory = "./web/cloudflare"',
     'binding = "ASSETS"',
-    'run_worker_first = true'
+    'run_worker_first = ["/", "/*.html"]'
   ]) assert.ok(wrangler.includes(expected), "wrangler.toml must contain " + expected);
+  assert.equal(wrangler.includes("run_worker_first = true"), false,
+    "static JS/CSS/image assets must not invoke the Worker unnecessarily");
 });
 
 test("Cloudflare deploy and preview scripts use the pinned local Wrangler dependency", () => {
@@ -25,7 +27,7 @@ test("Cloudflare deploy and preview scripts use the pinned local Wrangler depend
   assert.equal(pkg.scripts.deploy, "wrangler deploy");
   assert.equal(pkg.scripts.preview, "wrangler preview");
   assert.equal(pkg.devDependencies.wrangler, "4.170.0");
-  const minimum = pkg.devDependencies.wrangler.match(/\d+\.\d+\.\d+/)?.[0];
+  const minimum = pkg.devDependencies.wrangler.match(/\\d+\\.\\d+\\.\\d+/)?.[0];
   assert.ok(minimum, "Wrangler dependency must declare a version");
   const [major, minor] = minimum.split(".").map(Number);
   assert.ok(major > 4 || (major === 4 && minor >= 135),
@@ -41,7 +43,7 @@ test("Browser QA waits for the current Image and multi-clip Video Preview assets
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/video-timeline-core.mjs"',
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/studio.css"',
     'grep -Fq \'id="cropX"\' /tmp/zero-editor.html',
-    'grep -Fq \'.editor-field input[type=color]{display:block;width:100%;min-height:38px\' /tmp/zero-studio.css',
+    'grep -Fq \' .editor-field input[type=color]{display:block;width:100%;min-height:38px\' /tmp/zero-studio.css',
     'grep -Fq \'id="jpegBackground"\' /tmp/zero-editor.html',
     "targetContext.fillStyle=backgroundColor",
     "MAX_PREVIEW_EDGE=2048",
@@ -84,7 +86,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
   }
   const videoModule = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
   for (const marker of ["function nextTimelineClip", "gainNode.gain.setValueAtTime(0, now)", "gainNode.gain.setTargetAtTime(volume, now, 0.02)", "function splitSelectedAtPlayhead()", "function releaseSourceUrl(url)", "timeline.split(clip.id, playhead)", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
-    assert.ok(videoModule.includes(marker), "multi-clip preview/export must contain " + marker);
+    assert.ok(videoModule.includes(marker), "multi-clip Video Studio module must contain " + marker);
   }
   const videoCore = readFileSync(new URL("../web/cloudflare/video-timeline-core.mjs", import.meta.url), "utf8");
   assert.ok(videoCore.includes("split(id, at)"), "VideoTimeline core must support splitting a clip at the playhead");
@@ -100,5 +102,5 @@ test("repository ignores Wrangler output and local environment secrets", () => {
 test("README tool list uses real Markdown line breaks", () => {
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   assert.equal(readme.includes("\\n- **Prompt Studio:**"), false);
-  assert.match(readme, /Video Studio \(beta\):[^\n]*\n- \*\*Prompt Studio:/);
+  assert.match(readme, /Video Studio \\(beta\\):[^\\n]*\\n- \\*\\*Prompt Studio:/);
 });
