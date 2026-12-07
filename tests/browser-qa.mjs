@@ -535,6 +535,15 @@ try {
   ], { stdio: "pipe" });
   const longWebm = await readFile(longWebmPath);
   assert.ok(longWebm.length > 0, "60-second synthetic WebM must be generated");
+  const audioWebmPath = join(mediaTempDir, "synthetic-av.webm");
+  execFileSync(ffmpegPath, [
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-f", "lavfi", "-i", "color=c=#263044:s=320x180:r=15",
+    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+    "-t", "1.2", "-shortest", "-c:v", "libvpx", "-deadline", "realtime",
+    "-cpu-used", "8", "-b:v", "160k", "-c:a", "libopus", "-b:a", "48k", audioWebmPath
+  ], { stdio: "pipe" });
+  assert.ok((await stat(audioWebmPath)).size > 0, "synthetic audio-video WebM fixture must be generated");
   const rssBeforeVideo = chromiumRssMiB();
   const pssBeforeVideo = chromiumPssMiB();
   let videoPeakRss = rssBeforeVideo ?? 0;
