@@ -38,4 +38,8 @@ test("Android Chrome exercises all workspace routes through its real DevTools re
   assert.match(script, /scrollWidth <= result\.width \+ 1/);
   assert.match(script, /visibleSelectsUsable/);
   assert.match(script, /strict-CSP checks/);
+  assert.match(script, /enableChromeRemoteDebuggingCommandLine/);
+  assert.match(script, /enable-command-line-on-non-rooted-devices/);
+  assert.match(script, /remote-debugging-port=9222/);
+  assert.match(script, /ephemeral emulator only/);
 });
