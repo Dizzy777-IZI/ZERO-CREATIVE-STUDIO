@@ -59,8 +59,8 @@ jobs:
                 grep -Fq 'canvas.captureStream(30)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function nextTimelineClip' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function applyClipVolume(clip)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'gainNode.gain.setTargetAtTime' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'const timeConstant = volume === 0 ? 0.005 : 0.02' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'gainNode.gain.setValueAtTime(0, now)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'gainNode.gain.setTargetAtTime(volume, now, 0.02)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'export class VideoTimeline' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'setVolume(id, volume)' /tmp/zero-video-timeline-core.mjs; then
                 ready=1
