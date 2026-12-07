@@ -213,6 +213,13 @@ try {
     }));
     assert.deepEqual(previewBudget, { width: 2048, height: 1536, pixels: 3145728 },
       "12 MP source should use a 3.15 MP maximum preview bitmap");
+    const baselineVignettePixels = await imagePage.locator("#preview").evaluate(canvas => {
+      const context = canvas.getContext("2d");
+      const sample = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+      const luma = pixel => 0.2126 * pixel[0] + 0.7152 * pixel[1] + 0.0722 * pixel[2];
+      return { center: luma(sample(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2))),
+        corner: luma(sample(2, 2)) };
+    });
     await imagePage.locator("#vignette").evaluate(input => {
       input.value = "80";
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -225,8 +232,10 @@ try {
       return { center: luma(sample(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2))),
         corner: luma(sample(2, 2)) };
     });
-    assert.ok(vignettePixels.corner < vignettePixels.center,
-      "vignette must darken the real preview corners: " + JSON.stringify(vignettePixels));
+    const cornerDrop = baselineVignettePixels.corner - vignettePixels.corner;
+    const centerDrop = baselineVignettePixels.center - vignettePixels.center;
+    assert.ok(cornerDrop > centerDrop + 10,
+      "vignette must darken corners more than the center: " + JSON.stringify({ baselineVignettePixels, vignettePixels, cornerDrop, centerDrop }));
     await imagePage.locator("#undo").click();
     assert.equal(await imagePage.locator("#vignette").inputValue(), "0", "undo restores the unvignetted image");
     await imagePage.locator("#redo").click();
