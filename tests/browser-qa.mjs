@@ -1025,7 +1025,8 @@ try {
     "default WebM export must retain the source audio track");
   execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-xerror", "-i", audioIncludedPath,
     "-map", "0:a:0", "-f", "null", "-"], { stdio: "pipe" });
-  const mutedClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.25, 0.35);
+  // Sample well inside the muted segment, away from the gain ramp at its boundary.
+  const mutedClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.45, 0.2);
   const audibleClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.75, 0.35);
   console.log(JSON.stringify({ check: "video-per-clip-audio-volume-export", mutedClipMeanDb, audibleClipMeanDb }));
   assert.ok(mutedClipMeanDb < -55,
