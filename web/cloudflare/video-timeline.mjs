@@ -187,7 +187,7 @@ function handleTimelineTime() {
 
 function setLocked(value) {
   recording = value;
-  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "previewClip", "reset", "addClip"].forEach(id => { $(id).disabled = value; });
+  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "previewClip", "reset", "addClip", "includeAudio"].forEach(id => { $(id).disabled = value; });
   renderTimeline();
 }
 
@@ -245,8 +245,17 @@ async function exportTimeline() {
   if (!context) { say("Canvas ekspor tidak tersedia."); return; }
   const videoStream = canvas.captureStream(30);
   let audioTracks = [];
-  try { audioTracks = ensureAudioGraph() || []; if (audioContext?.state === "suspended") await audioContext.resume(); }
-  catch (error) { videoStream.getTracks().forEach(track => track.stop()); say(`Audio lokal tidak dapat disiapkan: ${error.message}`); return; }
+  const includeAudio = $("includeAudio").checked;
+  try {
+    if (includeAudio) {
+      audioTracks = ensureAudioGraph() || [];
+      if (audioContext?.state === "suspended") await audioContext.resume();
+    }
+  } catch (error) {
+    videoStream.getTracks().forEach(track => track.stop());
+    say(`Audio lokal tidak dapat disiapkan: ${error.message}`);
+    return;
+  }
   for (const track of audioTracks) videoStream.addTrack(track);
   exportStream = videoStream;
   const chunks = [];
@@ -297,7 +306,7 @@ async function exportTimeline() {
     const url = URL.createObjectURL(finalBlob); sourceObjectUrls.add(url);
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = "ziro-video-timeline.webm"; anchor.click();
     setTimeout(() => { URL.revokeObjectURL(url); sourceObjectUrls.delete(url); }, 30000);
-    say(`Ekspor selesai: ${clips.length} klip, ${finalBlob.size.toLocaleString("id-ID")} byte WebM. Buka berkas untuk memeriksa hasil.`);
+    say(`Ekspor selesai: ${clips.length} klip, audio ${includeAudio ? "disertakan" : "dimatikan"}, ${finalBlob.size.toLocaleString("id-ID")} byte WebM. Buka berkas untuk memeriksa hasil.`);
   } catch (error) {
     if (recorder && recorder.state !== "inactive") { try { recorder.stop(); } catch {} }
     say(`Ekspor gagal dan berkas tidak dibuat: ${error.message}`);
