@@ -8,7 +8,7 @@ const script = readFileSync(new URL("./android-emulator-qa.mjs", import.meta.url
 test("Android emulator verifies host acceleration and avoids runner CPU oversubscription", () => {
   assert.match(workflow, /timeout-minutes: 25/);
   assert.match(workflow, /cores:\s*2/);
-  assert.match(workflow, /emulator-options:.*-accel on.*-dns-server 1\.1\.1\.1,8\.8\.8\.8/);
+  assert.match(workflow, /emulator-options:.*-accel on.*-dns-server 8\.8\.8\.8,8\.8\.4\.4,1\.1\.1\.1,1\.0\.0\.1/);
   assert.match(workflow, /Install Android emulator runtime libraries[\s\S]*apt-get install -y libpulse0/);
   assert.doesNotMatch(workflow, /ldd \/usr\/local\/lib\/android\/sdk\/emulator\/qemu\/linux-x86_64\/qemu-system-x86_64/,
     "Do not run ldd without the emulator bundled-library path; it creates false missing-library failures");
@@ -34,6 +34,9 @@ test("Android Chrome exercises all workspace routes through its real DevTools re
   assert.match(script, /chrome_devtools_remote/);
   assert.match(script, /connectOverCDP/);
   assert.match(script, /\["\/", "\/studio\.html", "\/editor\.html", "\/video-editor\.html", "\/prompt-studio\.html"\]/);
+  assert.match(script, /function gotoWithDnsRetry/);
+  assert.match(script, /ERR_NAME_NOT_RESOLVED/);
+  assert.match(script, /attempt <= 3/);
   assert.match(script, /response\?\.status\(\)/);
   assert.match(script, /scrollWidth <= result\.width \+ 1/);
   assert.match(script, /visibleSelectsUsable/);
