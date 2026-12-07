@@ -33,10 +33,15 @@ function fakeProbeVideo(duration = 2) {
 }
 
 test("Video Studio exposes a local multi-clip timeline and accessible controls", () => {
-  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "export"]) {
+  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "export"]) {
     assert.ok(html.includes(`id="${id}"`), `missing ${id}`);
   }
   assert.match(html, /type="module" src="\.\/video-timeline\.mjs"/);
+  assert.match(html, /id="includeAudio" type="checkbox" checked/);
+  assert.match(editor, /const includeAudio = \$\("includeAudio"\)\.checked/);
+  assert.match(editor, /if \(includeAudio\) \{/);
+  assert.match(editor, /"includeAudio"\]/, "audio option must be locked during export");
+  assert.match(editor, /audio \$\{includeAudio \? "disertakan" : "dimatikan"\}/);
   assert.match(html, /aria-label="Daftar klip"/);
   assert.match(html, /video diproses langsung di browser/i);
   assert.doesNotMatch(html + editor, /\bfetch\s*\(|XMLHttpRequest|https?:\/\//i);
