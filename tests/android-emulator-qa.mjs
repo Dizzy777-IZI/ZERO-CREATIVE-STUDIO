@@ -11,6 +11,22 @@ function adb(args, options = {}) {
   }).trim();
 }
 
+async function gotoWithDnsRetry(page, url, options, label) {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      return await page.goto(url, options);
+    } catch (error) {
+      const message = String(error?.message || error);
+      if (!message.includes("ERR_NAME_NOT_RESOLVED") || attempt === 3) {
+        throw new Error(label + " navigation failed after " + attempt + " attempt(s): " + message);
+      }
+      console.warn("ANDROID_DNS_RETRY " + JSON.stringify({ label, attempt, message }));
+      await page.waitForTimeout(attempt * 2000);
+    }
+  }
+  throw new Error(label + " navigation exhausted DNS retries");
+}
+
 function chromeState(stage) {
   const state = {
     stage,
@@ -215,10 +231,10 @@ try {
 
   for (const route of routes) {
     const label = "Android Chrome " + route;
-    const response = await page.goto(base + route, {
+    const response = await gotoWithDnsRetry(page, base + route, {
       waitUntil: "domcontentloaded",
       timeout: 45000
-    });
+    }, label);
     assert.equal(response?.status(), 200, label + " must return HTTP 200");
     await page.locator("main").waitFor({ state: "visible", timeout: 15000 });
     const result = await page.evaluate(() => ({
