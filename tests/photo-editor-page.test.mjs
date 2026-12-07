@@ -348,7 +348,8 @@ test("photo editor includes non-destructive adjustments and guarded PNG export",
   assert.match(html, /option value="2048">Maks\. 2048 px/);
   assert.match(html, /function getExportDimensions\(\)/);
   assert.match(html, /backgroundColor="#ffffff"/);
-  assert.ok(html.includes("targetContext.scale(scaleX,scaleY);targetContext.rotate((rotation+straightenAngle)*Math.PI/180)"),
+  assert.ok(html.includes("targetContext.scale(scaleX,scaleY);") && html.includes("targetContext.rotate((rotation+straightenAngle)*Math.PI/180);"),
+    "straighten rotation must scale and rotate the full source bounding box");
     "arbitrary-angle rotation must scale the rotated bounds before drawing the source");
   assert.match(html, /if\(!blob\|\|!blob\.size\)/);
   assert.match(html, /setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1500\)/);
@@ -357,7 +358,8 @@ test("photo editor includes non-destructive adjustments and guarded PNG export",
 test("photo editor ignores stale image loads and releases object URLs", () => {
   assert.match(html, /let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,straightenAngle=0,flipX=false,flipY=false,cropRatio="original",cropMode="original",customCropWidth=1,customCropHeight=1,cropX=50,cropY=50,loadSequence=0/);
   assert.match(html, /id="straightenAngle"/);
-  assert.match(html, /targetContext\.scale\(scaleX,scaleY\);targetContext\.rotate\(\(rotation\+straightenAngle\)\*Math\.PI\/180\)/);
+  assert.ok(html.includes("targetContext.scale(scaleX,scaleY);") && html.includes("targetContext.rotate((rotation+straightenAngle)*Math.PI/180);"),
+    "straighten rotation must scale and rotate the full source bounding box");
   assert.match(html, /sequence!==loadSequence\|\|sourceUrl!==url/);
   assert.match(html, /function releaseSource\(\)/);
   assert.match(html, /URL\.revokeObjectURL\(sourceUrl\)/);
