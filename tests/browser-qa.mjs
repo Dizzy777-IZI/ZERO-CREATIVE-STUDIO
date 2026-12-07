@@ -865,6 +865,45 @@ try {
   await videoPage.locator("#reset").click();
   assert.equal(await videoPage.locator("#export").isEnabled(), true,
     "Video Studio controls must remain usable after oversized-file rejection");
+  await videoPage.locator("#startExact").fill("0.05");
+  await videoPage.locator("#startExact").press("Tab");
+  await videoPage.locator("#endExact").fill("0.25");
+  await videoPage.locator("#endExact").press("Tab");
+  const audioChooserPromise = videoPage.waitForEvent("filechooser");
+  await videoPage.locator("#addClip").click();
+  const audioChooser = await audioChooserPromise;
+  await audioChooser.setFiles(audioWebmPath);
+  await videoPage.waitForFunction(() => document.querySelectorAll("#clipList li").length === 2, null, { timeout: 30000 });
+  await videoPage.locator(".video-clip-select").filter({ hasText: "synthetic-av" }).click();
+  await videoPage.locator("#startExact").fill("0.05");
+  await videoPage.locator("#startExact").press("Tab");
+  await videoPage.locator("#endExact").fill("0.55");
+  await videoPage.locator("#endExact").press("Tab");
+  assert.equal(await videoPage.locator("#includeAudio").isChecked(), true, "audio is included by default");
+  const [audioIncludedDownload] = await Promise.all([
+    videoPage.waitForEvent("download", { timeout: 45000 }),
+    videoPage.locator("#export").click()
+  ]);
+  const audioIncludedPath = await audioIncludedDownload.path();
+  const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
+  const audioIncludedInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
+  assert.ok(audioIncludedInfo.streams?.some(stream => stream.codec_type === "audio"),
+    "default WebM export must retain the source audio track");
+  await videoPage.waitForFunction(() => !document.querySelector("#includeAudio")?.disabled);
+  await videoPage.locator("#includeAudio").uncheck();
+  assert.equal(await videoPage.locator("#includeAudio").isChecked(), false);
+  const [mutedExportDownload] = await Promise.all([
+    videoPage.waitForEvent("download", { timeout: 45000 }),
+    videoPage.locator("#export").click()
+  ]);
+  const mutedExportPath = await mutedExportDownload.path();
+  const mutedExportInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", mutedExportPath], { encoding: "utf8" }));
+  assert.ok(mutedExportInfo.streams?.some(stream => stream.codec_type === "video"),
+    "audio-free export must retain its video track");
+  assert.equal(mutedExportInfo.streams?.some(stream => stream.codec_type === "audio"), false,
+    "unchecked audio option must produce a WebM without an audio track");
+  console.log(JSON.stringify({ check: "video-webm-audio-include-and-mute-export",
+    includedStreams: audioIncludedInfo.streams, mutedStreams: mutedExportInfo.streams }));
   const failurePage = await desktop.newPage();
   await failurePage.addInitScript(() => {
     Object.defineProperty(window, "MediaRecorder", {
