@@ -75,3 +75,52 @@ test("Prompt Studio uses the shared workspace shell and labels itself as a local
   assert.match(html, /Hasil prompt/);
   assert.match(html, /ini prompt builder, bukan generator AI/i);
 });
+
+test("example action populates the selected mode and produces a complete prompt", () => {
+  const el = createHarness();
+  el.get("example").listeners.click();
+  assert.equal(el.get("subject").value, "A premium futuristic sports car with sculpted aerodynamic lines");
+  assert.ok(el.get("result").textContent.includes("Luxury commercial campaign"));
+  assert.ok(el.get("result").textContent.includes("Aspect ratio 9:16 vertical"));
+  assert.equal(el.get("copyPrompt").disabled, false);
+  assert.equal(el.get("copyAll").disabled, false);
+});
+
+test("reset clears every prompt field and disables copy actions", () => {
+  const el = createHarness();
+  el.get("example").listeners.click();
+  el.get("reset").listeners.click();
+  for (const id of ["subject","action","environment","style","aspect","camera","lens","lighting","palette","mood","motion","duration","fps","extra","negative"]) {
+    assert.equal(el.get(id).value, "", `${id} should be cleared`);
+  }
+  assert.equal(el.get("result").textContent, "Isi subjek utama, lalu susun prompt.");
+  assert.equal(el.get("negativeResult").textContent, "Belum ada negative prompt.");
+  assert.equal(el.get("copyPrompt").disabled, true);
+  assert.equal(el.get("copyAll").disabled, true);
+});
+
+test("switching between image and video modes preserves user input and updates controls", () => {
+  const el = createHarness();
+  el.get("subject").value = "A glass sculpture";
+  el.get("videoMode").listeners.click();
+  assert.equal(el.get("subject").value, "A glass sculpture");
+  assert.equal(el.get("motionField").hidden, false);
+  assert.equal(el.get("durationField").hidden, false);
+  assert.equal(el.get("fpsField").hidden, false);
+  el.get("imageMode").listeners.click();
+  assert.equal(el.get("subject").value, "A glass sculpture");
+  assert.equal(el.get("motionField").hidden, true);
+  assert.equal(el.get("durationField").hidden, true);
+  assert.equal(el.get("fpsField").hidden, true);
+  assert.ok(el.get("result").textContent.includes("A glass sculpture"));
+});
+
+test("empty subject never enables copy actions even when optional fields are filled", () => {
+  const el = createHarness();
+  el.get("style").value = "Cinematic photorealism";
+  el.get("negative").value = "blurry";
+  el.get("build").listeners.click();
+  assert.equal(el.get("copyPrompt").disabled, true);
+  assert.equal(el.get("copyAll").disabled, true);
+  assert.equal(el.get("result").textContent, "Isi subjek utama, lalu susun prompt.");
+});
