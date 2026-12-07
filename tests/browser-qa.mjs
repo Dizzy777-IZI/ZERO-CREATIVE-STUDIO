@@ -889,6 +889,8 @@ try {
   const audioIncludedInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
   assert.ok(audioIncludedInfo.streams?.some(stream => stream.codec_type === "audio"),
     "default WebM export must retain the source audio track");
+  execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-xerror", "-i", audioIncludedPath,
+    "-map", "0:a:0", "-f", "null", "-"], { stdio: "pipe" });
   await videoPage.waitForFunction(() => !document.querySelector("#includeAudio")?.disabled);
   await videoPage.locator("#includeAudio").uncheck();
   assert.equal(await videoPage.locator("#includeAudio").isChecked(), false);
