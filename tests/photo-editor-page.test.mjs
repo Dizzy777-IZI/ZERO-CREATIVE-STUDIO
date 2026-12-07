@@ -151,10 +151,10 @@ test("photo editor exposes local image input and supported formats", () => {
   assert.match(html, /MAX_PIXELS=40_000_000/);
   assert.match(html, /MAX_PREVIEW_EDGE=2048/);
   assert.match(html, /Pratinjau dibatasi hingga 2048 px untuk menghemat memori/);
-  assert.match(html, /option value="1">Square/);
-  assert.match(html, /option value="0\.8">Portrait/);
-  assert.match(html, /option value="1\.7777777778">Landscape/);
-  assert.match(html, /option value="custom">Custom · Rasio sendiri/);
+  assert.match(html, /option value="1">Persegi/);
+  assert.match(html, /option value="0\.8">Potret/);
+  assert.match(html, /option value="1\.7777777778">Lanskap/);
+  assert.match(html, /option value="custom">Kustom · Rasio sendiri/);
   assert.match(html, /id="customCropControls"/);
   assert.match(html, /id="customCropWidth"/);
   assert.match(html, /id="customCropHeight"/);
