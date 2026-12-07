@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../web/cloudflare/index.html", import.meta.url), "utf8");
+const imageHtml = readFileSync(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
 const promptHtml = readFileSync(new URL("../web/cloudflare/prompt-studio.html", import.meta.url), "utf8");
 const routerWorkflow = readFileSync(new URL("../.github/workflows/router-tests.yml", import.meta.url), "utf8");
 
@@ -158,6 +159,10 @@ test("shared styles preserve the hidden attribute on explicitly displayed media 
 });
 
 test("Preview smoke checks the current Indonesian Prompt Studio status badge", () => {
+  assert.match(imageHtml, /option value="custom">Kustom · Rasio sendiri/);
+  assert.ok(routerWorkflow.includes("'option value=\"custom\">Kustom · Rasio sendiri'"),
+    "Preview smoke keeps its custom crop marker aligned with the localized option");
+  assert.doesNotMatch(routerWorkflow, /option value="custom">Custom · Rasio sendiri/);
   assert.match(promptHtml, /LOKAL · TANPA PANGGILAN AI/);
   assert.ok(routerWorkflow.includes("'LOKAL · TANPA PANGGILAN AI'"),
     "Preview smoke keeps its marker aligned with the visible Prompt Studio badge");
