@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../web/cloudflare/index.html", import.meta.url), "utf8");
+const promptHtml = readFileSync(new URL("../web/cloudflare/prompt-studio.html", import.meta.url), "utf8");
+const routerWorkflow = readFileSync(new URL("../.github/workflows/router-tests.yml", import.meta.url), "utf8");
 
 test("studio dashboard exposes working local editors and prompt studio", () => {
   for (const path of ["editor.html", "video-editor.html", "prompt-studio.html"]) {
@@ -153,4 +155,12 @@ test("shared styles preserve the hidden attribute on explicitly displayed media 
   assert.match(styles, /\.editor-video\{display:block/);
   assert.match(styles, /\.editor-field input\[type=color\]\{display:block;width:100%;min-height:38px/);
   assert.match(styles, /\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;?\s*\}/);
+});
+
+test("Preview smoke checks the current Indonesian Prompt Studio status badge", () => {
+  assert.match(promptHtml, /LOKAL · TANPA PANGGILAN AI/);
+  assert.ok(routerWorkflow.includes("'LOKAL · TANPA PANGGILAN AI'"),
+    "Preview smoke keeps its marker aligned with the visible Prompt Studio badge");
+  assert.doesNotMatch(routerWorkflow, /LOCAL-ONLY · NO AI CALL/,
+    "Preview smoke must not wait for an obsolete English label");
 });
