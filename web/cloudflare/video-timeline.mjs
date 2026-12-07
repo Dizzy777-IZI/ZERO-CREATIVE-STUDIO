@@ -17,6 +17,7 @@ let transitionInProgress = false;
 let audioContext = null;
 let mediaSource = null;
 let audioDestination = null;
+let gainNode = null;
 let exportStream = null;
 let activeRecorder = null;
 let frameRequest = 0;
@@ -25,6 +26,17 @@ let sourceObjectUrls = new Set();
 function say(message) { $("status").textContent = message; }
 function selectedClip() { return timeline.clips.find(clip => clip.id === selectedId) || null; }
 function safeName(name) { return String(name).replace(/[\u0000-\u001f\\/:*?"<>|]+/g, "_").slice(0, 100) || "video"; }
+
+function applyClipVolume(clip) {
+  if (!clip) return;
+  const volume = Number.isFinite(clip.volume) ? Math.min(1, Math.max(0, clip.volume)) : 1;
+  if (gainNode && audioContext && audioContext.state !== "closed") {
+    const now = audioContext.currentTime;
+    gainNode.gain.cancelScheduledValues(now);
+    gainNode.gain.setTargetAtTime(volume, now, 0.02);
+    video.volume = 1;
+  } else video.volume = volume;
+}
 
 function updateDuration() {
   const rate = Number($("playbackRate").value) || 1;
@@ -40,7 +52,7 @@ function renderTimeline() {
     const select = document.createElement("button");
     select.type = "button";
     select.className = "video-clip-select";
-    select.textContent = `${index + 1}. ${clip.name} · ${(clip.end - clip.start).toFixed(2)} dtk`;
+    select.textContent = String(index + 1) + ". " + clip.name + " · " + (clip.end - clip.start).toFixed(2) + " dtk · Audio " + Math.round((clip.volume ?? 1) * 100) + "%";
     select.setAttribute("aria-pressed", String(clip.id === selectedId));
     select.addEventListener("click", () => selectClip(clip.id, true));
     const up = document.createElement("button");
@@ -72,6 +84,10 @@ function syncTrimFields(clip) {
   $("end").value = String(clip.end); $("endExact").value = clip.end.toFixed(2);
   $("startValue").textContent = clip.start.toFixed(1); $("endValue").textContent = clip.end.toFixed(1);
   $("clipDuration").textContent = `Durasi klip: ${(clip.end - clip.start).toFixed(2)} detik`;
+  const volumePercent = Math.round((clip.volume ?? 1) * 100);
+  $("clipVolume").value = String(volumePercent);
+  $("clipVolumeValue").textContent = volumePercent + "%";
+  applyClipVolume(clip);
 }
 
 function loadClip(clip, { time = clip.start, autoplay = false, token = ++loadingSequence } = {}) {
@@ -82,6 +98,7 @@ function loadClip(clip, { time = clip.start, autoplay = false, token = ++loading
   }
   const ready = () => {
     if (token !== loadingSequence || selectedId !== clip.id && !recording) return;
+    applyClipVolume(clip);
     video.currentTime = Math.min(clip.end, Math.max(clip.start, time));
     video.playbackRate = Number($("playbackRate").value) || 1;
     if (autoplay) { playingTimeline = true; transitionInProgress = false; video.play().catch(() => say("Tekan play untuk melanjutkan pratinjau timeline.")); }
@@ -187,7 +204,7 @@ function handleTimelineTime() {
 
 function setLocked(value) {
   recording = value;
-  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "previewClip", "reset", "addClip", "includeAudio"].forEach(id => { $(id).disabled = value; });
+  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "previewClip", "reset", "addClip", "includeAudio"].forEach(id => { $(id).disabled = value; });
   renderTimeline();
 }
 
@@ -223,8 +240,12 @@ function ensureAudioGraph() {
     audioContext = new AudioContextClass();
     mediaSource = audioContext.createMediaElementSource(video);
     audioDestination = audioContext.createMediaStreamDestination();
-    mediaSource.connect(audioContext.destination);
-    mediaSource.connect(audioDestination);
+    gainNode = audioContext.createGain();
+    gainNode.gain.value = selectedClip()?.volume ?? 1;
+    video.volume = 1;
+    mediaSource.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+    gainNode.connect(audioDestination);
   }
   return audioDestination.stream.getAudioTracks();
 }
@@ -287,6 +308,7 @@ async function exportTimeline() {
     };
     recorder.start(250); frameRequest = requestAnimationFrame(pump);
     for (const clip of clips) {
+      applyClipVolume(clip);
       await waitForMetadata(clip);
       await seekVideo(clip.start);
       video.playbackRate = Number($("playbackRate").value) || 1;
@@ -370,6 +392,16 @@ $("start").addEventListener("input", () => { $("startExact").value = Number($("s
 $("end").addEventListener("input", () => { $("endExact").value = Number($("end").value).toFixed(2); applyTrim("end"); });
 $("startExact").addEventListener("change", () => { $("start").value = $("startExact").value; applyTrim("start"); });
 $("endExact").addEventListener("change", () => { $("end").value = $("endExact").value; applyTrim("end"); });
+$("clipVolume").addEventListener("input", () => {
+  const clip = selectedClip();
+  if (!clip || recording) return;
+  const percent = Number($("clipVolume").value);
+  try { timeline.setVolume(clip.id, percent / 100); }
+  catch (error) { say(error.message); syncTrimFields(clip); return; }
+  $("clipVolumeValue").textContent = percent + "%";
+  applyClipVolume(clip);
+});
+$("clipVolume").addEventListener("change", renderTimeline);
 $("playbackRate").addEventListener("change", () => { video.playbackRate = Number($("playbackRate").value) || 1; updateDuration(); });
 video.addEventListener("timeupdate", handleTimelineTime);
 video.addEventListener("ended", () => { if (playingTimeline && !recording) nextTimelineClip(); });

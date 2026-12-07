@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -117,6 +117,17 @@ async function makeSolidPng(page, width, height) {
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
 }
 
+function meanVolumeDb(ffmpegPath, mediaPath, startSeconds, durationSeconds) {
+  const result = spawnSync(ffmpegPath, [
+    "-hide_banner", "-nostats", "-i", mediaPath, "-ss", String(startSeconds), "-t", String(durationSeconds),
+    "-vn", "-af", "volumedetect", "-f", "null", "-"
+  ], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr || "FFmpeg volume analysis failed");
+  const match = result.stderr.match(/mean_volume:\s*(-?inf|[-\d.]+) dB/i);
+  assert.ok(match, "FFmpeg must report mean audio volume: " + result.stderr);
+  return match[1].toLowerCase() === "-inf" ? -Infinity : Number(match[1]);
+}
+
 async function makeWebm(page) {
   return page.evaluate(async () => {
     if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
@@ -202,6 +213,24 @@ try {
     }));
     assert.deepEqual(previewBudget, { width: 2048, height: 1536, pixels: 3145728 },
       "12 MP source should use a 3.15 MP maximum preview bitmap");
+    await imagePage.locator("#vignette").evaluate(input => {
+      input.value = "80";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const vignettePixels = await imagePage.locator("#preview").evaluate(canvas => {
+      const context = canvas.getContext("2d");
+      const sample = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+      const luma = pixel => 0.2126 * pixel[0] + 0.7152 * pixel[1] + 0.0722 * pixel[2];
+      return { center: luma(sample(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2))),
+        corner: luma(sample(2, 2)) };
+    });
+    assert.ok(vignettePixels.corner < vignettePixels.center,
+      "vignette must darken the real preview corners: " + JSON.stringify(vignettePixels));
+    await imagePage.locator("#undo").click();
+    assert.equal(await imagePage.locator("#vignette").inputValue(), "0", "undo restores the unvignetted image");
+    await imagePage.locator("#redo").click();
+    assert.equal(await imagePage.locator("#vignette").inputValue(), "80", "redo restores vignette strength");
     await imagePage.locator("#brightness").evaluate((input) => {
       input.value = "115";
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -217,6 +246,26 @@ try {
     const imageDownloadPath = await imageDownload.path();
     assert.ok(imageDownloadPath && (await stat(imageDownloadPath)).size > 0, "Image Studio export must create a non-empty file");
     const exportedImage = await readFile(imageDownloadPath);
+    const vignetteExportPixels = await imagePage.evaluate(async base64 => {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const probe = document.createElement("canvas");
+      probe.width = bitmap.width; probe.height = bitmap.height;
+      const context = probe.getContext("2d");
+      context.drawImage(bitmap, 0, 0);
+      const luma = (x, y) => {
+        const pixel = context.getImageData(x, y, 1, 1).data;
+        return 0.2126 * pixel[0] + 0.7152 * pixel[1] + 0.0722 * pixel[2];
+      };
+      const result = { center: luma(Math.floor(bitmap.width / 2), Math.floor(bitmap.height / 2)),
+        corner: luma(2, 2) };
+      bitmap.close();
+      return result;
+    }, exportedImage.toString("base64"));
+    assert.ok(vignetteExportPixels.corner < vignetteExportPixels.center,
+      "full-resolution export must retain the vignette effect: " + JSON.stringify(vignetteExportPixels));
     assert.deepEqual(
       { width: exportedImage.readUInt32BE(16), height: exportedImage.readUInt32BE(20) },
       { width: 2048, height: 1536 },
@@ -879,11 +928,41 @@ try {
   await videoPage.locator("#startExact").press("Tab");
   await videoPage.locator("#endExact").fill("0.55");
   await videoPage.locator("#endExact").press("Tab");
+  await videoPage.locator("#clipVolume").evaluate(input => {
+    input.value = "0";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  assert.equal(await videoPage.locator("#clipVolume").inputValue(), "0",
+    "the first audio clip can be muted independently");
+  const secondAudioChooserPromise = videoPage.waitForEvent("filechooser");
+  await videoPage.locator("#addClip").click();
+  const secondAudioChooser = await secondAudioChooserPromise;
+  await secondAudioChooser.setFiles({
+    name: "synthetic-av-second.webm", mimeType: "video/webm", buffer: await readFile(audioWebmPath)
+  });
+  await videoPage.waitForFunction(() => document.querySelectorAll("#clipList li").length === 3, null, { timeout: 30000 });
+  const audioRows = videoPage.locator("#clipList li");
+  await audioRows.nth(2).locator(".video-clip-select").click();
+  await videoPage.locator("#startExact").fill("0.05");
+  await videoPage.locator("#startExact").press("Tab");
+  await videoPage.locator("#endExact").fill("0.55");
+  await videoPage.locator("#endExact").press("Tab");
+  assert.equal(await videoPage.locator("#clipVolume").inputValue(), "100",
+    "a newly added clip starts at full volume");
+  await audioRows.nth(1).locator(".video-clip-select").click();
+  assert.equal(await videoPage.locator("#clipVolume").inputValue(), "0",
+    "each clip retains its own volume when selection changes");
+  await audioRows.nth(2).locator(".video-clip-select").click();
+  assert.equal(await videoPage.locator("#clipVolume").inputValue(), "100");
   assert.equal(await videoPage.locator("#includeAudio").isChecked(), true, "audio is included by default");
-  const [audioIncludedDownload] = await Promise.all([
-    videoPage.waitForEvent("download", { timeout: 45000 }),
-    videoPage.locator("#export").click()
-  ]);
+  const audioDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
+  await videoPage.locator("#export").click();
+  await videoPage.waitForFunction(() => document.querySelector("#clipVolume")?.disabled === true,
+    null, { timeout: 5000 });
+  assert.equal(await videoPage.locator("#clipVolume").isDisabled(), true,
+    "per-clip volume must lock while export is in progress");
+  const [audioIncludedDownload] = await Promise.all([audioDownloadPromise]);
   const audioIncludedPath = await audioIncludedDownload.path();
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
   const audioIncludedInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
@@ -891,6 +970,13 @@ try {
     "default WebM export must retain the source audio track");
   execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-xerror", "-i", audioIncludedPath,
     "-map", "0:a:0", "-f", "null", "-"], { stdio: "pipe" });
+  const mutedClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.25, 0.35);
+  const audibleClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.75, 0.35);
+  assert.ok(mutedClipMeanDb < -55,
+    "the 0% clip must render near-silence in its own timeline segment: " + mutedClipMeanDb + " dB");
+  assert.ok(audibleClipMeanDb > -40,
+    "the 100% clip must retain audible source audio in its own segment: " + audibleClipMeanDb + " dB");
+  console.log(JSON.stringify({ check: "video-per-clip-audio-volume-export", mutedClipMeanDb, audibleClipMeanDb }));
   await videoPage.waitForFunction(() => !document.querySelector("#includeAudio")?.disabled);
   await videoPage.locator("#includeAudio").uncheck();
   assert.equal(await videoPage.locator("#includeAudio").isChecked(), false);

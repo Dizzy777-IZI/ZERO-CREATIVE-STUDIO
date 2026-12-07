@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -33,6 +33,8 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     addEventListener(type, callback) { this.listeners[type] = callback; }
   }]));
   elements.compareOriginal.attributes["aria-pressed"] = "false";
+  elements.vignette.value = "0";
+  elements.vignetteValue.textContent = "0%";
   elements.exportFormat.value = "image/png";
   elements.exportSize.value = "original";
   elements.exportDimensions.textContent = "—";
@@ -49,6 +51,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const exportFillCalls = [];
   const createdExportCanvases = [];
   const scales = [];
+  let gradientCalls = 0;
   const rotations = [];
   const translations = [];
   const context = {
@@ -57,7 +60,9 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     translate(x, y) { translations.push([x, y]); },
     rotate(angle) { rotations.push(angle); },
     scale(x, y) { scales.push([x, y]); },
-    drawImage() { drawCalls += 1; }
+    drawImage() { drawCalls += 1; },
+    createRadialGradient() { gradientCalls += 1; return { addColorStop() {} }; },
+    fillRect() {}
   };
   if (supportsFilter) context.filter = "none";
   elements.preview.getContext = () => context;
@@ -87,7 +92,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     createElement(tag) {
       if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
       if (tag === "canvas") {
-        const exportContext = { fillStyle: "#000000", save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect(...args) { exportFillCalls.push({ fillStyle: this.fillStyle, args }); }, drawImage(...args) { exportDrawCalls.push(args); } };
+        const exportContext = { fillStyle: "#000000", save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, createRadialGradient() { gradientCalls += 1; return { addColorStop() {} }; }, fillRect(...args) { exportFillCalls.push({ fillStyle: this.fillStyle, args }); }, drawImage(...args) { exportDrawCalls.push(args); } };
         const exportCanvas = { width: 0, height: 0, getContext() { return exportContext; }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type: blobTypeOverride ?? type }); } };
         createdExportCanvases.push(exportCanvas);
         return exportCanvas;
@@ -108,7 +113,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls, rotations };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, getGradientCalls: () => gradientCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls, rotations };
 }
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
@@ -205,6 +210,25 @@ test("large image preview is capped while full-resolution export is rendered fro
     { width: 1, height: 1 },
     "the full-resolution temporary export canvas is released after encoding"
   );
+});
+
+test("photo editor vignette is rendered, exported, undoable, and resettable", () => {
+  const { elements, getGradientCalls } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 64, naturalHeight: 48
+  });
+  elements.vignette.value = "75";
+  elements.vignette.listeners.input();
+  assert.equal(elements.vignetteValue.textContent, "75%");
+  assert.ok(getGradientCalls() >= 1, "preview must draw a radial vignette overlay");
+  elements.vignette.listeners.change();
+  elements.undo.listeners.click();
+  assert.equal(elements.vignette.value, "0", "undo restores the unmodified image");
+  elements.redo.listeners.click();
+  assert.equal(elements.vignette.value, "75", "redo restores the vignette strength");
+  elements.download.listeners.click();
+  assert.ok(getGradientCalls() >= 2, "full-resolution export must draw the same vignette effect");
+  elements.reset.listeners.click();
+  assert.equal(elements.vignette.value, "0", "reset clears vignette strength");
 });
 
 test("photo editor straightens at arbitrary angles without clipping and restores angle through undo/redo", () => {

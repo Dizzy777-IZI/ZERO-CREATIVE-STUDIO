@@ -33,7 +33,7 @@ function fakeProbeVideo(duration = 2) {
 }
 
 test("Video Studio exposes a local multi-clip timeline and accessible controls", () => {
-  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "export"]) {
+  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "clipVolume", "clipVolumeValue", "export"]) {
     assert.ok(html.includes(`id="${id}"`), `missing ${id}`);
   }
   assert.match(html, /type="module" src="\.\/video-timeline\.mjs"/);
@@ -187,6 +187,37 @@ test("video import validates supported MIME types, non-empty content, and the 20
   assert.throws(() => validateVideoFile({ type: "video/mp4", size: 1.5 }), /Ukuran file tidak valid/);
 });
 
+test("per-clip volume defaults to full, validates its range, and is isolated in snapshots", () => {
+  const timeline = new VideoTimeline();
+  const first = timeline.add(clip("quiet.webm"));
+  assert.equal(first.volume, 1);
+  timeline.setVolume(first.id, 0);
+  assert.equal(first.volume, 0);
+  timeline.setVolume(first.id, 0.35);
+  assert.equal(first.volume, 0.35);
+  const snapshot = timeline.snapshot();
+  snapshot[0].volume = 1;
+  assert.equal(first.volume, 0.35, "snapshot edits must not mutate the timeline");
+  for (const invalid of [-0.01, 1.01, NaN, Infinity, "0.5"]) {
+    assert.throws(() => timeline.setVolume(first.id, invalid), RangeError);
+  }
+  assert.throws(() => timeline.setVolume("missing", 0.5), RangeError);
+  const replacement = timeline.replace(first.id, clip("replacement.webm")).replacement;
+  assert.equal(replacement.volume, 1, "replacing a source resets its volume to the default");
+});
+
+test("per-clip volume uses native preview volume and a smoothed GainNode for preview/export", () => {
+  assert.match(html, /id="clipVolume" type="range" min="0" max="100" step="1" value="100"/);
+  assert.match(editor, /function applyClipVolume\(clip\)/);
+  assert.match(editor, /video\.volume = volume/);
+  assert.match(editor, /gainNode\.gain\.setTargetAtTime\(volume, now, 0\.02\)/);
+  assert.match(editor, /gainNode\.connect\(audioContext\.destination\)/);
+  assert.match(editor, /gainNode\.connect\(audioDestination\)/);
+  assert.match(editor, /timeline\.setVolume\(clip\.id, percent \/ 100\)/);
+  assert.match(editor, /"clipVolume",/, "the per-clip volume control must lock during export");
+  assert.match(editor, /for \(const clip of clips\) \{\s*applyClipVolume\(clip\)/);
+});
+
 test("timeline snapshots are isolated and invalid reorder requests leave ordering untouched", () => {
   const timeline = new VideoTimeline();
   const first = timeline.add(clip("a.webm"));
@@ -211,7 +242,7 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /new MediaRecorder\(videoStream, \{ mimeType: mime \}\)/);
   assert.match(editor, /ziro-video-timeline\.webm/);
   assert.match(editor, /drawImage\(video/);
-  assert.match(editor, /mediaSource\.connect\(audioDestination\)/);
+  assert.match(editor, /gainNode\.connect\(audioDestination\)/);
   assert.match(editor, /Ekspor gagal dan berkas tidak dibuat/);
 });
 

@@ -43,8 +43,10 @@ jobs:
               curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/studio.css" -o /tmp/zero-studio.css; then
               if grep -Fq 'id="cropX"' /tmp/zero-editor.html &&
                 grep -Fq 'id="straightenAngle"' /tmp/zero-editor.html &&
+                grep -Fq 'id="vignette"' /tmp/zero-editor.html &&
                 grep -Fq 'MAX_EXPORT_PIXELS=40_000_000' /tmp/zero-editor.html &&
                 grep -Fq 'id="includeAudio"' /tmp/zero-video-editor.html &&
+                grep -Fq 'id="clipVolume"' /tmp/zero-video-editor.html &&
                 grep -Fq 'const includeAudio = $("includeAudio").checked' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="jpegBackground"' /tmp/zero-editor.html &&
                 grep -Fq 'targetContext.fillStyle=backgroundColor' /tmp/zero-editor.html &&
@@ -56,7 +58,10 @@ jobs:
                 grep -Fq 'src="./video-timeline.mjs"' /tmp/zero-video-editor.html &&
                 grep -Fq 'canvas.captureStream(30)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function nextTimelineClip' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'export class VideoTimeline' /tmp/zero-video-timeline-core.mjs; then
+                grep -Fq 'function applyClipVolume(clip)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'gainNode.gain.setTargetAtTime' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'export class VideoTimeline' /tmp/zero-video-timeline-core.mjs &&
+                grep -Fq 'setVolume(id, volume)' /tmp/zero-video-timeline-core.mjs; then
                 ready=1
                 break
               fi

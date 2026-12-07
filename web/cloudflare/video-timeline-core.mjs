@@ -102,7 +102,8 @@ export class VideoTimeline {
       name: String(clip.name || clip.file.name || `Klip ${this.sequence}`),
       duration: clip.duration,
       start: 0,
-      end: Math.floor(clip.duration * 100) / 100
+      end: Math.floor(clip.duration * 100) / 100,
+      volume: 1
     };
     this.clips.push(item);
     return item;
@@ -149,6 +150,16 @@ export class VideoTimeline {
     }
     clip.start = from;
     clip.end = to;
+    return clip;
+  }
+
+  setVolume(id, volume) {
+    const clip = this.clips.find(item => item.id === id);
+    if (!clip) throw new RangeError("Klip tidak ditemukan.");
+    if (!Number.isFinite(volume) || volume < 0 || volume > 1) {
+      throw new RangeError("Volume klip harus berupa angka antara 0 dan 1.");
+    }
+    clip.volume = Math.round(volume * 100) / 100;
     return clip;
   }
 
