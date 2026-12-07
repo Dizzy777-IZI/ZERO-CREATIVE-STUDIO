@@ -215,6 +215,15 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /Ekspor gagal dan berkas tidak dibuat/);
 });
 
+test("audio export locks its option before asynchronous AudioContext resume", () => {
+  const lockIndex = editor.indexOf("setLocked(true)", editor.indexOf('const includeAudio = $("includeAudio").checked'));
+  const resumeIndex = editor.indexOf("await audioContext.resume()", editor.indexOf('const includeAudio = $("includeAudio").checked'));
+  assert.ok(lockIndex >= 0 && resumeIndex > lockIndex,
+    "duplicate exports and audio-option changes must be blocked before awaiting AudioContext resume");
+  assert.match(editor, /video\.controls = true; setLocked\(false\)/,
+    "audio setup failure must restore editor controls");
+});
+
 test("export locks edits, releases capture resources, and never uploads media", () => {
   assert.match(editor, /setLocked\(true\)/);
   assert.match(editor, /setLocked\(false\)/);
