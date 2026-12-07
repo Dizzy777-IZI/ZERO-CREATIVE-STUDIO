@@ -40,7 +40,7 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /id="includeAudio" type="checkbox" checked/);
   assert.match(editor, /const includeAudio = \$\("includeAudio"\)\.checked/);
   assert.match(editor, /if \(includeAudio\) \{/);
-  assert.match(editor, /"includeAudio"\]/, "audio option must be locked during export");
+  assert.match(editor, /"includeAudio", "splitAtPlayhead"\]/, "audio option and split control must be locked during export");
   assert.match(editor, /audio \$\{includeAudio \? "disertakan" : "dimatikan"\}/);
   assert.match(html, /aria-label="Daftar klip"/);
   assert.match(html, /video diproses langsung di browser/i);

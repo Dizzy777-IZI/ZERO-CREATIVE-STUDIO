@@ -41,11 +41,13 @@ test("image source replacement and page exit release decoded source and canvas r
   assert.match(image, /beforeunload[\s\S]*?releaseSource\(\);renderedGeometry=null;canvas\.width=1;canvas\.height=1/);
 });
 
-test("video source replacement, deletion, and page exit release local Blob URLs", () => {
-  assert.match(videoModule, /URL\.revokeObjectURL\(result\.previous\.url\)/);
-  assert.match(videoModule, /URL\.revokeObjectURL\(removed\.url\)/);
-  assert.match(videoModule, /beforeunload[\s\S]*?URL\.revokeObjectURL\(url\)/);
-  assert.match(videoModule, /sourceObjectUrls\.clear\(\)/);
+test("video source replacement and deletion release shared Blob URLs only after the final reference", () => {
+  assert.match(videoModule, /function releaseSourceUrl\\(url\\)/);
+  assert.match(videoModule, /timeline\\.clips\\.some\\(clip => clip\\.url === url\\)/);
+  assert.match(videoModule, /releaseSourceUrl\\(result\\.previous\\.url\\)/);
+  assert.match(videoModule, /releaseSourceUrl\\(removed\\.url\\)/);
+  assert.match(videoModule, /beforeunload[\\s\\S]*?URL\\.revokeObjectURL\\(url\\)/);
+  assert.match(videoModule, /sourceObjectUrls\\.clear\\(\\)/);
 });
 
 test("export Blob URLs are revoked after download handoff", () => {
