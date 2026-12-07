@@ -209,25 +209,7 @@ function splitSelectedAtPlayhead() {
   }
 }
 
-function setTrimFromPlayhead(which) {  const clip = selectedClip();
-  if (!clip || recording) return;
-  const playhead = Number(video.currentTime);
-  if (!Number.isFinite(playhead)) { say("Posisi playhead belum tersedia."); return; }
-  try {
-    const result = timeline.split(clip.id, playhead);
-    playingTimeline = false; transitionInProgress = false; playbackSequence++; loadingSequence++;
-    video.pause();
-    selectedId = result.second.id;
-    syncTrimFields(result.second);
-    renderTimeline();
-    loadClip(result.second, { time: result.second.start });
-    say(`Klip dibagi pada ${result.second.start.toFixed(2)} detik. Kedua bagian tetap memakai sumber lokal yang sama.`);
-  } catch (error) {
-    say(error.message);
-  }
-}
-
-
+function setTrimFromPlayhead(which) {
   const clip = selectedClip();
   if (!clip || !Number.isFinite(video.currentTime)) { say("Posisi playhead belum tersedia."); return; }
   const value = Math.min(clip.duration, Math.max(0, Math.round(video.currentTime * 100) / 100)).toFixed(2);
