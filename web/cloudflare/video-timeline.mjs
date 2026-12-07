@@ -40,8 +40,8 @@ function applyClipVolume(clip) {
   if (gainNode && audioContext && audioContext.state !== "closed") {
     const now = audioContext.currentTime;
     gainNode.gain.cancelScheduledValues(now);
-    const timeConstant = volume === 0 ? 0.005 : 0.02;
-    gainNode.gain.setTargetAtTime(volume, now, timeConstant);
+    if (volume === 0) gainNode.gain.setValueAtTime(0, now);
+    else gainNode.gain.setTargetAtTime(volume, now, 0.02);
     video.volume = 1;
   } else video.volume = volume;
 }
