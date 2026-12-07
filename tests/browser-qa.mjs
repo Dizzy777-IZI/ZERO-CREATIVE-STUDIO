@@ -896,7 +896,19 @@ try {
     await videoPage.waitForFunction(() => window.__zeroReplayAfterDelete === true, null, { timeout: 10000 });
 
     console.log(JSON.stringify({
-      check: "video-1080p-preview-trim-export",    const splitSourceUrl = await videoPage.evaluate(() => {
+      check: "video-1080p-preview-trim-export",
+      inputBytes: finiteWebm.length,
+      originalMediaRecorderBytes: webm.size,
+      inputDurationSeconds: Number(duration.toFixed(2)),
+      exportBytes: (await stat(videoDownloadPath)).size,
+      exportedDurationSeconds: exportedMetadata.duration,
+      chromiumRssBeforeMiB: rssBeforeVideo,
+      chromiumRssPeakMiB: videoPeakRss,
+      chromiumPssBeforeMiB: pssBeforeVideo,
+      chromiumPssPeakMiB: videoPeakPss
+    }));
+
+    const splitSourceUrl = await videoPage.evaluate(() => {
       const video = document.querySelector("#preview");
       window.__zeroRevokedObjectUrls = [];
       const originalRevoke = URL.revokeObjectURL.bind(URL);
@@ -941,16 +953,6 @@ try {
     console.log(JSON.stringify({ check: "video-split-at-playhead-shared-source-lifecycle", sourceRetainedAfterFirstDelete: true,
       remainingClipCount: afterFirstSplitDelete.count, totalDurationSeconds: 0.1 }));
 
-      inputBytes: finiteWebm.length,
-      originalMediaRecorderBytes: webm.size,
-      inputDurationSeconds: Number(duration.toFixed(2)),
-      exportBytes: (await stat(videoDownloadPath)).size,
-      exportedDurationSeconds: exportedMetadata.duration,
-      chromiumRssBeforeMiB: rssBeforeVideo,
-      chromiumRssPeakMiB: videoPeakRss,
-      chromiumPssBeforeMiB: pssBeforeVideo,
-      chromiumPssPeakMiB: videoPeakPss
-    }));
   } finally {
     clearInterval(videoSampler);
     clearInterval(videoPssSampler);

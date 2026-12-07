@@ -687,7 +687,7 @@ test("photo export presets downscale proportionally and never upscale small imag
   assert.equal(elements.exportDimensions.textContent, "4000 × 3000 px");
 });
 
-test("photo export presets do not enlarge a small source image", () => {test("photo editor supports custom maximum export edge, preserves aspect ratio, and rejects invalid values", () => {
+test("photo editor supports custom maximum export edge, preserves aspect ratio, and rejects invalid values", () => {
   const { elements, exportCalls } = runEditorWithCanvasFilter(true, {
     type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
   });
@@ -723,7 +723,7 @@ test("photo custom export edge never upscales a small source image", () => {
   assert.deepEqual([exportCalls.at(-1).width, exportCalls.at(-1).height], [4, 3]);
 });
 
-
+test("photo export presets do not enlarge a small source image", () => {
   const { elements, exportCalls } = runEditorWithCanvasFilter(true);
   elements.exportSize.value = "720";
   elements.exportSize.listeners.change();

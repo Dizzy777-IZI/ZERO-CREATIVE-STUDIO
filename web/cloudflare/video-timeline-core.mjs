@@ -153,7 +153,7 @@ export class VideoTimeline {
     return clip;
   }
 
-  setVolume(id, volume) {  split(id, at) {
+  split(id, at) {
     const index = this.clips.findIndex(item => item.id === id);
     if (index < 0) throw new RangeError("Klip tidak ditemukan.");
     const clip = this.clips[index];
@@ -170,8 +170,8 @@ export class VideoTimeline {
     clip.end = boundary;
     const second = {
       ...clip,
-      id: `clip-${++this.sequence}`,
-      name: `${clip.name} (bagian 2)`,
+      id: \`clip-\${++this.sequence}\`,
+      name: \`\${clip.name} (bagian 2)\`,
       start: boundary,
       end: originalEnd
     };
@@ -179,7 +179,7 @@ export class VideoTimeline {
     return { first: clip, second };
   }
 
-
+  setVolume(id, volume) {
     const clip = this.clips.find(item => item.id === id);
     if (!clip) throw new RangeError("Klip tidak ditemukan.");
     if (!Number.isFinite(volume) || volume < 0 || volume > 1) {

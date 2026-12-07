@@ -36,7 +36,7 @@ test("Android startup check confirms device boot, installed Chrome and foregroun
   assert.match(script, /chrome_devtools_remote/);
 });
 
-test("Android Chrome exercises all workspace routes through its real DevTools renderer", () => {test("Android onboarding detection ignores stale headers and waits only for an actionable first-run screen", () => {
+test("Android onboarding detection ignores stale headers and waits only for an actionable first-run screen", () => {
   const staleWelcomeHeader = '<node text="Welcome to Chrome" bounds="[0,0][300,80]"/>';
   const activeAccountChoice = '<node text="Use without an account" clickable="true" bounds="[80,900][1000,1040]"/>';
   const activeGotIt = '<node text="Got it" clickable="true" bounds="[700,1900][1000,2050]"/>';
@@ -51,7 +51,7 @@ test("Android Chrome exercises all workspace routes through its real DevTools re
   assert.equal(isFirstRunUiActive("", "com.android.chrome/.Main"), false);
 });
 
-
+test("Android Chrome exercises all workspace routes through its real DevTools renderer", () => {
   assert.match(script, /import \{ chromium \} from "playwright"/);
   assert.match(script, /chrome_devtools_remote/);
   assert.match(script, /connectOverCDP/);

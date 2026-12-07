@@ -187,7 +187,7 @@ test("video import validates supported MIME types, non-empty content, and the 20
   assert.throws(() => validateVideoFile({ type: "video/mp4", size: 1.5 }), /Ukuran file tidak valid/);
 });
 
-test("per-clip volume defaults to full, validates its range, and is isolated in snapshots", () => {test("timeline splits a trimmed clip at the source playhead while preserving volume, identity, and duration", () => {
+test("timeline splits a trimmed clip at the source playhead while preserving volume, identity, and duration", () => {
   const timeline = new VideoTimeline();
   const original = timeline.add(clip("scene.webm", 4));
   timeline.trim(original.id, 0.5, 3.5);
@@ -232,7 +232,7 @@ test("split controls are wired and shared source URLs are revoked only after the
   assert.match(editor, /"splitAtPlayhead"\]/);
 });
 
-
+test("per-clip volume defaults to full, validates its range, and is isolated in snapshots", () => {
   const timeline = new VideoTimeline();
   const first = timeline.add(clip("quiet.webm"));
   assert.equal(first.volume, 1);

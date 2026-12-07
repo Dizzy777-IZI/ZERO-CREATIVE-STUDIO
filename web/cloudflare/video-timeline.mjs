@@ -27,6 +27,13 @@ function say(message) { $("status").textContent = message; }
 function selectedClip() { return timeline.clips.find(clip => clip.id === selectedId) || null; }
 function safeName(name) { return String(name).replace(/[\u0000-\u001f\\/:*?"<>|]+/g, "_").slice(0, 100) || "video"; }
 
+function releaseSourceUrl(url) {
+  if (!url || timeline.clips.some(clip => clip.url === url)) return false;
+  if (!sourceObjectUrls.delete(url)) return false;
+  URL.revokeObjectURL(url);
+  return true;
+}
+
 function applyClipVolume(clip) {
 function releaseSourceUrl(url) {
   if (!url || timeline.clips.some(clip => clip.url === url)) return false;
@@ -188,6 +195,25 @@ function applyTrim(which) {
   try { timeline.trim(clip.id, which === "start" ? start : Number($("start").value), which === "end" ? end : Number($("end").value)); }
   catch (error) { say(error.message); syncTrimFields(clip); return; }
   syncTrimFields(clip); renderTimeline();
+}
+
+function splitSelectedAtPlayhead() {
+  const clip = selectedClip();
+  if (!clip || recording) return;
+  const playhead = Number(video.currentTime);
+  if (!Number.isFinite(playhead)) { say("Posisi playhead belum tersedia."); return; }
+  try {
+    const result = timeline.split(clip.id, playhead);
+    playingTimeline = false; transitionInProgress = false; playbackSequence++; loadingSequence++;
+    video.pause();
+    selectedId = result.second.id;
+    syncTrimFields(result.second);
+    renderTimeline();
+    loadClip(result.second, { time: result.second.start });
+    say(\`Klip dibagi pada \${result.second.start.toFixed(2)} detik. Kedua bagian tetap memakai sumber lokal yang sama.\`);
+  } catch (error) {
+    say(error.message);
+  }
 }
 
 function setTrimFromPlayhead(which) {function splitSelectedAtPlayhead() {
