@@ -210,7 +210,8 @@ test("per-clip volume uses native preview volume and a smoothed GainNode for pre
   assert.match(html, /id="clipVolume" type="range" min="0" max="100" step="1" value="100"/);
   assert.match(editor, /function applyClipVolume\(clip\)/);
   assert.match(editor, /video\.volume = volume/);
-  assert.match(editor, /gainNode\.gain\.setTargetAtTime\(volume, now, 0\.02\)/);
+  assert.match(editor, /const timeConstant = volume === 0 \? 0\.005 : 0\.02/);
+  assert.match(editor, /gainNode\.gain\.setTargetAtTime\(volume, now, timeConstant\)/);
   assert.match(editor, /gainNode\.connect\(audioContext\.destination\)/);
   assert.match(editor, /gainNode\.connect\(audioDestination\)/);
   assert.match(editor, /timeline\.setVolume\(clip\.id, percent \/ 100\)/);

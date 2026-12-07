@@ -981,11 +981,11 @@ try {
     "-map", "0:a:0", "-f", "null", "-"], { stdio: "pipe" });
   const mutedClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.25, 0.35);
   const audibleClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.75, 0.35);
+  console.log(JSON.stringify({ check: "video-per-clip-audio-volume-export", mutedClipMeanDb, audibleClipMeanDb }));
   assert.ok(mutedClipMeanDb < -55,
     "the 0% clip must render near-silence in its own timeline segment: " + mutedClipMeanDb + " dB");
   assert.ok(audibleClipMeanDb > -40,
     "the 100% clip must retain audible source audio in its own segment: " + audibleClipMeanDb + " dB");
-  console.log(JSON.stringify({ check: "video-per-clip-audio-volume-export", mutedClipMeanDb, audibleClipMeanDb }));
   await videoPage.waitForFunction(() => !document.querySelector("#includeAudio")?.disabled);
   await videoPage.locator("#includeAudio").uncheck();
   assert.equal(await videoPage.locator("#includeAudio").isChecked(), false);
