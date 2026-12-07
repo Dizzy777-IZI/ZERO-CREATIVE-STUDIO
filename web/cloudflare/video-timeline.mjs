@@ -244,15 +244,18 @@ async function exportTimeline() {
   const context = canvas.getContext("2d", { alpha: false });
   if (!context) { say("Canvas ekspor tidak tersedia."); return; }
   const videoStream = canvas.captureStream(30);
-  let audioTracks = [];
   const includeAudio = $("includeAudio").checked;
+  let audioTracks = [];
+  setLocked(true); video.controls = false; playingTimeline = false; transitionInProgress = false; playbackSequence++; loadingSequence++;
   try {
     if (includeAudio) {
       audioTracks = ensureAudioGraph() || [];
+      if (!audioTracks.length) throw new Error("AudioContext tidak tersedia di browser ini.");
       if (audioContext?.state === "suspended") await audioContext.resume();
     }
   } catch (error) {
     videoStream.getTracks().forEach(track => track.stop());
+    video.controls = true; setLocked(false);
     say(`Audio lokal tidak dapat disiapkan: ${error.message}`);
     return;
   }
@@ -262,7 +265,6 @@ async function exportTimeline() {
   let recorder;
   let durationMs = 0;
   const startedAt = performance.now();
-  setLocked(true); video.controls = false; playingTimeline = false; transitionInProgress = false; playbackSequence++; loadingSequence++;
   say("Merender seluruh timeline secara lokal. Jangan tutup halaman sampai selesai.");
   const pump = () => {
     if (recording && video.readyState >= 2 && video.videoWidth) {
