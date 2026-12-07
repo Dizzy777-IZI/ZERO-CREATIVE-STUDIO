@@ -170,8 +170,8 @@ export class VideoTimeline {
     clip.end = boundary;
     const second = {
       ...clip,
-      id: \`clip-\${++this.sequence}\`,
-      name: \`\${clip.name} (bagian 2)\`,
+      id: `clip-${++this.sequence}`,
+      name: `${clip.name} (bagian 2)`,
       start: boundary,
       end: originalEnd
     };
