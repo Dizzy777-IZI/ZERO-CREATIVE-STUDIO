@@ -27,7 +27,7 @@ test("Cloudflare deploy and preview scripts use the pinned local Wrangler depend
   assert.equal(pkg.scripts.deploy, "wrangler deploy");
   assert.equal(pkg.scripts.preview, "wrangler preview");
   assert.equal(pkg.devDependencies.wrangler, "4.170.0");
-  const minimum = pkg.devDependencies.wrangler.match(/\\d+\\.\\d+\\.\\d+/)?.[0];
+  const minimum = pkg.devDependencies.wrangler.match(/\d+\.\d+\.\d+/)?.[0];
   assert.ok(minimum, "Wrangler dependency must declare a version");
   const [major, minor] = minimum.split(".").map(Number);
   assert.ok(major > 4 || (major === 4 && minor >= 135),
@@ -43,7 +43,7 @@ test("Browser QA waits for the current Image and multi-clip Video Preview assets
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/video-timeline-core.mjs"',
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/studio.css"',
     'grep -Fq \'id="cropX"\' /tmp/zero-editor.html',
-    'grep -Fq \' .editor-field input[type=color]{display:block;width:100%;min-height:38px\' /tmp/zero-studio.css',
+    'grep -Fq \'.editor-field input[type=color]{display:block;width:100%;min-height:38px\' /tmp/zero-studio.css',
     'grep -Fq \'id="jpegBackground"\' /tmp/zero-editor.html',
     "targetContext.fillStyle=backgroundColor",
     "MAX_PREVIEW_EDGE=2048",
@@ -102,5 +102,5 @@ test("repository ignores Wrangler output and local environment secrets", () => {
 test("README tool list uses real Markdown line breaks", () => {
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   assert.equal(readme.includes("\\n- **Prompt Studio:**"), false);
-  assert.match(readme, /Video Studio \\(beta\\):[^\\n]*\\n- \\*\\*Prompt Studio:/);
+  assert.match(readme, /Video Studio \(beta\):[^\n]*\n- \*\*Prompt Studio:/);
 });
