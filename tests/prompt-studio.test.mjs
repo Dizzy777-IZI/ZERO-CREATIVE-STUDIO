@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { Script, runInNewContext } from "node:vm";
 
 const html = readFileSync(new URL("../web/cloudflare/prompt-studio.html", import.meta.url), "utf8");
-const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+const scriptTagStart = html.indexOf("<script>");
+const scriptContentStart = scriptTagStart < 0 ? -1 : scriptTagStart + "<script>".length;
+const scriptTagEnd = scriptContentStart < 0 ? -1 : html.indexOf("</script>", scriptContentStart);
+const script = scriptTagEnd < 0 ? undefined : html.slice(scriptContentStart, scriptTagEnd);
 
 function createHarness() {
   const elements = new Map();
