@@ -90,8 +90,11 @@ test("reset clears every prompt field and disables copy actions", () => {
   const el = createHarness();
   el.get("example").listeners.click();
   el.get("reset").listeners.click();
-  for (const id of ["subject","action","environment","style","aspect","camera","lens","lighting","palette","mood","motion","duration","fps","extra","negative"]) {
+  for (const id of ["subject","action","environment","palette","mood","motion","extra","negative"]) {
     assert.equal(el.get(id).value, "", `${id} should be cleared`);
+  }
+  for (const id of ["style","aspect","camera","lens","lighting","duration","fps"]) {
+    assert.equal(el.get(id).selectedIndex, 0, `${id} should return to its first option`);
   }
   assert.equal(el.get("result").textContent, "Isi subjek utama, lalu susun prompt.");
   assert.equal(el.get("negativeResult").textContent, "Belum ada negative prompt.");
