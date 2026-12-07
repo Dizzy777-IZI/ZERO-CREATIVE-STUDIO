@@ -198,7 +198,7 @@ jobs:
           heap-size: 512M
           emulator-boot-timeout: 300
           disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on -dns-server 1.1.1.1,8.8.8.8
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on -dns-server 8.8.8.8,8.8.4.4,1.1.1.1,1.0.0.1
           disable-animations: true
           pre-emulator-launch-script: |
             set -eu
