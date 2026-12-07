@@ -26,6 +26,11 @@ test("Android startup check confirms device boot, installed Chrome and foregroun
     "Chrome startup must not block on Android first-run UI");
   assert.match(script, /uiautomator", "dump"/,
     "Android QA must dismiss Chrome first-run screens before waiting for DevTools");
+  assert.match(script, /const firstRunUiSignals = \/Welcome to Chrome/);
+  assert.match(script, /async function dismissChromeFirstRunUi\(\)/);
+  assert.match(script, /const onboardingDismissed = await dismissChromeFirstRunUi\(\)/);
+  assert.ok(script.indexOf("await dismissChromeFirstRunUi();") < script.indexOf("const flagsUrl = \"chrome://flags"),
+    "Chrome onboarding must be cleared before opening remote-debugging flags");
   assert.match(script, /chrome_devtools_remote/);
 });
 

@@ -65,6 +65,8 @@ function tapAndroidUiText(text, hierarchy = readAndroidUiHierarchy()) {
 }
 
 async function enableChromeRemoteDebuggingCommandLine() {
+  const onboardingDismissed = await dismissChromeFirstRunUi();
+  assert.ok(onboardingDismissed, "Chrome first-run onboarding must be dismissed before opening chrome://flags");
   const flagsUrl = "chrome://flags/#enable-command-line-on-non-rooted-devices";
   adb(["shell", "am", "force-stop", "com.android.chrome"]);
   adb(["shell", "am", "start", "-a", "android.intent.action.VIEW", "-n", component, "-d", flagsUrl]);
@@ -121,19 +123,19 @@ assert.ok(component, "Android package manager must resolve Chrome's launcher act
 const launch = adb(["shell", "am", "start", "-n", component], { timeout: 15000 });
 console.log("ANDROID_CHROME_LAUNCH " + launch.replace(/\s+/g, " ").trim());
 
-function dismissFirstRunUi() {
-  let xml;
-  try {
-    adb(["shell", "uiautomator", "dump", "/sdcard/zero-window.xml"], { timeout: 10000 });
-    xml = adb(["shell", "cat", "/sdcard/zero-window.xml"], { timeout: 10000 })
-      .replaceAll("&amp;", "&");
-  } catch (error) {
-    console.log("ANDROID_FIRST_RUN_UI hierarchy unavailable: " + error.message);
-    return false;
+function dismissFirstRunUi(hierarchy) {
+  let xml = hierarchy;
+  if (!xml) {
+    try {
+      xml = readAndroidUiHierarchy();
+    } catch (error) {
+      console.log("ANDROID_FIRST_RUN_UI hierarchy unavailable: " + error.message);
+      return false;
+    }
   }
   const choices = [
     "Accept & continue", "Use without an account", "No thanks", "Continue",
-    "Next", "Got it", "Not now"
+    "Next", "Got it", "Not now", "Skip"
   ];
   for (const choice of choices) {
     const escaped = choice.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -149,12 +151,38 @@ function dismissFirstRunUi() {
   return false;
 }
 
+const firstRunUiSignals = /Welcome to Chrome|Use without an account|Add account to device|Turn on sync|Sync your bookmarks|Make Chrome your own|Set as default browser/i;
+
+async function dismissChromeFirstRunUi() {
+  for (let attempt = 1; attempt <= 12; attempt += 1) {
+    let hierarchy;
+    try { hierarchy = readAndroidUiHierarchy(); }
+    catch (error) {
+      console.warn("ANDROID_FIRST_RUN_UI retry " + attempt + ": " + error.message);
+      await new Promise(resolve => setTimeout(resolve, 800));
+      continue;
+    }
+    if (!firstRunUiSignals.test(hierarchy)) return true;
+    if (dismissFirstRunUi(hierarchy)) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      continue;
+    }
+    await new Promise(resolve => setTimeout(resolve, 800));
+  }
+  try { return !firstRunUiSignals.test(readAndroidUiHierarchy()); }
+  catch { return false; }
+}
+
 let ready = false;
 for (let attempt = 1; attempt <= 30; attempt += 1) {
   const state = chromeState("startup-" + attempt);
   const foreground = state.resumedActivity.join(" ");
   if (state.chromeProcesses.includes("com.android.chrome") &&
       /com\.android\.chrome/.test(foreground) && !/FirstRunActivity/.test(foreground)) {
+    if (dismissFirstRunUi()) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      continue;
+    }
     ready = true;
     break;
   }
@@ -175,6 +203,9 @@ if (!ready) {
   }
 }
 assert.ok(ready, "Chrome process must start and become the resumed foreground Android activity");
+const onboardingDismissed = await dismissChromeFirstRunUi();
+assert.ok(onboardingDismissed,
+  "Chrome first-run onboarding must be dismissed before opening chrome://flags or connecting DevTools");
 
 // Exercise the actual Android Chrome renderer against every public workspace route.
 const base = (process.env.ZERO_PREVIEW_URL ||
