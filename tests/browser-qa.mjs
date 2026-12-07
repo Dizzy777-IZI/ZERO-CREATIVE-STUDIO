@@ -896,7 +896,51 @@ try {
     await videoPage.waitForFunction(() => window.__zeroReplayAfterDelete === true, null, { timeout: 10000 });
 
     console.log(JSON.stringify({
-      check: "video-1080p-preview-trim-export",
+      check: "video-1080p-preview-trim-export",    const splitSourceUrl = await videoPage.evaluate(() => {
+      const video = document.querySelector("#preview");
+      window.__zeroRevokedObjectUrls = [];
+      const originalRevoke = URL.revokeObjectURL.bind(URL);
+      URL.revokeObjectURL = url => {
+        window.__zeroRevokedObjectUrls.push(url);
+        return originalRevoke(url);
+      };
+      return video.currentSrc;
+    });
+    assert.match(splitSourceUrl, /^blob:/, "split test must use a local Blob URL");
+    await videoPage.locator(".video-clip-select").filter({ hasText: "synthetic-60s" }).click();
+    await videoPage.locator("#preview").evaluate(video => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Video seek before split timed out")), 5000);
+      video.addEventListener("seeked", () => { clearTimeout(timer); resolve(); }, { once: true });
+      video.currentTime = 0.15;
+    }));
+    await videoPage.locator("#splitAtPlayhead").click();
+    await videoPage.waitForFunction(() => document.querySelectorAll("#clipList li").length === 2, null, { timeout: 10000 });
+    const splitRows = videoPage.locator("#clipList li");
+    assert.match(await splitRows.nth(0).locator(".video-clip-select").textContent() || "", /0\.10 dtk/);
+    assert.match(await splitRows.nth(1).locator(".video-clip-select").textContent() || "", /bagian 2.*0\.10 dtk/);
+    assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.20 dtk/,
+      "splitting a clip preserves the total edited duration");
+    await splitRows.nth(0).getByRole("button", { name: /Hapus/ }).click();
+    const afterFirstSplitDelete = await videoPage.evaluate(sourceUrl => ({
+      currentSrc: document.querySelector("#preview")?.currentSrc,
+      revoked: window.__zeroRevokedObjectUrls.includes(sourceUrl),
+      count: document.querySelectorAll("#clipList li").length
+    }), splitSourceUrl);
+    assert.equal(afterFirstSplitDelete.count, 1);
+    assert.equal(afterFirstSplitDelete.currentSrc, splitSourceUrl,
+      "deleting one split segment must keep the shared source available to the remaining segment");
+    assert.equal(afterFirstSplitDelete.revoked, false,
+      "a shared Blob URL must not be revoked while another timeline segment still references it");
+    await videoPage.evaluate(() => {
+      window.__zeroSplitSegmentPlayed = false;
+      document.querySelector("#preview").addEventListener("playing", () => { window.__zeroSplitSegmentPlayed = true; }, { once: true });
+    });
+    await videoPage.locator("#previewClip").click();
+    await videoPage.waitForFunction(() => window.__zeroSplitSegmentPlayed === true, null, { timeout: 10000 });
+    await videoPage.locator("#preview").evaluate(video => video.pause());
+    console.log(JSON.stringify({ check: "video-split-at-playhead-shared-source-lifecycle", sourceRetainedAfterFirstDelete: true,
+      remainingClipCount: afterFirstSplitDelete.count, totalDurationSeconds: 0.1 }));
+
       inputBytes: finiteWebm.length,
       originalMediaRecorderBytes: webm.size,
       inputDurationSeconds: Number(duration.toFixed(2)),

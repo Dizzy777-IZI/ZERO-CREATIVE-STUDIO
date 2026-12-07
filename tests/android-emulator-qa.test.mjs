@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { findFirstRunAction, isFirstRunUiActive } from "./android-onboarding.mjs";
 
 const workflow = readFileSync(new URL("../.github/workflows/browser-qa.yml", import.meta.url), "utf8");
 const script = readFileSync(new URL("./android-emulator-qa.mjs", import.meta.url), "utf8");
@@ -26,7 +27,8 @@ test("Android startup check confirms device boot, installed Chrome and foregroun
     "Chrome startup must not block on Android first-run UI");
   assert.match(script, /uiautomator", "dump"/,
     "Android QA must dismiss Chrome first-run screens before waiting for DevTools");
-  assert.match(script, /const firstRunUiSignals = \/Welcome to Chrome/);
+  assert.match(script, /isFirstRunUiActive\(hierarchy, resumed\)/);
+  assert.match(script, /findFirstRunAction\(xml\)/);
   assert.match(script, /async function dismissChromeFirstRunUi\(\)/);
   assert.match(script, /const onboardingDismissed = await dismissChromeFirstRunUi\(\)/);
   assert.ok(script.indexOf("await dismissChromeFirstRunUi();") < script.indexOf("const flagsUrl = \"chrome://flags"),
@@ -34,7 +36,22 @@ test("Android startup check confirms device boot, installed Chrome and foregroun
   assert.match(script, /chrome_devtools_remote/);
 });
 
-test("Android Chrome exercises all workspace routes through its real DevTools renderer", () => {
+test("Android Chrome exercises all workspace routes through its real DevTools renderer", () => {test("Android onboarding detection ignores stale headers and waits only for an actionable first-run screen", () => {
+  const staleWelcomeHeader = '<node text="Welcome to Chrome" bounds="[0,0][300,80]"/>';
+  const activeAccountChoice = '<node text="Use without an account" clickable="true" bounds="[80,900][1000,1040]"/>';
+  const activeGotIt = '<node text="Got it" clickable="true" bounds="[700,1900][1000,2050]"/>';
+  assert.equal(findFirstRunAction(staleWelcomeHeader), null);
+  assert.equal(isFirstRunUiActive(staleWelcomeHeader, "com.android.chrome/.Main"), false,
+    "non-actionable onboarding copy in the main page must not cause a false failure");
+  assert.equal(findFirstRunAction(activeAccountChoice)?.label, "Use without an account");
+  assert.equal(isFirstRunUiActive(activeAccountChoice, "com.android.chrome/.Main"), true);
+  assert.equal(findFirstRunAction(activeGotIt)?.label, "Got it");
+  assert.equal(isFirstRunUiActive("", "com.android.chrome/.firstrun.FirstRunActivity"), true,
+    "the dedicated first-run activity remains blocking even when its hierarchy is temporarily empty");
+  assert.equal(isFirstRunUiActive("", "com.android.chrome/.Main"), false);
+});
+
+
   assert.match(script, /import \{ chromium \} from "playwright"/);
   assert.match(script, /chrome_devtools_remote/);
   assert.match(script, /connectOverCDP/);

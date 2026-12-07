@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -37,6 +37,9 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   elements.vignetteValue.textContent = "0%";
   elements.exportFormat.value = "image/png";
   elements.exportSize.value = "original";
+  elements.customExportSizeField.hidden = true;
+  elements.customExportEdge.value = "2048";
+  elements.customExportEdgeValue.textContent = "2048 px";
   elements.exportDimensions.textContent = "—";
   elements.exportQuality.value = "90";
   elements.exportQualityField.hidden = true;
@@ -684,7 +687,43 @@ test("photo export presets downscale proportionally and never upscale small imag
   assert.equal(elements.exportDimensions.textContent, "4000 × 3000 px");
 });
 
-test("photo export presets do not enlarge a small source image", () => {
+test("photo export presets do not enlarge a small source image", () => {test("photo editor supports custom maximum export edge, preserves aspect ratio, and rejects invalid values", () => {
+  const { elements, exportCalls } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  elements.exportSize.value = "custom";
+  elements.exportSize.listeners.change();
+  assert.equal(elements.customExportSizeField.hidden, false);
+  elements.customExportEdge.value = "1500";
+  elements.customExportEdge.listeners.input();
+  assert.equal(elements.customExportEdgeValue.textContent, "1500 px");
+  assert.equal(elements.exportDimensions.textContent, "1500 × 1125 px");
+  elements.customExportEdge.value = "9000";
+  elements.customExportEdge.listeners.input();
+  assert.equal(elements.customExportEdge.getAttribute("aria-invalid"), "true");
+  assert.equal(elements.exportDimensions.textContent, "1500 × 1125 px");
+  elements.customExportEdge.listeners.change();
+  assert.equal(elements.customExportEdge.value, "1500");
+  assert.equal(elements.customExportEdge.getAttribute("aria-invalid"), "false");
+  elements.download.listeners.click();
+  assert.deepEqual([exportCalls.at(-1).width, exportCalls.at(-1).height], [1500, 1125]);
+  elements.exportSize.value = "original";
+  elements.exportSize.listeners.change();
+  assert.equal(elements.customExportSizeField.hidden, true);
+});
+
+test("photo custom export edge never upscales a small source image", () => {
+  const { elements, exportCalls } = runEditorWithCanvasFilter(true);
+  elements.exportSize.value = "custom";
+  elements.exportSize.listeners.change();
+  elements.customExportEdge.value = "8000";
+  elements.customExportEdge.listeners.input();
+  assert.equal(elements.exportDimensions.textContent, "4 × 3 px");
+  elements.download.listeners.click();
+  assert.deepEqual([exportCalls.at(-1).width, exportCalls.at(-1).height], [4, 3]);
+});
+
+
   const { elements, exportCalls } = runEditorWithCanvasFilter(true);
   elements.exportSize.value = "720";
   elements.exportSize.listeners.change();

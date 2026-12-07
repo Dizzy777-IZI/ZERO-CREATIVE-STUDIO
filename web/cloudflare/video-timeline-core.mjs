@@ -153,7 +153,33 @@ export class VideoTimeline {
     return clip;
   }
 
-  setVolume(id, volume) {
+  setVolume(id, volume) {  split(id, at) {
+    const index = this.clips.findIndex(item => item.id === id);
+    if (index < 0) throw new RangeError("Klip tidak ditemukan.");
+    const clip = this.clips[index];
+    const rawAt = Number(at);
+    if (!Number.isFinite(rawAt) || rawAt - clip.start < 0.01 || clip.end - rawAt < 0.01) {
+      throw new RangeError("Posisi pisah harus menyisakan minimal 0,01 detik pada kedua bagian.");
+    }
+    const boundary = Math.round(rawAt * 100) / 100;
+    if (boundary <= clip.start || boundary >= clip.end ||
+        boundary - clip.start < 0.01 || clip.end - boundary < 0.01) {
+      throw new RangeError("Posisi pisah harus menyisakan minimal 0,01 detik pada kedua bagian.");
+    }
+    const originalEnd = clip.end;
+    clip.end = boundary;
+    const second = {
+      ...clip,
+      id: `clip-${++this.sequence}`,
+      name: `${clip.name} (bagian 2)`,
+      start: boundary,
+      end: originalEnd
+    };
+    this.clips.splice(index + 1, 0, second);
+    return { first: clip, second };
+  }
+
+
     const clip = this.clips.find(item => item.id === id);
     if (!clip) throw new RangeError("Klip tidak ditemukan.");
     if (!Number.isFinite(volume) || volume < 0 || volume > 1) {

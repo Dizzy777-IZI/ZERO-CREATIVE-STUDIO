@@ -28,6 +28,13 @@ function selectedClip() { return timeline.clips.find(clip => clip.id === selecte
 function safeName(name) { return String(name).replace(/[\u0000-\u001f\\/:*?"<>|]+/g, "_").slice(0, 100) || "video"; }
 
 function applyClipVolume(clip) {
+function releaseSourceUrl(url) {
+  if (!url || timeline.clips.some(clip => clip.url === url)) return false;
+  if (!sourceObjectUrls.delete(url)) return false;
+  URL.revokeObjectURL(url);
+  return true;
+}
+
   if (!clip) return;
   const volume = Number.isFinite(clip.volume) ? Math.min(1, Math.max(0, clip.volume)) : 1;
   if (gainNode && audioContext && audioContext.state !== "closed") {
@@ -74,6 +81,8 @@ function renderTimeline() {
   video.hidden = timeline.clips.length === 0;
   $("addClip").disabled = recording;
   exportButton.disabled = recording || timeline.clips.length === 0;
+  const splitButton = $("splitAtPlayhead");
+  if (splitButton) splitButton.disabled = recording || !selectedClip();
   updateDuration();
 }
 
@@ -143,7 +152,7 @@ async function importFile(file, mode) {
     let clip;
     if (mode === "replace" && current) {
       const result = timeline.replace(current.id, { file, url: meta.url, duration: meta.duration, name: file.name });
-      URL.revokeObjectURL(result.previous.url); sourceObjectUrls.delete(result.previous.url);
+      releaseSourceUrl(result.previous.url);
       clip = result.replacement;
     } else clip = timeline.add({ file, url: meta.url, duration: meta.duration, name: file.name });
     unclaimedUrl = null;
@@ -163,7 +172,7 @@ function removeClip(id) {
   }
   const removed = timeline.remove(id);
   if (!removed) return;
-  URL.revokeObjectURL(removed.url); sourceObjectUrls.delete(removed.url);
+  releaseSourceUrl(removed.url);
   if (wasSelected) {
     const fallback = timeline.clips[Math.min(timeline.clips.length - 1, 0)];
     selectedId = fallback?.id || null;
@@ -181,7 +190,26 @@ function applyTrim(which) {
   syncTrimFields(clip); renderTimeline();
 }
 
-function setTrimFromPlayhead(which) {
+function setTrimFromPlayhead(which) {function splitSelectedAtPlayhead() {
+  const clip = selectedClip();
+  if (!clip || recording) return;
+  const playhead = Number(video.currentTime);
+  if (!Number.isFinite(playhead)) { say("Posisi playhead belum tersedia."); return; }
+  try {
+    const result = timeline.split(clip.id, playhead);
+    playingTimeline = false; transitionInProgress = false; playbackSequence++; loadingSequence++;
+    video.pause();
+    selectedId = result.second.id;
+    syncTrimFields(result.second);
+    renderTimeline();
+    loadClip(result.second, { time: result.second.start });
+    say(`Klip dibagi pada ${result.second.start.toFixed(2)} detik. Kedua bagian tetap memakai sumber lokal yang sama.`);
+  } catch (error) {
+    say(error.message);
+  }
+}
+
+
   const clip = selectedClip();
   if (!clip || !Number.isFinite(video.currentTime)) { say("Posisi playhead belum tersedia."); return; }
   const value = Math.min(clip.duration, Math.max(0, Math.round(video.currentTime * 100) / 100)).toFixed(2);
@@ -207,7 +235,7 @@ function handleTimelineTime() {
 
 function setLocked(value) {
   recording = value;
-  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "previewClip", "reset", "addClip", "includeAudio"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
+  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "previewClip", "reset", "addClip", "includeAudio", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
   renderTimeline();
 }
 
@@ -421,6 +449,7 @@ video.addEventListener("play", () => {
 });
 $("setStartFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("start"));
 $("setEndFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("end"));
+$("splitAtPlayhead").addEventListener("click", splitSelectedAtPlayhead);
 $("previewClip").addEventListener("click", () => {
   if (!selectedClip() || !timeline.clips.length) return;
   playingTimeline = true; playbackSequence++;

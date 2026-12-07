@@ -33,7 +33,7 @@ function fakeProbeVideo(duration = 2) {
 }
 
 test("Video Studio exposes a local multi-clip timeline and accessible controls", () => {
-  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "clipVolume", "clipVolumeValue", "export"]) {
+  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "splitAtPlayhead", "clipVolume", "clipVolumeValue", "export"]) {
     assert.ok(html.includes(`id="${id}"`), `missing ${id}`);
   }
   assert.match(html, /type="module" src="\.\/video-timeline\.mjs"/);
@@ -187,7 +187,52 @@ test("video import validates supported MIME types, non-empty content, and the 20
   assert.throws(() => validateVideoFile({ type: "video/mp4", size: 1.5 }), /Ukuran file tidak valid/);
 });
 
-test("per-clip volume defaults to full, validates its range, and is isolated in snapshots", () => {
+test("per-clip volume defaults to full, validates its range, and is isolated in snapshots", () => {test("timeline splits a trimmed clip at the source playhead while preserving volume, identity, and duration", () => {
+  const timeline = new VideoTimeline();
+  const original = timeline.add(clip("scene.webm", 4));
+  timeline.trim(original.id, 0.5, 3.5);
+  timeline.setVolume(original.id, 0.4);
+  const result = timeline.split(original.id, 2.234);
+  assert.equal(result.first, original);
+  assert.equal(result.first.id, original.id, "the first segment keeps the original stable identity");
+  assert.equal(result.first.start, 0.5);
+  assert.equal(result.first.end, 2.23);
+  assert.equal(result.second.start, 2.23);
+  assert.equal(result.second.end, 3.5);
+  assert.equal(result.second.name, "scene.webm (bagian 2)");
+  assert.notEqual(result.second.id, result.first.id);
+  assert.equal(result.second.url, result.first.url, "both segments share one local source URL");
+  assert.equal(result.second.file, result.first.file);
+  assert.equal(result.second.volume, 0.4, "per-clip audio level is copied to the second segment");
+  assert.deepEqual(timeline.snapshot().map(item => item.id), [result.first.id, result.second.id]);
+  assert.equal(timeline.totalDuration(), 3, "splitting does not change total timeline duration");
+  const snapshot = timeline.snapshot();
+  snapshot[1].start = 0;
+  assert.equal(result.second.start, 2.23, "snapshot edits cannot mutate the timeline");
+});
+
+test("timeline split rejects boundaries that leave less than one frame step and keeps the source unchanged", () => {
+  const timeline = new VideoTimeline();
+  const clipItem = timeline.add(clip("guard.webm", 2));
+  timeline.trim(clipItem.id, 0.5, 1.5);
+  const before = timeline.snapshot();
+  for (const position of [NaN, Infinity, 0.5, 0.509, 1.491, 1.5]) {
+    assert.throws(() => timeline.split(clipItem.id, position), RangeError);
+  }
+  assert.deepEqual(timeline.snapshot(), before);
+  assert.equal(timeline.split(clipItem.id, 1.234).second.start, 1.23);
+});
+
+test("split controls are wired and shared source URLs are revoked only after the final segment is removed", () => {
+  assert.match(html, /id="splitAtPlayhead"/);
+  assert.match(editor, /function splitSelectedAtPlayhead\(\)/);
+  assert.match(editor, /timeline\.split\(clip\.id, playhead\)/);
+  assert.match(editor, /function releaseSourceUrl\(url\)[\s\S]*timeline\.clips\.some\(clip => clip\.url === url\)/);
+  assert.match(editor, /releaseSourceUrl\(removed\.url\)/);
+  assert.match(editor, /"splitAtPlayhead"\]/);
+});
+
+
   const timeline = new VideoTimeline();
   const first = timeline.add(clip("quiet.webm"));
   assert.equal(first.volume, 1);

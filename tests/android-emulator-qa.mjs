@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { findFirstRunAction, isFirstRunUiActive } from "./android-onboarding.mjs";
 
 function adb(args, options = {}) {
   return execFileSync("adb", args, {
@@ -126,32 +127,29 @@ console.log("ANDROID_CHROME_LAUNCH " + launch.replace(/\s+/g, " ").trim());
 function dismissFirstRunUi(hierarchy) {
   let xml = hierarchy;
   if (!xml) {
-    try {
-      xml = readAndroidUiHierarchy();
-    } catch (error) {
+    try { xml = readAndroidUiHierarchy(); }
+    catch (error) {
       console.log("ANDROID_FIRST_RUN_UI hierarchy unavailable: " + error.message);
       return false;
     }
   }
-  const choices = [
-    "Accept & continue", "Use without an account", "No thanks", "Continue",
-    "Next", "Got it", "Not now", "Skip"
-  ];
-  for (const choice of choices) {
-    const escaped = choice.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const node = xml.match(new RegExp(`<node\\b(?=[^>]*\\b(?:text|content-desc)="${escaped}")[^>]*\\bbounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"[^>]*/?>`, "i"));
-    if (!node) continue;
-    const [, left, top, right, bottom] = node;
-    const x = Math.round((Number(left) + Number(right)) / 2);
-    const y = Math.round((Number(top) + Number(bottom)) / 2);
-    adb(["shell", "input", "tap", String(x), String(y)]);
-    console.log("ANDROID_FIRST_RUN_UI selected=" + choice);
-    return true;
-  }
-  return false;
+  const action = findFirstRunAction(xml);
+  if (!action) return false;
+  const [left, top, right, bottom] = action.bounds;
+  const x = Math.round((left + right) / 2);
+  const y = Math.round((top + bottom) / 2);
+  adb(["shell", "input", "tap", String(x), String(y)]);
+  console.log("ANDROID_FIRST_RUN_UI selected=" + action.label);
+  return true;
 }
 
-const firstRunUiSignals = /Welcome to Chrome|Use without an account|Add account to device|Turn on sync|Sync your bookmarks|Make Chrome your own|Set as default browser/i;
+async function currentResumedActivity() {
+  return adb(["shell", "dumpsys", "activity", "activities"])
+    .split("\n")
+    .filter(line => /mResumedActivity|topResumedActivity/.test(line))
+    .slice(-3)
+    .join("\n");
+}
 
 async function dismissChromeFirstRunUi() {
   for (let attempt = 1; attempt <= 12; attempt += 1) {
@@ -162,15 +160,24 @@ async function dismissChromeFirstRunUi() {
       await new Promise(resolve => setTimeout(resolve, 800));
       continue;
     }
-    if (!firstRunUiSignals.test(hierarchy)) return true;
+    const resumed = await currentResumedActivity();
+    if (!isFirstRunUiActive(hierarchy, resumed)) {
+      console.log("ANDROID_FIRST_RUN_UI dismissed; no actionable onboarding screen remains");
+      return true;
+    }
     if (dismissFirstRunUi(hierarchy)) {
       await new Promise(resolve => setTimeout(resolve, 1000));
       continue;
     }
     await new Promise(resolve => setTimeout(resolve, 800));
   }
-  try { return !firstRunUiSignals.test(readAndroidUiHierarchy()); }
-  catch { return false; }
+  try {
+    const hierarchy = readAndroidUiHierarchy();
+    const resumed = await currentResumedActivity();
+    return !isFirstRunUiActive(hierarchy, resumed);
+  } catch {
+    return false;
+  }
 }
 
 let ready = false;
