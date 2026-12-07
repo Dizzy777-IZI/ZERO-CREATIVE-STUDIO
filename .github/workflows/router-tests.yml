@@ -114,7 +114,7 @@ jobs:
             for marker in 'export class VideoTimeline' 'export function probeVideoMetadata' 'Timeout saat membaca metadata video.' 'rawFrom < 0' 'rawTo > clip.duration'; do
               grep -Fq "$marker" /tmp/video-timeline-core.mjs || { echo "Waiting for Video Studio core marker: $marker"; return 1; }
             done
-            for marker in 'href="./studio.css"' 'aria-current="page"' 'id="imageMode"' 'id="videoMode"' 'LOCAL-ONLY · NO AI CALL' 'ini prompt builder, bukan generator AI'; do
+            for marker in 'href="./studio.css"' 'aria-current="page"' 'id="imageMode"' 'id="videoMode"' 'LOKAL · TANPA PANGGILAN AI' 'ini prompt builder, bukan generator AI'; do
               grep -Fq "$marker" /tmp/prompt-studio.html || { echo "Waiting for Prompt Studio marker: $marker"; return 1; }
             done
             for marker in '[hidden]{display:none!important}' '.editor-inspector{display:block}' '.video-editor-inspector{display:block}' '.editor-field input[type=color]{display:block;width:100%;min-height:38px' '.prompt-workgrid'; do
