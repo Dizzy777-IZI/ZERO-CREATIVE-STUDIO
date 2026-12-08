@@ -41,11 +41,26 @@ try {
       assert.ok(result.mainVisible, label + " main content must be visible");
       assert.ok(result.scrollWidth <= result.width + 1, label + " horizontal overflow");
       assert.ok(result.selectsVisible, label + " native select not visible");
-      const cspHeader = await driver.executeAsyncScript(done => {
-        fetch(location.href, { method: "GET", cache: "no-store" })
-          .then(response => done(response.headers.get("content-security-policy") || ""))
-          .catch(() => done(""));
+      const responseDiagnostics = await driver.executeAsyncScript(done => {
+        fetch(location.href, { method: "GET", cache: "no-store", redirect: "follow" })
+          .then(async response => {
+            const headers = Object.fromEntries([...response.headers.entries()]);
+            done({
+              status: response.status,
+              url: response.url,
+              redirected: response.redirected,
+              contentType: response.headers.get("content-type") || "",
+              headers,
+              csp: response.headers.get("content-security-policy") || ""
+            });
+          })
+          .catch(error => done({ error: String(error), url: location.href }));
       });
+      console.log(JSON.stringify({ browser: "Safari", viewport: size, route, responseDiagnostics }));
+      assert.equal(responseDiagnostics.error, undefined, label + " GET diagnostic fetch failed");
+      assert.equal(responseDiagnostics.status, 200, label + " GET response status");
+      assert.ok(responseDiagnostics.contentType.includes("text/html"), label + " GET content-type is not HTML");
+      const cspHeader = responseDiagnostics.csp;
       assert.ok(cspHeader.includes("style-src-attr 'none'"), label + " strict CSP header missing on GET response");
       assert.ok(cspHeader.includes("script-src 'self'"), label + " script-src policy missing");
       assert.ok(cspHeader.includes("nonce-"), label + " per-response script nonce missing");
