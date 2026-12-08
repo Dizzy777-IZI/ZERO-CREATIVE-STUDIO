@@ -66,6 +66,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     'id="cropY"',
     'id="jpegBackground"',
     'id="jpegBackgroundField"',
+    'id="warmth"',
     'backgroundColor="#ffffff"',
     "targetContext.fillStyle=backgroundColor",
     "function syncCropPositionControls(geometry)",
@@ -79,17 +80,19 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     "MAX_PREVIEW_EDGE=2048",
     "Pratinjau dibatasi hingga 2048 px untuk menghemat memori; ekspor tetap dirender dari gambar sumber.",
     "function drawEditedImage(",
+    'sepia',
   ]) assert.ok(readFileSync(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8").includes(marker), "Image editor must contain " + marker);
   const videoPage = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
-  for (const marker of ['id="timeline"', 'id="clipList"', 'id="addClip"', 'id="startExact"', 'id="endExact"', 'id="clipDuration"', 'id="splitAtPlayhead"']) {
+  for (const marker of ['id="timeline"', 'id="clipList"', 'id="addClip"', 'id="startExact"', 'id="endExact"', 'id="clipDuration"', 'id="splitAtPlayhead"', 'id="playbackRate"', 'Kecepatan klip terpilih']) {
     assert.ok(videoPage.includes(marker), "Video editor must contain " + marker);
   }
   const videoModule = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
-  for (const marker of ["function nextTimelineClip", "gainNode.gain.setValueAtTime(0, now)", "gainNode.gain.setTargetAtTime(volume, now, 0.02)", "function splitSelectedAtPlayhead()", "function releaseSourceUrl(url)", "timeline.split(clip.id, playhead)", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
+  for (const marker of ["function nextTimelineClip", "gainNode.gain.setValueAtTime(0, now)", "gainNode.gain.setTargetAtTime(volume, now, 0.02)", "function splitSelectedAtPlayhead()", "function releaseSourceUrl(url)", "timeline.split(clip.id, playhead)", "timeline.setPlaybackRate", "clip.playbackRate", "timeline.totalDuration()", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
     assert.ok(videoModule.includes(marker), "multi-clip Video Studio module must contain " + marker);
   }
   const videoCore = readFileSync(new URL("../web/cloudflare/video-timeline-core.mjs", import.meta.url), "utf8");
   assert.ok(videoCore.includes("split(id, at)"), "VideoTimeline core must support splitting a clip at the playhead");
+  assert.ok(videoCore.includes("setPlaybackRate(id, playbackRate)"), "VideoTimeline core must store validated per-clip speed");
 });
 
 test("repository ignores Wrangler output and local environment secrets", () => {
