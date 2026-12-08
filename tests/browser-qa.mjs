@@ -838,6 +838,19 @@ try {
     assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.53 dtk/,
       "timeline duration must combine each clip's independent playback speed");
     assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.53 dtk/);
+    try {
+      await videoPage.waitForFunction(() => {
+        const preview = document.querySelector("#preview");
+        return preview && preview.readyState >= 1 && preview.currentSrc && preview.currentSrc === preview.src &&
+          Math.abs(preview.playbackRate - 0.5) < 0.001;
+      }, null, { timeout: 15000 });
+    } catch (error) {
+      const state = await videoPage.locator("#preview").evaluate(preview => ({
+        readyState: preview.readyState, src: preview.src, currentSrc: preview.currentSrc,
+        playbackRate: preview.playbackRate, currentTime: preview.currentTime
+      })).catch(() => ({ unavailable: true }));
+      throw new Error(`Selected second clip did not finish loading before sequence QA: ${JSON.stringify(state)}; ${error.message}`);
+    }
 
     const sourceOrder = await videoPage.evaluate(async () => {
       const rows = [...document.querySelectorAll("#clipList li")];
