@@ -113,6 +113,16 @@ test("video metadata probing resolves valid local metadata and releases the temp
   assert.deepEqual(revoked, [], "the successful URL remains owned by the timeline");
 });
 
+test("video metadata probing rejects non-blob URLs before assigning a media source", async () => {
+  const revoked = [];
+  await assert.rejects(probeVideoMetadata({ name: "untrusted.webm" }, {
+    createObjectURL: () => "javascript:alert(1)",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => fakeProbeVideo(2)
+  }), /URL blob lokal/);
+  assert.deepEqual(revoked, ["javascript:alert(1)"]);
+});
+
 test("video metadata probing rejects media errors and revokes their local object URL", async () => {
   const video = fakeProbeVideo(2);
   const revoked = [];
