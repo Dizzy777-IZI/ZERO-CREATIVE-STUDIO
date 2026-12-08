@@ -33,11 +33,12 @@ function fakeProbeVideo(duration = 2) {
 }
 
 test("Video Studio exposes a local multi-clip timeline and accessible controls", () => {
-  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "splitAtPlayhead", "clipVolume", "clipVolumeValue", "export"]) {
+  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "splitAtPlayhead", "clipVolume", "clipVolumeValue", "playbackRate", "export"]) {
     assert.ok(html.includes(`id="${id}"`), `missing ${id}`);
   }
   assert.match(html, /type="module" src="\.\/video-timeline\.mjs"/);
   assert.match(html, /id="includeAudio" type="checkbox" checked/);
+  assert.match(html, /Kecepatan klip terpilih/);
   assert.match(editor, /const includeAudio = \$\("includeAudio"\)\.checked/);
   assert.match(editor, /if \(includeAudio\) \{/);
   assert.match(editor, /"includeAudio", "splitAtPlayhead"\]/, "audio option and split control must be locked during export");
@@ -58,6 +59,33 @@ test("timeline adds clips in order and reports the sum of their trimmed duration
   assert.deepEqual(timeline.snapshot().map(item => item.name), ["intro.webm", "scene.webm"]);
   assert.equal(timeline.totalDuration(), 5);
   assert.equal(timeline.totalDuration(0, 2), 2.5);
+});
+
+test("playback rate is stored per clip, affects timeline duration, and survives split", () => {
+  const timeline = new VideoTimeline();
+  const first = timeline.add(clip("slow-scene.webm", 4));
+  const second = timeline.add(clip("fast-scene.webm", 6));
+  timeline.trim(first.id, 0, 2);
+  timeline.trim(second.id, 0, 3);
+  assert.equal(first.playbackRate, 1);
+  assert.equal(second.playbackRate, 1);
+  timeline.setPlaybackRate(first.id, 2);
+  timeline.setPlaybackRate(second.id, 0.5);
+  assert.equal(timeline.totalDuration(), 7, "each clip contributes its own speed-adjusted duration");
+  assert.equal(timeline.totalDuration(0, 2), 2.5, "the explicit legacy override remains supported");
+  const split = timeline.split(first.id, 1);
+  assert.equal(split.first.playbackRate, 2);
+  assert.equal(split.second.playbackRate, 2, "split segments inherit their source clip speed");
+  assert.equal(timeline.totalDuration(), 7, "splitting preserves effective timeline duration");
+  const snapshot = timeline.snapshot();
+  snapshot[0].playbackRate = 1;
+  assert.equal(split.first.playbackRate, 2, "snapshot edits cannot mutate clip speed");
+  for (const invalid of [0, 0.25, 1.1, 2.5, NaN, Infinity, "1.5"]) {
+    assert.throws(() => timeline.setPlaybackRate(first.id, invalid), RangeError);
+  }
+  assert.throws(() => timeline.setPlaybackRate("missing", 1), RangeError);
+  const replacement = timeline.replace(second.id, clip("replacement-speed.webm")).replacement;
+  assert.equal(replacement.playbackRate, 1, "replacing a clip resets playback speed to normal");
 });
 
 test("timeline supports reorder, remove, and replacement while preserving stable clip identity", () => {
