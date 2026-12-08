@@ -67,6 +67,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     'id="jpegBackground"',
     'id="jpegBackgroundField"',
     'id="warmth"',
+    'function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),warmth:Number(document.getElementById("warmth").value),vignette:Number(document.getElementById("vignette").value)',
     'backgroundColor="#ffffff"',
     "targetContext.fillStyle=backgroundColor",
     "function syncCropPositionControls(geometry)",
