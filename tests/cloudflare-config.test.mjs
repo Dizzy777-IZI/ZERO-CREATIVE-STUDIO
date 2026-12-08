@@ -15,7 +15,7 @@ test("Cloudflare Worker config routes HTML through the hardened Worker while sta
     '[assets]',
     'directory = "./web/cloudflare"',
     'binding = "ASSETS"',
-    'run_worker_first = ["/", "/*.html"]'
+    'run_worker_first = ["/", "/*.html", "/studio", "/editor", "/video-editor", "/prompt-studio"]'
   ]) assert.ok(wrangler.includes(expected), "wrangler.toml must contain " + expected);
   assert.equal(wrangler.includes("run_worker_first = true"), false,
     "static JS/CSS/image assets must not invoke the Worker unnecessarily");
