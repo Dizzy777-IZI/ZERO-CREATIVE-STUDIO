@@ -8,14 +8,20 @@
 
 ZERO AI AGENT uses specialist perspectives as reviewable engineering roles. These roles are a workflow and documentation convention, not autonomous services, installed packages, external APIs, or a production multi-agent runtime. The coordinator remains responsible for the complete task and its final evidence.
 
-The four primary specialists are:
+The seven project-scoped Codex specialists are defined in `.codex/agents/` and configured by `.codex/config.toml`. Codex's primary session is the accountable orchestrator. The four core specialists are:
 
 1. **AI Engineer** — real model/inference capability, model and adapter evaluation, inference lifecycle, privacy, resource constraints, and honest capability reporting.
 2. **Multi-Agent Systems Architect** — system boundaries, orchestration contracts, state/context management, trust boundaries, failure handling, and human approval gates.
 3. **Security Architect** — threat modeling, least privilege, input/output boundaries, data protection, secure defaults, and defense in depth.
 4. **Test Automation Engineer** — deterministic unit/integration/browser tests, real-media verification, cross-browser coverage, diagnostics, and regression prevention.
 
-An independent **Reality Check** is applied at the end of every task: claims must be supported by repository state, reproducible test output, or observed runtime evidence. It is a quality gate, not a fifth runtime agent.
+Three independent review specialists complete the team:
+
+5. **Code Reviewer** — independently reviews the actual diff for correctness, security, maintainability, regressions, and missing tests.
+6. **Reality Checker** — validates claims against the exact commit, reproducible output, CI conclusions, and runtime evidence.
+7. **Evidence Collector** — indexes raw HTTP output, browser artifacts, screenshots, logs, and workflow references.
+
+The primary Codex session is the **Orchestrator**, not an eighth specialist. It delegates bounded tasks, waits for all requested specialists, resolves disagreements against the repository's non-negotiable rules, and remains accountable for implementation and final reporting. If the active Codex runtime cannot spawn subagents, use the roles sequentially and clearly label them as review lenses rather than separately executed agents.
 
 ## 2. Authority and non-negotiable constraints
 
@@ -96,10 +102,10 @@ For each change:
 
 1. **Inspect:** read repository instructions, current branch, PR state, head commit, changed files, relevant Actions, and existing implementation/tests.
 2. **Frame:** state the user outcome, scope, assumptions, constraints, acceptance criteria, and explicit non-goals.
-3. **Design:** obtain the four specialist reviews proportionate to risk. Record conflicts and resolve them against section 2.
+3. **Design:** delegate bounded reviews to the four core specialists proportionate to risk. The orchestrator defines acceptance criteria and records disagreements.
 4. **Implement:** make the smallest complete change; avoid unrelated refactors and new dependencies.
 5. **Verify:** run focused tests, full relevant regression tests, security checks, and browser/real-output checks as applicable.
-6. **Reality-check:** independently compare claims with actual repository diff, test output, workflow status, and runtime evidence. A queued or incomplete job is not a pass.
+6. **Independent review:** Code Reviewer examines the diff; Evidence Collector indexes proof; Reality Checker independently compares claims with repository state, test output, workflow status, and runtime evidence. A queued or incomplete job is not a pass.
 7. **Checkpoint:** commit only to the authorized feature branch. Preserve Draft status. Do not merge or deploy.
 8. **Report:** concise Indonesian summary of changed files, verified checks, unresolved failures, and the single most useful next step.
 
@@ -130,6 +136,28 @@ For substantial work, record a compact review in the PR description or engineeri
 - **Systems Architect:** boundaries, orchestration, state, failure recovery.
 - **Security Architect:** threat surface, permissions, privacy, mitigations.
 - **Test Automation:** regression coverage, actual output, CI/browser evidence.
-- **Reality Check:** exact commit, test/workflow status, remaining unknowns.
+- **Code Reviewer:** prioritized findings with file/line evidence.
+- **Evidence Collector:** indexed proof and tested scope.
+- **Reality Checker:** exact commit, test/workflow status, and remaining unknowns.
 
 Mark a specialist review as not applicable when the task genuinely does not touch that domain; do not fabricate a review or claim a specialist tool ran.
+
+
+## 8. Codex native subagent configuration
+
+Project-scoped custom agents live in `.codex/agents/*.toml`; `.codex/config.toml` enables multi-agent tools and allows up to seven concurrent specialist threads. Codex loads project configuration only after the user trusts the repository. Each specialist file defines a name, description, and developer instructions. The independent reviewers are configured read-only; the Test Automation Engineer may write tests within the workspace. Subagents inherit the parent session's permission and tool boundaries; role instructions do not grant extra capabilities.
+
+To invoke the team in Codex, open this repository, trust it when prompted, then ask the primary session to delegate to the named specialists (for example: `ai_engineer`, `multi_agent_architect`, `security_architect`, `test_automation_engineer`, `code_reviewer`, `reality_checker`, and `evidence_collector`). Restart or reload the Codex session if the new project-scoped agent definitions do not appear. Verify each agent is actually spawned before reporting it as executed.
+
+## 9. Upstream reference
+
+Role concepts were adapted from [msitarzewski/agency-agents](https://github.com/msitarzewski/agency-agents), specifically:
+- `engineering/engineering-ai-engineer.md`
+- `engineering/engineering-multi-agent-systems-architect.md`
+- `security/security-architect.md`
+- `testing/testing-test-automation-engineer.md`
+- `engineering/engineering-code-reviewer.md`
+- `testing/testing-reality-checker.md`
+- `testing/testing-evidence-collector.md`
+
+The project files are ZERO-specific adaptations, not verbatim copies. The upstream repository declares the MIT License; consult its [LICENSE](https://github.com/msitarzewski/agency-agents/blob/main/LICENSE) before copying any substantial source text in future changes.
