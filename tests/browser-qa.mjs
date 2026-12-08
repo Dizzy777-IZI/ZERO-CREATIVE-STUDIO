@@ -240,6 +240,18 @@ try {
     assert.equal(await imagePage.locator("#vignette").inputValue(), "0", "undo restores the unvignetted image");
     await imagePage.locator("#redo").click();
     assert.equal(await imagePage.locator("#vignette").inputValue(), "80", "redo restores vignette strength");
+    const neutralWarmth = await imagePage.locator("#preview").evaluate(canvas => Array.from(canvas.getContext("2d").getImageData(1024, 768, 1, 1).data));
+    await imagePage.locator("#warmth").evaluate(input => {
+      input.value = "40";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const warmPixel = await imagePage.locator("#preview").evaluate(canvas => Array.from(canvas.getContext("2d").getImageData(1024, 768, 1, 1).data));
+    assert.notDeepEqual(warmPixel.slice(0, 3), neutralWarmth.slice(0, 3), "warmth must change actual preview pixels");
+    await imagePage.locator("#undo").click();
+    assert.equal(await imagePage.locator("#warmth").inputValue(), "0", "undo restores neutral warmth");
+    await imagePage.locator("#redo").click();
+    assert.equal(await imagePage.locator("#warmth").inputValue(), "40", "redo restores the warmth effect");
     await imagePage.locator("#brightness").evaluate((input) => {
       input.value = "115";
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -815,6 +827,20 @@ try {
     await trimClip("second-scene", "0.05", "0.25");
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /0\.20 dtk/);
     assert.match(await rows.nth(1).locator(".video-clip-select").textContent() || "", /0\.20 dtk/);
+    assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.40 dtk/);
+
+    await rows.nth(0).locator(".video-clip-select").click();
+    await videoPage.locator("#playbackRate").selectOption("1.5");
+    assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /1\.5×/);
+    await rows.nth(1).locator(".video-clip-select").click();
+    await videoPage.locator("#playbackRate").selectOption("0.5");
+    assert.match(await rows.nth(1).locator(".video-clip-select").textContent() || "", /0\.5×/);
+    assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.53 dtk/,
+      "timeline duration must combine each clip's independent playback speed");
+    await rows.nth(0).locator(".video-clip-select").click();
+    await videoPage.locator("#playbackRate").selectOption("1");
+    await rows.nth(1).locator(".video-clip-select").click();
+    await videoPage.locator("#playbackRate").selectOption("1");
     assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.40 dtk/);
 
     const sourceOrder = await videoPage.evaluate(async () => {
