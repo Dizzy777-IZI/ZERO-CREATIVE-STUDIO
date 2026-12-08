@@ -47,8 +47,7 @@ function applyClipVolume(clip) {
 }
 
 function updateDuration() {
-  const rate = Number($("playbackRate").value) || 1;
-  $("timelineDuration").textContent = `Total timeline: ${timeline.totalDuration(0, rate).toFixed(2)} dtk`;
+  $("timelineDuration").textContent = `Total timeline: ${timeline.totalDuration().toFixed(2)} dtk`;
 }
 
 function renderTimeline() {
@@ -60,7 +59,7 @@ function renderTimeline() {
     const select = document.createElement("button");
     select.type = "button";
     select.className = "video-clip-select";
-    select.textContent = String(index + 1) + ". " + clip.name + " · " + (clip.end - clip.start).toFixed(2) + " dtk · Audio " + Math.round((clip.volume ?? 1) * 100) + "%";
+    select.textContent = String(index + 1) + ". " + clip.name + " · " + (clip.end - clip.start).toFixed(2) + " dtk · " + (clip.playbackRate ?? 1) + "× · Audio " + Math.round((clip.volume ?? 1) * 100) + "%";
     select.setAttribute("aria-pressed", String(clip.id === selectedId));
     select.addEventListener("click", () => selectClip(clip.id, true));
     const up = document.createElement("button");
@@ -99,6 +98,8 @@ function syncTrimFields(clip) {
   const volumeLabel = $("clipVolumeValue");
   if (volumeControl) volumeControl.value = String(volumePercent);
   if (volumeLabel) volumeLabel.textContent = volumePercent + "%";
+  const playbackRateControl = $("playbackRate");
+  if (playbackRateControl) playbackRateControl.value = String(clip.playbackRate ?? 1);
   applyClipVolume(clip);
 }
 
@@ -112,7 +113,7 @@ function loadClip(clip, { time = clip.start, autoplay = false, token = ++loading
     if (token !== loadingSequence || selectedId !== clip.id && !recording) return;
     applyClipVolume(clip);
     video.currentTime = Math.min(clip.end, Math.max(clip.start, time));
-    video.playbackRate = Number($("playbackRate").value) || 1;
+    video.playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
     if (autoplay) { playingTimeline = true; transitionInProgress = false; video.play().catch(() => say("Tekan play untuk melanjutkan pratinjau timeline.")); }
   };
   if (video.readyState >= 1 && video.src === clip.url) ready();
@@ -342,17 +343,17 @@ async function exportTimeline() {
       applyClipVolume(clip);
       await waitForMetadata(clip);
       await seekVideo(clip.start);
-      video.playbackRate = Number($("playbackRate").value) || 1;
+      video.playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
       await video.play();
       await Promise.race([new Promise((resolve, reject) => {
-        const timer = setTimeout(() => finish(new Error(`Render ${clip.name} timeout.`)), Math.max(30000, (clip.end - clip.start) * 1000 / video.playbackRate + 15000));
+        const timer = setTimeout(() => finish(new Error(`Render ${clip.name} timeout.`)), Math.max(30000, (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1) + 15000));
         const finish = error => { clearTimeout(timer); video.removeEventListener("timeupdate", tick); video.removeEventListener("ended", ended); video.removeEventListener("error", failed); video.pause(); error ? reject(error) : resolve(); };
         const tick = () => { if (video.currentTime >= clip.end - 0.015) finish(); };
         const ended = () => finish(); const failed = () => finish(new Error(`Render ${clip.name} gagal.`));
         video.addEventListener("timeupdate", tick); video.addEventListener("ended", ended, { once: true }); video.addEventListener("error", failed, { once: true });
         tick();
       }), recorderFailure]);
-      durationMs += (clip.end - clip.start) * 1000 / video.playbackRate;
+      durationMs += (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1);
     }
     video.pause(); recorder.stop(); await stopped;
     const blob = new Blob(chunks, { type: mime });
@@ -437,7 +438,15 @@ if (clipVolumeControl) {
   });
   clipVolumeControl.addEventListener("change", renderTimeline);
 }
-$("playbackRate").addEventListener("change", () => { video.playbackRate = Number($("playbackRate").value) || 1; updateDuration(); });
+$("playbackRate").addEventListener("change", () => {
+  const clip = selectedClip();
+  if (!clip || recording) return;
+  try { timeline.setPlaybackRate(clip.id, Number($("playbackRate").value)); }
+  catch (error) { say(error.message); syncTrimFields(clip); return; }
+  video.playbackRate = clip.playbackRate;
+  renderTimeline();
+  say(`Kecepatan ${clip.name} diatur ke ${clip.playbackRate}×.`);
+});
 video.addEventListener("timeupdate", handleTimelineTime);
 video.addEventListener("ended", () => { if (playingTimeline && !recording) nextTimelineClip(); });
 video.addEventListener("play", () => {
