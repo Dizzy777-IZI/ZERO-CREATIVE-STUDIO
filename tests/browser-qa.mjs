@@ -837,11 +837,7 @@ try {
     assert.match(await rows.nth(1).locator(".video-clip-select").textContent() || "", /0\.5×/);
     assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.53 dtk/,
       "timeline duration must combine each clip's independent playback speed");
-    await rows.nth(0).locator(".video-clip-select").click();
-    await videoPage.locator("#playbackRate").selectOption("1");
-    await rows.nth(1).locator(".video-clip-select").click();
-    await videoPage.locator("#playbackRate").selectOption("1");
-    assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.40 dtk/);
+    assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.53 dtk/);
 
     const sourceOrder = await videoPage.evaluate(async () => {
       const rows = [...document.querySelectorAll("#clipList li")];
@@ -903,11 +899,17 @@ try {
     const videoStream = mediaInfo.streams?.find(stream => stream.codec_type === "video");
     const renderedDuration = Number(mediaInfo.format?.duration);
     assert.ok(videoStream && /^vp[89]$/.test(videoStream.codec_name), "export must contain a decodable VP8/VP9 video stream");
-    assert.ok(Number.isFinite(renderedDuration) && renderedDuration >= 0.3 && renderedDuration <= 0.75,
-      "export duration must equal the sum of both trimmed clips within real-time frame tolerance");
+    const expectedSpeedAdjustedDuration = 0.2 / 1.5 + 0.2 / 0.5;
+    assert.ok(Number.isFinite(renderedDuration) && Math.abs(renderedDuration - expectedSpeedAdjustedDuration) <= 0.15,
+      "export duration must honor each clip's independent playback speed within real-time frame tolerance");
     execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-i", multiClipPath, "-f", "null", "-"], { stdio: "pipe" });
     console.log(JSON.stringify({ check: "multi-clip-timeline-preview-and-decodable-export", order: playedSources,
       durationSeconds: renderedDuration, codec: videoStream.codec_name, outputBytes: multiClipBytes.length }));
+    await rows.nth(0).locator(".video-clip-select").click();
+    await videoPage.locator("#playbackRate").selectOption("1");
+    await rows.nth(1).locator(".video-clip-select").click();
+    await videoPage.locator("#playbackRate").selectOption("1");
+    assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.40 dtk/);
     await videoPage.locator("#previewClip").click();
     await rows.nth(1).getByRole("button", { name: /Hapus/ }).click();
     assert.equal(await videoPage.locator("#clipList li").count(), 1, "delete removes a clip from the timeline and revokes its source");
