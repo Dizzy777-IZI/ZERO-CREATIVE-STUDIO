@@ -1,5 +1,6 @@
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 export const ACCEPTED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
+export const VIDEO_PLAYBACK_RATES = new Set([0.5, 0.75, 1, 1.25, 1.5, 2]);
 
 export function validateVideoFile(file, maxBytes = MAX_VIDEO_BYTES) {
   if (!file || typeof file !== "object") throw new TypeError("Pilih satu file video.");
@@ -103,7 +104,8 @@ export class VideoTimeline {
       duration: clip.duration,
       start: 0,
       end: Math.floor(clip.duration * 100) / 100,
-      volume: 1
+      volume: 1,
+      playbackRate: 1
     };
     this.clips.push(item);
     return item;
@@ -189,9 +191,25 @@ export class VideoTimeline {
     return clip;
   }
 
-  totalDuration(fromIndex = 0, playbackRate = 1) {
-    if (!Number.isFinite(playbackRate) || playbackRate <= 0) throw new RangeError("Kecepatan pemutaran tidak valid.");
-    return this.clips.slice(fromIndex).reduce((total, clip) => total + (clip.end - clip.start) / playbackRate, 0);
+  setPlaybackRate(id, playbackRate) {
+    const clip = this.clips.find(item => item.id === id);
+    if (!clip) throw new RangeError("Klip tidak ditemukan.");
+    if (typeof playbackRate !== "number" || !VIDEO_PLAYBACK_RATES.has(playbackRate)) {
+      throw new RangeError("Kecepatan klip harus 0,5×, 0,75×, 1×, 1,25×, 1,5×, atau 2×.");
+    }
+    clip.playbackRate = playbackRate;
+    return clip;
+  }
+
+  totalDuration(fromIndex = 0, playbackRate) {
+    const hasOverride = arguments.length > 1;
+    const override = hasOverride ? Number(playbackRate) : null;
+    if (hasOverride && (!Number.isFinite(override) || override <= 0)) throw new RangeError("Kecepatan pemutaran tidak valid.");
+    return this.clips.slice(fromIndex).reduce((total, clip) => {
+      const rate = hasOverride ? override : (Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1);
+      if (!Number.isFinite(rate) || rate <= 0) throw new RangeError("Kecepatan klip tidak valid.");
+      return total + (clip.end - clip.start) / rate;
+    }, 0);
   }
 
   snapshot(fromIndex = 0) {
