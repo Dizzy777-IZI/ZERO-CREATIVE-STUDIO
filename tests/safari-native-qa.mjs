@@ -1,11 +1,23 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { Builder, Browser } from "selenium-webdriver";
 import safari from "selenium-webdriver/safari.js";
 
 const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
 const routes = ["/", "/studio.html", "/editor.html", "/video-editor.html", "/prompt-studio.html"];
-const driver = await new Builder().forBrowser(Browser.SAFARI).setSafariOptions(new safari.Options()).build();
-const failures = [];
+let driver;
+for (let attempt = 1; attempt <= 3 && !driver; attempt++) {
+  try {
+    // Warm the native browser before WebDriver asks Safari's Remote Web Inspector to attach.
+    execFileSync("open", ["-a", "Safari"], { stdio: "ignore", timeout: 15000 });
+    await new Promise(resolve => setTimeout(resolve, attempt === 1 ? 8000 : 12000));
+    driver = await new Builder().forBrowser(Browser.SAFARI).setSafariOptions(new safari.Options()).build();
+  } catch (error) {
+    console.warn(`Safari WebDriver startup attempt ${attempt}/3 failed: ${error.message}`);
+    if (attempt === 3) throw error;
+    await new Promise(resolve => setTimeout(resolve, 10000));
+  }
+}
 try {
   await driver.manage().setTimeouts({ pageLoad: 45000, script: 15000, implicit: 0 });
   for (const size of [{ width: 1366, height: 768 }, { width: 1024, height: 768 }]) {
@@ -40,5 +52,5 @@ try {
   }
   console.log("PASS native Safari desktop route/layout/CSP smoke.");
 } finally {
-  await driver.quit();
+  if (driver) await driver.quit();
 }
