@@ -148,6 +148,15 @@ jobs:
           open -a Safari
           osascript -e 'tell application "Safari" to activate'
           pgrep -x Safari >/dev/null
+      - name: Diagnose Preview HTTP headers before Safari QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          for route in / /studio.html /editor.html /video-editor.html /prompt-studio.html; do
+            echo "::group::HTTP GET headers $route"
+            curl --silent --show-error --location --max-redirs 5 --max-time 30 --dump-header - --output /dev/null "$ZERO_PREVIEW_URL$route"
+            echo "::endgroup::"
+          done
       - name: Run native Safari desktop smoke tests
         timeout-minutes: 8
         run: node tests/safari-native-qa.mjs
