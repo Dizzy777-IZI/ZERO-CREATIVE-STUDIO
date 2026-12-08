@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -33,6 +33,8 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     addEventListener(type, callback) { this.listeners[type] = callback; }
   }]));
   elements.compareOriginal.attributes["aria-pressed"] = "false";
+  elements.warmth.value = "0";
+  elements.warmthValue.textContent = "0%";
   elements.vignette.value = "0";
   elements.vignetteValue.textContent = "0%";
   elements.exportFormat.value = "image/png";
@@ -213,6 +215,26 @@ test("large image preview is capped while full-resolution export is rendered fro
     { width: 1, height: 1 },
     "the full-resolution temporary export canvas is released after encoding"
   );
+});
+
+test("photo editor warmth applies sepia to preview and export and supports undo/redo", () => {
+  assert.match(html, /id="warmth" type="range" min="0" max="40"/);
+  const { elements, context, createdExportCanvases } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 64, naturalHeight: 48
+  });
+  elements.warmth.value = "35";
+  elements.warmth.listeners.input();
+  assert.equal(elements.warmthValue.textContent, "35%");
+  assert.match(context.filter, /sepia\(35%\)/, "warmth must affect the live preview filter");
+  elements.warmth.listeners.change();
+  elements.undo.listeners.click();
+  assert.equal(elements.warmth.value, "0", "undo restores neutral warmth");
+  assert.match(context.filter, /sepia\(0%\)/);
+  elements.redo.listeners.click();
+  assert.equal(elements.warmth.value, "35", "redo restores warmth");
+  elements.download.listeners.click();
+  assert.match(createdExportCanvases[0].getContext().filter, /sepia\(35%\)/,
+    "full-resolution export must use the same warmth filter");
 });
 
 test("photo editor vignette is rendered, exported, undoable, and resettable", () => {
