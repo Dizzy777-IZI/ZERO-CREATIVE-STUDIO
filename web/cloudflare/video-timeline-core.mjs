@@ -65,7 +65,7 @@ export function probeVideoMetadata(file, options = {}) {
 
     try {
       url = createObjectURL(file);
-      if (typeof url !== "string" || !url) throw new TypeError("Browser gagal membuat URL lokal untuk video.");
+      if (typeof url !== "string" || !url.startsWith("blob:")) throw new TypeError("Browser gagal membuat URL blob lokal untuk video.");
       video = createVideo();
       if (!video || typeof video.addEventListener !== "function") {
         throw new TypeError("Elemen video tidak tersedia untuk membaca metadata.");
