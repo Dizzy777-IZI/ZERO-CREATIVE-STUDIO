@@ -42,11 +42,13 @@ try {
       assert.ok(result.scrollWidth <= result.width + 1, label + " horizontal overflow");
       assert.ok(result.selectsVisible, label + " native select not visible");
       const cspHeader = await driver.executeAsyncScript(done => {
-        fetch(location.href, { method: "HEAD", cache: "no-store" })
+        fetch(location.href, { method: "GET", cache: "no-store" })
           .then(response => done(response.headers.get("content-security-policy") || ""))
           .catch(() => done(""));
       });
-      assert.ok(cspHeader.includes("style-src-attr 'none'"), label + " strict CSP header missing");
+      assert.ok(cspHeader.includes("style-src-attr 'none'"), label + " strict CSP header missing on GET response");
+      assert.ok(cspHeader.includes("script-src 'self'"), label + " script-src policy missing");
+      assert.ok(cspHeader.includes("nonce-"), label + " per-response script nonce missing");
       assert.ok(!cspHeader.includes("unsafe-inline"), label + " CSP must not allow unsafe-inline");
     }
   }
