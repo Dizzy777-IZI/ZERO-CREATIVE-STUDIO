@@ -141,7 +141,15 @@ jobs:
           done
           echo "Preview health check did not become ready" >&2
           exit 1
+      - name: Warm up native Safari before WebDriver session creation
+        shell: bash
+        run: |
+          set -euo pipefail
+          open -a Safari
+          osascript -e 'tell application "Safari" to activate'
+          pgrep -x Safari >/dev/null
       - name: Run native Safari desktop smoke tests
+        timeout-minutes: 8
         run: node tests/safari-native-qa.mjs
 
   android-emulator-qa:
