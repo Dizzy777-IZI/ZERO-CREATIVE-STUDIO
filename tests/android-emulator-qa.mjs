@@ -210,7 +210,7 @@ if (!ready) {
   }
   try {
     const hierarchy = readAndroidUiHierarchy();
-    console.error("ANDROID_UI_HIERARCHY\\n" + hierarchy.slice(0, 20000));
+    console.error("ANDROID_UI_HIERARCHY\n" + hierarchy.slice(0, 20000));
   } catch (error) {
     console.error("Android UI hierarchy capture failed: " + error.message);
   }
