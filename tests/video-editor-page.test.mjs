@@ -33,12 +33,16 @@ function fakeProbeVideo(duration = 2) {
 }
 
 test("Video Studio exposes a local multi-clip timeline and accessible controls", () => {
-  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "splitAtPlayhead", "clipVolume", "clipVolumeValue", "playbackRate", "export"]) {
+  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "splitAtPlayhead", "clipVolume", "clipVolumeValue", "fadeIn", "fadeInValue", "fadeOut", "fadeOutValue", "playbackRate", "export"]) {
     assert.ok(html.includes(`id="${id}"`), `missing ${id}`);
   }
   assert.match(html, /type="module" src="\.\/video-timeline\.mjs"/);
   assert.match(html, /id="includeAudio" type="checkbox" checked/);
   assert.match(html, /Kecepatan klip terpilih/);
+  assert.match(html, /Fade-in audio/);
+  assert.match(html, /Fade-out audio/);
+  assert.match(editor, /gainNode\.gain\.setValueCurveAtTime\(values, now, remainingOutput\)/);
+  assert.match(editor, /function schedulePreviewAudio\(clip\)/);
   assert.match(editor, /const includeAudio = \$\("includeAudio"\)\.checked/);
   assert.match(editor, /if \(includeAudio\) \{/);
   assert.match(editor, /"includeAudio", "splitAtPlayhead"\]/, "audio option and split control must be locked during export");
@@ -359,4 +363,30 @@ test("export locks edits, releases capture resources, and never uploads media", 
   assert.match(editor, /requestAnimationFrame\(pump\)/);
   assert.match(editor, /URL\.revokeObjectURL\(url\)/);
   assert.doesNotMatch(editor, /\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/);
+});
+
+test("per-clip audio fades validate, clamp on trim, split at the correct edge, and stay isolated", () => {
+  const timeline = new VideoTimeline();
+  const item = timeline.add(clip("fade-scene.webm", 4));
+  assert.deepEqual([item.fadeIn, item.fadeOut], [0, 0], "new clips start without fades");
+  timeline.setAudioFades(item.id, 1, 1);
+  assert.deepEqual([item.fadeIn, item.fadeOut], [1, 1]);
+  timeline.trim(item.id, 0, 1.5);
+  assert.deepEqual([item.fadeIn, item.fadeOut], [1, 0.5],
+    "shorter trims preserve fade-in first and clamp fade-out to the remaining duration");
+  const split = timeline.split(item.id, 0.8);
+  assert.deepEqual([split.first.fadeIn, split.first.fadeOut], [0.8, 0],
+    "the first segment keeps only the incoming fade, clamped to its duration");
+  assert.deepEqual([split.second.fadeIn, split.second.fadeOut], [0, 0.5],
+    "the second segment keeps only the outgoing fade");
+  const snapshot = timeline.snapshot();
+  snapshot[0].fadeIn = 0;
+  assert.equal(split.first.fadeIn, 0.8, "snapshot changes cannot mutate fade settings");
+  for (const values of [[-0.01, 0], [0, -0.01], [10.01, 0], [0, 10.01], [NaN, 0], [0, Infinity], [0.6, 1]]) {
+    assert.throws(() => timeline.setAudioFades(split.first.id, ...values), RangeError);
+  }
+  assert.throws(() => timeline.setAudioFades("missing", 0, 0), RangeError);
+  const replacement = timeline.replace(split.second.id, clip("replacement-fades.webm")).replacement;
+  assert.deepEqual([replacement.fadeIn, replacement.fadeOut], [0, 0],
+    "replacing a source resets its fade settings");
 });
