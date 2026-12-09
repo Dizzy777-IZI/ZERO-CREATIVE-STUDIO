@@ -532,21 +532,23 @@ $("playbackRate").addEventListener("change", () => {
 video.addEventListener("timeupdate", handleTimelineTime);
 video.addEventListener("ended", () => { if (playingTimeline && !recording) nextTimelineClip(); });
 video.addEventListener("play", () => {
+  if (recording) return;
+  const clip = selectedClip();
+  if (!clip) { video.pause(); return; }
+  if (!playingTimeline) {
+    playingTimeline = true;
+    if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
+  }
+});
+// The "play" event fires before media playback can actually begin. Schedule
+// AudioParam automation on "playing" so the envelope starts on the media clock.
+video.addEventListener("playing", () => {
   if (recording) {
     if (activeExportClip) scheduleClipAudio(activeExportClip, video.currentTime);
     return;
   }
   const clip = selectedClip();
-  if (!clip) { video.pause(); return; }
-  let sourceTime = video.currentTime;
-  if (!playingTimeline) {
-    playingTimeline = true;
-    if (video.currentTime < clip.start || video.currentTime >= clip.end) {
-      video.currentTime = clip.start;
-      sourceTime = clip.start;
-    }
-  }
-  schedulePreviewAudio(clip, sourceTime);
+  if (clip) schedulePreviewAudio(clip, video.currentTime);
 });
 $("setStartFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("start"));
 $("setEndFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("end"));
