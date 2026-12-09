@@ -72,7 +72,11 @@ function scheduleClipAudio(clip, sourceTime = video.currentTime) {
     if (fadeOut > 0) envelope = Math.min(envelope, (clip.end - sourceTime) / fadeOut);
     values[index] = volume * Math.min(1, Math.max(0, envelope));
   }
-  gain.setValueCurveAtTime(values, now, remainingOutput);
+  gain.setValueAtTime(values[0], now);
+  const curveStart = now + 0.001;
+  const curveDuration = remainingOutput - 0.001;
+  if (curveDuration > 0) gain.setValueCurveAtTime(values, curveStart, curveDuration);
+  else gain.setValueAtTime(values[values.length - 1], now);
   return true;
 }
 
