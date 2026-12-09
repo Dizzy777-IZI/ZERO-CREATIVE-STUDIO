@@ -793,14 +793,14 @@ test("photo editor applies hue rotation to preview and full-resolution export wi
   assert.equal(elements.hue.value, "0");
   elements.hue.value = "90";
   elements.hue.listeners.input();
-  assert.match(context.filter, /hue-rotate\\(90deg\\)/, "preview filter includes the selected hue rotation");
+  assert.match(context.filter, /hue-rotate\(90deg\)/, "preview filter includes the selected hue rotation");
   elements.hue.listeners.change();
   elements.undo.listeners.click();
   assert.equal(elements.hue.value, "0", "undo restores the neutral hue");
   elements.redo.listeners.click();
   assert.equal(elements.hue.value, "90", "redo restores the hue adjustment");
   elements.download.listeners.click();
-  assert.match(createdExportCanvases.at(-1).getContext().filter, /hue-rotate\\(90deg\\)/,
+  assert.match(createdExportCanvases.at(-1).getContext().filter, /hue-rotate\(90deg\)/,
     "full-resolution export uses the same hue filter as the preview");
   elements.reset.listeners.click();
   assert.equal(elements.hue.value, "0", "reset returns hue to neutral");
