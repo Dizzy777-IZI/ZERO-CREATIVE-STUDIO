@@ -50,6 +50,15 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
     "cancelling Add Clip must not leave the next import in append mode");
 });
 
+test("timeline rejects non-local or non-Blob media URLs before storing a clip", () => {
+  const timeline = new VideoTimeline();
+  for (const url of ["https://example.com/video.mp4", "javascript:alert(1)", "data:video/mp4;base64,AAAA", "", null, 7]) {
+    assert.throws(() => timeline.add({ ...clip("unsafe.webm"), url }), TypeError, String(url));
+  }
+  assert.equal(timeline.clips.length, 0, "rejected sources must not mutate the timeline");
+  assert.equal(timeline.add(clip("local.webm")).url, "blob:local.webm");
+});
+
 test("timeline adds clips in order and reports the sum of their trimmed durations", () => {
   const timeline = new VideoTimeline();
   const first = timeline.add(clip("intro.webm", 4));
