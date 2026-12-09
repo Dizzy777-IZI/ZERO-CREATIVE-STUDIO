@@ -3,6 +3,50 @@ export const ACCEPTED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/q
 export const VIDEO_PLAYBACK_RATES = new Set([0.5, 0.75, 1, 1.25, 1.5, 2]);
 export const MAX_AUDIO_FADE_SECONDS = 10;
 
+export function buildAudioFadeCurve(clip, sourceTime = clip?.start, sampleCount = 65) {
+  if (!clip || !Number.isFinite(clip.start) || !Number.isFinite(clip.end) ||
+      clip.start < 0 || clip.end - clip.start < 0.01) {
+    throw new RangeError("Rentang klip untuk kurva audio tidak valid.");
+  }
+  if (!Number.isInteger(sampleCount) || sampleCount < 2 || sampleCount > 4096) {
+    throw new RangeError("Jumlah sampel kurva audio harus berupa bilangan bulat 2–4096.");
+  }
+  const playbackRate = clip.playbackRate === undefined ? 1 : clip.playbackRate;
+  const volume = clip.volume === undefined ? 1 : clip.volume;
+  const fadeIn = clip.fadeIn === undefined ? 0 : clip.fadeIn;
+  const fadeOut = clip.fadeOut === undefined ? 0 : clip.fadeOut;
+  if (typeof playbackRate !== "number" || !VIDEO_PLAYBACK_RATES.has(playbackRate) ||
+      !Number.isFinite(volume) || volume < 0 || volume > 1 ||
+      !Number.isFinite(fadeIn) || !Number.isFinite(fadeOut) ||
+      fadeIn < 0 || fadeOut < 0 || fadeIn > MAX_AUDIO_FADE_SECONDS ||
+      fadeOut > MAX_AUDIO_FADE_SECONDS || fadeIn + fadeOut > clip.end - clip.start + 1e-9) {
+    throw new RangeError("Pengaturan volume, kecepatan, atau fade klip tidak valid.");
+  }
+
+  const requestedTime = Number(sourceTime);
+  const currentTime = Math.min(clip.end, Math.max(clip.start,
+    Number.isFinite(requestedTime) ? requestedTime : clip.start));
+  const remainingSource = Math.max(0, clip.end - currentTime);
+  const values = new Float32Array(sampleCount);
+  if (remainingSource > 0) {
+    for (let index = 0; index < sampleCount; index += 1) {
+      const time = currentTime + remainingSource * index / (sampleCount - 1);
+      let envelope = 1;
+      if (fadeIn > 0) envelope = Math.min(envelope, (time - clip.start) / fadeIn);
+      if (fadeOut > 0) envelope = Math.min(envelope, (clip.end - time) / fadeOut);
+      values[index] = volume * Math.min(1, Math.max(0, envelope));
+    }
+  }
+  return {
+    values,
+    durationSeconds: remainingSource / playbackRate,
+    hasFade: fadeIn > 0 || fadeOut > 0,
+    sourceStart: currentTime,
+    playbackRate,
+    volume
+  };
+}
+
 export function validateVideoFile(file, maxBytes = MAX_VIDEO_BYTES) {
   if (!file || typeof file !== "object") throw new TypeError("Pilih satu file video.");
   if (!ACCEPTED_VIDEO_TYPES.has(file.type)) throw new TypeError("Format tidak didukung. Pilih MP4, WebM, atau MOV.");
