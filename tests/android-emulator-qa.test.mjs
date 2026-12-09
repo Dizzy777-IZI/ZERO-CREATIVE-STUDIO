@@ -8,7 +8,7 @@ const script = readFileSync(new URL("./android-emulator-qa.mjs", import.meta.url
 
 test("Android emulator verifies host acceleration and avoids runner CPU oversubscription", () => {
   assert.match(workflow, /timeout-minutes: 25/);
-  assert.match(workflow, /cores:\s*4/);
+  assert.match(workflow, /cores:\s*2/);
   assert.match(workflow, /emulator-options:.*-accel on.*-dns-server 8\.8\.8\.8,8\.8\.4\.4,1\.1\.1\.1,1\.0\.0\.1/);
   assert.match(workflow, /Install Android emulator runtime libraries[\s\S]*apt-get install -y libpulse0/);
   assert.doesNotMatch(workflow, /ldd \/usr\/local\/lib\/android\/sdk\/emulator\/qemu\/linux-x86_64\/qemu-system-x86_64/,
@@ -69,4 +69,10 @@ test("Android Chrome exercises all workspace routes through its real DevTools re
   assert.match(script, /enable-command-line-on-non-rooted-devices/);
   assert.match(script, /remote-debugging-port=9222/);
   assert.match(script, /ephemeral emulator only/);
+});
+
+test("Android startup failure preserves a UI hierarchy and screenshot for root-cause diagnosis", () => {
+  assert.match(script, /ANDROID_UI_HIERARCHY/);
+  assert.match(script, /exec-out", "screencap", "-p"/);
+  assert.match(script, /zero-android-emulator\.png/);
 });
