@@ -42,7 +42,7 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Fade-in audio/);
   assert.match(html, /Fade-out audio/);
   assert.match(editor, /gainNode\.gain\.setValueCurveAtTime\(values, now, remainingOutput\)/);
-  assert.match(editor, /function schedulePreviewAudio\(clip\)/);
+  assert.match(editor, /function schedulePreviewAudio\(clip, sourceTime = video\.currentTime\)/);
   assert.match(editor, /const includeAudio = \$\("includeAudio"\)\.checked/);
   assert.match(editor, /if \(includeAudio\) \{/);
   assert.match(editor, /"includeAudio", "splitAtPlayhead"\]/, "audio option and split control must be locked during export");
