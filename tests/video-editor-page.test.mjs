@@ -45,6 +45,13 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(editor, /function primeClipAudio\(clip\)/);
   assert.match(editor, /activeExportClip = includeAudio \? clip : null/);
   assert.match(editor, /if \(activeExportClip\) scheduleClipAudio\(activeExportClip, video\.currentTime\)/);
+  assert.match(editor, /video\.addEventListener\("playing",/,
+    "audio fades must start when media is actually playing, not when play() is merely requested");
+  const playHandlerStart = editor.indexOf('video.addEventListener("play"');
+  const playingHandlerStart = editor.indexOf('video.addEventListener("playing"');
+  assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
+  assert.doesNotMatch(editor.slice(playHandlerStart, playingHandlerStart), /scheduleClipAudio|schedulePreviewAudio/,
+    "the early play event must not start an audio envelope before media playback begins");
   assert.match(editor, /gain\.setValueAtTime\(values\[0\], now\)/);
   assert.match(editor, /gain\.setValueCurveAtTime\(values, curveStart, curveDuration\)/);
   assert.match(editor, /function schedulePreviewAudio\(clip, sourceTime = video\.currentTime\)/);
@@ -341,6 +348,7 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /timeline\.snapshot\(\)/, "export freezes the ordered edit decision before rendering");
   assert.match(editor, /function nextTimelineClip/);
   assert.match(editor, /video\.addEventListener\("play"/);
+  assert.match(editor, /video\.addEventListener\("playing"/);
   assert.match(editor, /setTrimFromPlayhead/);
   assert.match(editor, /video\.currentTime >= clip\.end/);
   assert.match(editor, /await waitForMetadata\(clip\)[\s\S]*?await seekVideo\(clip\.start\)[\s\S]*?await video\.play\(\)/);
