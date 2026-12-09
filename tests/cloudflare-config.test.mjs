@@ -66,6 +66,8 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     'id="cropY"',
     'id="jpegBackground"',
     'id="jpegBackgroundField"',
+    'id="hue"',
+    'hue-rotate',
     'id="warmth"',
     'function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),warmth:Number(document.getElementById("warmth").value),vignette:Number(document.getElementById("vignette").value)',
     'backgroundColor="#ffffff"',
@@ -84,11 +86,11 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     'sepia',
   ]) assert.ok(readFileSync(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8").includes(marker), "Image editor must contain " + marker);
   const videoPage = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
-  for (const marker of ['id="timeline"', 'id="clipList"', 'id="addClip"', 'id="startExact"', 'id="endExact"', 'id="clipDuration"', 'id="splitAtPlayhead"', 'id="playbackRate"', 'Kecepatan klip terpilih']) {
+  for (const marker of ['id="timeline"', 'id="clipList"', 'id="addClip"', 'id="startExact"', 'id="endExact"', 'id="clipDuration"', 'id="splitAtPlayhead"', 'id="playbackRate"', 'Kecepatan klip terpilih', 'id="fadeIn"', 'id="fadeOut"', 'Fade-in audio', 'Fade-out audio']) {
     assert.ok(videoPage.includes(marker), "Video editor must contain " + marker);
   }
   const videoModule = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
-  for (const marker of ["function nextTimelineClip", "gainNode.gain.setValueAtTime(0, now)", "gainNode.gain.setTargetAtTime(volume, now, 0.02)", "function splitSelectedAtPlayhead()", "function releaseSourceUrl(url)", "timeline.split(clip.id, playhead)", "timeline.setPlaybackRate", "clip.playbackRate", "timeline.totalDuration()", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
+  for (const marker of ["function nextTimelineClip", "gainNode.gain.setValueAtTime(0, now)", "gain.setValueCurveAtTime(values, now, remainingOutput)", "function schedulePreviewAudio(clip)", "gainNode.gain.setTargetAtTime(volume, now, 0.02)", "function splitSelectedAtPlayhead()", "function releaseSourceUrl(url)", "timeline.split(clip.id, playhead)", "timeline.setPlaybackRate", "clip.playbackRate", "timeline.totalDuration()", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
     assert.ok(videoModule.includes(marker), "multi-clip Video Studio module must contain " + marker);
   }
   const videoCore = readFileSync(new URL("../web/cloudflare/video-timeline-core.mjs", import.meta.url), "utf8");
