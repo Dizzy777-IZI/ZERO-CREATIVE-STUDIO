@@ -790,7 +790,7 @@ test("photo editor revokes the previous source on replacement and the active sou
 
 test("photo editor applies hue rotation to preview and full-resolution export with undo/redo", () => {
   const { elements, context, createdExportCanvases } = runEditorWithCanvasFilter(true);
-  assert.equal(elements.hue.value, "0");
+  assert.equal(Number(elements.hue.value), 0);
   elements.hue.value = "90";
   elements.hue.listeners.input();
   assert.match(context.filter, /hue-rotate\(90deg\)/, "preview filter includes the selected hue rotation");
