@@ -74,7 +74,8 @@
 <button id="compareOriginal" class="button" type="button" aria-pressed="false">Bandingkan asli</button>
 <button id="undo" class="button" type="button" disabled title="Ctrl/Cmd+Z">Urungkan</button>
 <button id="redo" class="button" type="button" disabled title="Ctrl/Cmd+Shift+Z">Ulangi</button>
-<button id="rotate" class="button" type="button">Putar 90°</button>
+<button id="rotateLeft" class="button" type="button">Putar kiri 90°</button>
+<button id="rotateRight" class="button" type="button">Putar kanan 90°</button>
 <button id="flipHorizontal" class="button" type="button">Balik horizontal</button>
 <button id="flipVertical" class="button" type="button">Balik vertikal</button>
 <button id="reset" class="button" type="button">Reset</button>
@@ -252,10 +253,15 @@
     straightenAngle=Math.min(45,Math.max(-45,value));straightenValue.textContent=straightenAngle+"°";render();
   });
   straightenInput.addEventListener("change",()=>{if(recordHistory())announce("Sudut pelurusan diperbarui. Perubahan dapat dibatalkan.")});
-  document.getElementById("rotate").addEventListener("click",()=>{
-    rotation=(rotation+90)%360;
-    if(render()){recordHistory();announce("Foto diputar 90°. Perubahan dapat dibatalkan.")}
-  });
+  function rotateBy(degrees){
+    rotation=(rotation+degrees+360)%360;
+    if(render()){
+      recordHistory();
+      announce(degrees<0?"Foto diputar 90° ke kiri. Perubahan dapat dibatalkan.":"Foto diputar 90° ke kanan. Perubahan dapat dibatalkan.");
+    }
+  }
+  document.getElementById("rotateLeft").addEventListener("click",()=>rotateBy(-90));
+  document.getElementById("rotateRight").addEventListener("click",()=>rotateBy(90));
   document.getElementById("cropRatio").addEventListener("change",event=>{
     const next=event.target.value;
     if(next==="custom"){
