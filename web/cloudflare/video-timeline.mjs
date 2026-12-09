@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs";
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -46,6 +46,50 @@ function applyClipVolume(clip) {
   } else video.volume = volume;
 }
 
+function scheduleClipAudio(clip) {
+  if (!clip || !gainNode || !audioContext || audioContext.state === "closed") return false;
+  const rate = Number.isFinite(clip.playbackRate) && clip.playbackRate > 0 ? clip.playbackRate : 1;
+  const volume = Number.isFinite(clip.volume) ? Math.min(1, Math.max(0, clip.volume)) : 1;
+  const fadeIn = Number.isFinite(clip.fadeIn) ? Math.max(0, clip.fadeIn) : 0;
+  const fadeOut = Number.isFinite(clip.fadeOut) ? Math.max(0, clip.fadeOut) : 0;
+  const currentTime = Math.min(clip.end, Math.max(clip.start, Number(video.currentTime) || clip.start));
+  const remainingSource = Math.max(0, clip.end - currentTime);
+  const remainingOutput = remainingSource / rate;
+  const now = audioContext.currentTime;
+  const gain = gainNode.gain;
+  gain.cancelScheduledValues(now);
+  if (remainingOutput <= 0) { gain.setValueAtTime(0, now); return true; }
+  if (fadeIn === 0 && fadeOut === 0) {
+    if (volume === 0) gain.setValueAtTime(0, now);
+    else gain.setTargetAtTime(volume, now, 0.02);
+    return true;
+  }
+  const values = new Float32Array(65);
+  for (let index = 0; index < values.length; index += 1) {
+    const sourceTime = currentTime + remainingSource * index / (values.length - 1);
+    let envelope = 1;
+    if (fadeIn > 0) envelope = Math.min(envelope, (sourceTime - clip.start) / fadeIn);
+    if (fadeOut > 0) envelope = Math.min(envelope, (clip.end - sourceTime) / fadeOut);
+    values[index] = volume * Math.min(1, Math.max(0, envelope));
+  }
+  gain.setValueCurveAtTime(values, now, remainingOutput);
+  return true;
+}
+
+function schedulePreviewAudio(clip) {
+  if (!clip || (!(clip.fadeIn > 0) && !(clip.fadeOut > 0))) return;
+  try {
+    const tracks = ensureAudioGraph();
+    if (!tracks?.length) throw new Error("AudioContext tidak tersedia untuk fade audio.");
+    const resumed = audioContext.state === "suspended" ? audioContext.resume() : Promise.resolve();
+    resumed.then(() => {
+      if (!recording && selectedId === clip.id && !video.paused) scheduleClipAudio(clip);
+    }).catch(error => say("Fade audio pratinjau tidak dapat dijalankan: " + error.message));
+  } catch (error) {
+    say("Fade audio membutuhkan Web Audio API: " + error.message);
+  }
+}
+
 function updateDuration() {
   $("timelineDuration").textContent = `Total timeline: ${timeline.totalDuration().toFixed(2)} dtk`;
 }
@@ -59,7 +103,7 @@ function renderTimeline() {
     const select = document.createElement("button");
     select.type = "button";
     select.className = "video-clip-select";
-    select.textContent = String(index + 1) + ". " + clip.name + " · " + (clip.end - clip.start).toFixed(2) + " dtk · " + (clip.playbackRate ?? 1) + "× · Audio " + Math.round((clip.volume ?? 1) * 100) + "%";
+    select.textContent = String(index + 1) + ". " + clip.name + " · " + (clip.end - clip.start).toFixed(2) + " dtk · " + (clip.playbackRate ?? 1) + "× · Audio " + Math.round((clip.volume ?? 1) * 100) + "% · Fade " + (clip.fadeIn ?? 0).toFixed(2) + "/" + (clip.fadeOut ?? 0).toFixed(2) + " s";
     select.setAttribute("aria-pressed", String(clip.id === selectedId));
     select.addEventListener("click", () => selectClip(clip.id, true));
     const up = document.createElement("button");
@@ -100,6 +144,13 @@ function syncTrimFields(clip) {
   if (volumeLabel) volumeLabel.textContent = volumePercent + "%";
   const playbackRateControl = $("playbackRate");
   if (playbackRateControl) playbackRateControl.value = String(clip.playbackRate ?? 1);
+  const fadeInControl = $("fadeIn"), fadeOutControl = $("fadeOut");
+  const clipDuration = clip.end - clip.start;
+  if (fadeInControl) { fadeInControl.max = String(Math.min(MAX_AUDIO_FADE_SECONDS, clipDuration)); fadeInControl.value = String(clip.fadeIn ?? 0); }
+  if (fadeOutControl) { fadeOutControl.max = String(Math.min(MAX_AUDIO_FADE_SECONDS, Math.max(0, clipDuration - (clip.fadeIn ?? 0)))); fadeOutControl.value = String(clip.fadeOut ?? 0); }
+  const fadeInLabel = $("fadeInValue"), fadeOutLabel = $("fadeOutValue");
+  if (fadeInLabel) fadeInLabel.textContent = (clip.fadeIn ?? 0).toFixed(2) + " s";
+  if (fadeOutLabel) fadeOutLabel.textContent = (clip.fadeOut ?? 0).toFixed(2) + " s";
   applyClipVolume(clip);
 }
 
@@ -236,7 +287,7 @@ function handleTimelineTime() {
 
 function setLocked(value) {
   recording = value;
-  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "previewClip", "reset", "addClip", "includeAudio", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
+  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "fadeIn", "fadeOut", "previewClip", "reset", "addClip", "includeAudio", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
   renderTimeline();
 }
 
@@ -344,6 +395,7 @@ async function exportTimeline() {
       await waitForMetadata(clip);
       await seekVideo(clip.start);
       video.playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
+      if (includeAudio) scheduleClipAudio(clip);
       await video.play();
       await Promise.race([new Promise((resolve, reject) => {
         const timer = setTimeout(() => finish(new Error(`Render ${clip.name} timeout.`)), Math.max(30000, (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1) + 15000));
@@ -438,6 +490,22 @@ if (clipVolumeControl) {
   });
   clipVolumeControl.addEventListener("change", renderTimeline);
 }
+function updateAudioFades() {
+  const clip = selectedClip();
+  if (!clip || recording) return;
+  const duration = clip.end - clip.start;
+  const fadeIn = Math.min(MAX_AUDIO_FADE_SECONDS, duration, Math.max(0, Number($("fadeIn").value) || 0));
+  const fadeOut = Math.min(MAX_AUDIO_FADE_SECONDS, Math.max(0, duration - fadeIn), Math.max(0, Number($("fadeOut").value) || 0));
+  $("fadeIn").value = String(fadeIn);
+  $("fadeOut").value = String(fadeOut);
+  try { timeline.setAudioFades(clip.id, fadeIn, fadeOut); }
+  catch (error) { say(error.message); syncTrimFields(clip); return; }
+  syncTrimFields(clip);
+  renderTimeline();
+  if (!video.paused) schedulePreviewAudio(clip);
+  say(`Fade audio ${clip.name}: ${fadeIn.toFixed(2)} s masuk, ${fadeOut.toFixed(2)} s keluar.`);
+}
+["fadeIn", "fadeOut"].forEach(id => $(id).addEventListener("input", updateAudioFades));
 $("playbackRate").addEventListener("change", () => {
   const clip = selectedClip();
   if (!clip || recording) return;
@@ -450,11 +518,14 @@ $("playbackRate").addEventListener("change", () => {
 video.addEventListener("timeupdate", handleTimelineTime);
 video.addEventListener("ended", () => { if (playingTimeline && !recording) nextTimelineClip(); });
 video.addEventListener("play", () => {
-  if (recording || playingTimeline) return;
+  if (recording) return;
   const clip = selectedClip();
   if (!clip) { video.pause(); return; }
-  playingTimeline = true;
-  if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
+  if (!playingTimeline) {
+    playingTimeline = true;
+    if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
+  }
+  schedulePreviewAudio(clip);
 });
 $("setStartFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("start"));
 $("setEndFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("end"));
