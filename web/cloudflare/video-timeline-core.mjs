@@ -1,6 +1,7 @@
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 export const ACCEPTED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 export const VIDEO_PLAYBACK_RATES = new Set([0.5, 0.75, 1, 1.25, 1.5, 2]);
+export const MAX_AUDIO_FADE_SECONDS = 10;
 
 export function validateVideoFile(file, maxBytes = MAX_VIDEO_BYTES) {
   if (!file || typeof file !== "object") throw new TypeError("Pilih satu file video.");
@@ -105,7 +106,9 @@ export class VideoTimeline {
       start: 0,
       end: Math.floor(clip.duration * 100) / 100,
       volume: 1,
-      playbackRate: 1
+      playbackRate: 1,
+      fadeIn: 0,
+      fadeOut: 0
     };
     this.clips.push(item);
     return item;
@@ -152,6 +155,9 @@ export class VideoTimeline {
     }
     clip.start = from;
     clip.end = to;
+    const duration = to - from;
+    clip.fadeIn = Math.min(clip.fadeIn ?? 0, duration);
+    clip.fadeOut = Math.min(clip.fadeOut ?? 0, Math.max(0, duration - clip.fadeIn));
     return clip;
   }
 
@@ -169,13 +175,19 @@ export class VideoTimeline {
       throw new RangeError("Posisi pisah harus menyisakan minimal 0,01 detik pada kedua bagian.");
     }
     const originalEnd = clip.end;
+    const originalFadeIn = clip.fadeIn ?? 0;
+    const originalFadeOut = clip.fadeOut ?? 0;
     clip.end = boundary;
+    clip.fadeIn = Math.min(originalFadeIn, boundary - clip.start);
+    clip.fadeOut = 0;
     const second = {
       ...clip,
       id: `clip-${++this.sequence}`,
       name: `${clip.name} (bagian 2)`,
       start: boundary,
-      end: originalEnd
+      end: originalEnd,
+      fadeIn: 0,
+      fadeOut: Math.min(originalFadeOut, originalEnd - boundary)
     };
     this.clips.splice(index + 1, 0, second);
     return { first: clip, second };
@@ -188,6 +200,23 @@ export class VideoTimeline {
       throw new RangeError("Volume klip harus berupa angka antara 0 dan 1.");
     }
     clip.volume = Math.round(volume * 100) / 100;
+    return clip;
+  }
+
+  setAudioFades(id, fadeIn, fadeOut) {
+    const clip = this.clips.find(item => item.id === id);
+    if (!clip) throw new RangeError("Klip tidak ditemukan.");
+    if (!Number.isFinite(fadeIn) || !Number.isFinite(fadeOut) ||
+        fadeIn < 0 || fadeOut < 0 || fadeIn > MAX_AUDIO_FADE_SECONDS || fadeOut > MAX_AUDIO_FADE_SECONDS) {
+      throw new RangeError("Fade-in dan fade-out harus berada antara 0 dan 10 detik.");
+    }
+    const nextIn = Math.round(fadeIn * 100) / 100;
+    const nextOut = Math.round(fadeOut * 100) / 100;
+    if (nextIn + nextOut > clip.end - clip.start + 1e-9) {
+      throw new RangeError("Gabungan fade-in dan fade-out tidak boleh melebihi durasi klip.");
+    }
+    clip.fadeIn = nextIn;
+    clip.fadeOut = nextOut;
     return clip;
   }
 
