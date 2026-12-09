@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -33,6 +33,8 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     addEventListener(type, callback) { this.listeners[type] = callback; }
   }]));
   elements.compareOriginal.attributes["aria-pressed"] = "false";
+  elements.hue.value = "0";
+  elements.hueValue.textContent = "0°";
   elements.warmth.value = "0";
   elements.warmthValue.textContent = "0%";
   elements.vignette.value = "0";
@@ -761,6 +763,7 @@ test("photo editor history stores bounded edit settings rather than pixel snapsh
   assert.match(html, /cropX,cropY/);
   assert.match(html, /a\.cropX===b\.cropX&&a\.cropY===b\.cropY/);
   assert.doesNotMatch(html, /getImageData\s*\(|putImageData\s*\(/);
+  assert.match(html, /a\.hue===b\.hue/);
 });
 
 test("photo editor uses the shared workspace shell and an accessible canvas", () => {
@@ -783,4 +786,22 @@ test("photo editor revokes the previous source on replacement and the active sou
   assert.equal(createdUrls.length, 2);
   windowListeners.beforeunload();
   assert.deepEqual(revokedUrls, ["blob:local-photo-1", "blob:local-photo-2"], "page exit releases the active source URL");
+});
+
+test("photo editor applies hue rotation to preview and full-resolution export with undo/redo", () => {
+  const { elements, context, createdExportCanvases } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.hue.value, "0");
+  elements.hue.value = "90";
+  elements.hue.listeners.input();
+  assert.match(context.filter, /hue-rotate\\(90deg\\)/, "preview filter includes the selected hue rotation");
+  elements.hue.listeners.change();
+  elements.undo.listeners.click();
+  assert.equal(elements.hue.value, "0", "undo restores the neutral hue");
+  elements.redo.listeners.click();
+  assert.equal(elements.hue.value, "90", "redo restores the hue adjustment");
+  elements.download.listeners.click();
+  assert.match(createdExportCanvases.at(-1).getContext().filter, /hue-rotate\\(90deg\\)/,
+    "full-resolution export uses the same hue filter as the preview");
+  elements.reset.listeners.click();
+  assert.equal(elements.hue.value, "0", "reset returns hue to neutral");
 });
