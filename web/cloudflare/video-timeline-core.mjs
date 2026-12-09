@@ -93,7 +93,7 @@ export class VideoTimeline {
   }
 
   add(clip) {
-    if (!clip || !clip.file || !clip.url || !Number.isFinite(clip.duration) || clip.duration < 0.01) {
+    if (!clip || !clip.file || typeof clip.url !== "string" || !clip.url.startsWith("blob:") || !Number.isFinite(clip.duration) || clip.duration < 0.01) {
       throw new TypeError("Klip harus memiliki file, URL lokal, dan durasi minimal 0,01 detik.");
     }
     const item = {
