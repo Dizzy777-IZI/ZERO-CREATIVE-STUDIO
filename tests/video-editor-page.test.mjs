@@ -389,7 +389,7 @@ test("audio fade curve maps source-time envelopes to output duration and playbac
   const resumed = buildAudioFadeCurve(item, 0.2, 65);
   assert.ok(resumed.values[0] > 0, "resuming inside a fade starts at the correct source-time gain");
   assert.equal(resumed.values[0], 1, "the sample after the fade-in reaches full gain");
-  assert.equal(resumed.durationSeconds, 0.35);
+  assert.ok(Math.abs(resumed.durationSeconds - 0.35) < 1e-9, "remaining output duration is derived from the source-time seek position");
 
   timeline.setPlaybackRate(item.id, 2);
   const fast = buildAudioFadeCurve(item, item.start, 65);
