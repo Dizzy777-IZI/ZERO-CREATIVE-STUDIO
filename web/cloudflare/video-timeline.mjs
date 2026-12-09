@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeCurve, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs";
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -64,33 +64,19 @@ function primeClipAudio(clip) {
 
 function scheduleClipAudio(clip, sourceTime = video.currentTime) {
   if (!clip || !gainNode || !audioContext || audioContext.state === "closed") return false;
-  const rate = Number.isFinite(clip.playbackRate) && clip.playbackRate > 0 ? clip.playbackRate : 1;
-  const volume = Number.isFinite(clip.volume) ? Math.min(1, Math.max(0, clip.volume)) : 1;
-  const fadeIn = Number.isFinite(clip.fadeIn) ? Math.max(0, clip.fadeIn) : 0;
-  const fadeOut = Number.isFinite(clip.fadeOut) ? Math.max(0, clip.fadeOut) : 0;
-  const currentTime = Math.min(clip.end, Math.max(clip.start, Number(sourceTime) || clip.start));
-  const remainingSource = Math.max(0, clip.end - currentTime);
-  const remainingOutput = remainingSource / rate;
+  const { values, durationSeconds, hasFade, volume } = buildAudioFadeCurve(clip, sourceTime);
   const now = audioContext.currentTime;
   const gain = gainNode.gain;
   gain.cancelScheduledValues(now);
-  if (remainingOutput <= 0) { gain.setValueAtTime(0, now); return true; }
-  if (fadeIn === 0 && fadeOut === 0) {
+  if (durationSeconds <= 0) { gain.setValueAtTime(0, now); return true; }
+  if (!hasFade) {
     if (volume === 0) gain.setValueAtTime(0, now);
     else gain.setTargetAtTime(volume, now, 0.02);
     return true;
   }
-  const values = new Float32Array(65);
-  for (let index = 0; index < values.length; index += 1) {
-    const sourceTime = currentTime + remainingSource * index / (values.length - 1);
-    let envelope = 1;
-    if (fadeIn > 0) envelope = Math.min(envelope, (sourceTime - clip.start) / fadeIn);
-    if (fadeOut > 0) envelope = Math.min(envelope, (clip.end - sourceTime) / fadeOut);
-    values[index] = volume * Math.min(1, Math.max(0, envelope));
-  }
   gain.setValueAtTime(values[0], now);
-  const curveStart = now + 0.001;
-  const curveDuration = remainingOutput - 0.001;
+  const curveStart = now + Math.min(0.001, durationSeconds / 2);
+  const curveDuration = durationSeconds - (curveStart - now);
   if (curveDuration > 0) gain.setValueCurveAtTime(values, curveStart, curveDuration);
   else gain.setValueAtTime(values[values.length - 1], now);
   return true;
