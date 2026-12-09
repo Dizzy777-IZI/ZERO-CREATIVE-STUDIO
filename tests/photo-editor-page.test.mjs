@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -389,7 +389,7 @@ test("photo editor rejects invalid custom crop dimensions without corrupting the
 });
 
 test("photo editor includes non-destructive adjustments and guarded PNG export", () => {
-  for (const control of ["brightness", "contrast", "saturation", "undo", "redo", "rotate", "flipHorizontal", "flipVertical", "reset", "download"]) {
+  for (const control of ["brightness", "contrast", "saturation", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "download"]) {
     assert.match(html, new RegExp('id="' + control + '"'));
   }
   assert.match(html, /\.toBlob/);
@@ -458,9 +458,30 @@ test("photo editor keeps adjustment controls enabled when Canvas filters are sup
   assert.equal(getDrawCalls(), 1, "supported local preview renders once");
 });
 
+test("photo editor rotates left and right in 90-degree steps with undo and redo", () => {
+  const { elements, rotations } = runEditorWithCanvasFilter(true);
+  elements.rotateLeft.listeners.click();
+  assert.equal(elements.preview.width, 3, "counterclockwise rotation swaps preview width");
+  assert.equal(elements.preview.height, 4, "counterclockwise rotation swaps preview height");
+  assert.ok(Math.abs(rotations.at(-1) - 3 * Math.PI / 2) < 1e-10,
+    "rotate-left applies a 270-degree canvas rotation, equivalent to -90 degrees");
+  assert.match(elements.status.textContent, /ke kiri/);
+  elements.undo.listeners.click();
+  assert.equal(elements.preview.width, 4, "undo restores the original orientation");
+  assert.equal(elements.preview.height, 3);
+  elements.redo.listeners.click();
+  assert.equal(elements.preview.width, 3, "redo restores the counterclockwise orientation");
+  assert.equal(elements.preview.height, 4);
+  elements.rotateRight.listeners.click();
+  assert.equal(elements.preview.width, 4, "a clockwise step returns the image to its original orientation");
+  assert.equal(elements.preview.height, 3);
+  assert.ok(Math.abs(rotations.at(-1)) < 1e-10, "the combined left/right steps normalize to zero degrees");
+  assert.match(elements.status.textContent, /ke kanan/);
+});
+
 test("photo export always uses the edited frame while original comparison is active", () => {
   const { elements, exportCalls } = runEditorWithCanvasFilter(true);
-  elements.rotate.listeners.click();
+  elements.rotateRight.listeners.click();
   elements.compareOriginal.listeners.click();
   assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "true");
   elements.download.listeners.click();
@@ -473,7 +494,7 @@ test("photo editor toggles between original and edited previews accessibly", () 
   const { elements, context, getDrawCalls } = runEditorWithCanvasFilter(true);
   assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false");
 
-  elements.rotate.listeners.click();
+  elements.rotateRight.listeners.click();
   assert.equal(elements.preview.width, 3);
   assert.equal(elements.preview.height, 4);
   elements.compareOriginal.listeners.click();
@@ -559,7 +580,7 @@ test("photo editor history supports undo, redo, reset, and keyboard shortcuts", 
   elements.contrast.listeners.change();
   assert.equal(elements.redo.disabled, true, "a new edit after undo discards the redo branch");
 
-  elements.rotate.listeners.click();
+  elements.rotateRight.listeners.click();
   assert.equal(elements.preview.width, 3);
   assert.equal(elements.preview.height, 4);
 
