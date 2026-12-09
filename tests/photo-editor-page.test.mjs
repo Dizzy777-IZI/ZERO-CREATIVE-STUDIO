@@ -438,7 +438,7 @@ test("photo editor inline script parses and reports preview failures", () => {
 
 test("photo editor disables Canvas-filter controls when the browser lacks support", () => {
   const { elements, context, getDrawCalls } = runEditorWithCanvasFilter(false);
-  for (const control of ["brightness", "contrast", "saturation", "warmth"]) {
+  for (const control of ["brightness", "contrast", "saturation", "hue", "warmth"]) {
     assert.equal(elements[control].disabled, true, control + " must be disabled without Canvas filters");
   }
   assert.equal(elements.filterSupport.hidden, false, "compatibility notice must be visible");
@@ -450,11 +450,11 @@ test("photo editor disables Canvas-filter controls when the browser lacks suppor
 
 test("photo editor keeps adjustment controls enabled when Canvas filters are supported", () => {
   const { elements, context, getDrawCalls } = runEditorWithCanvasFilter(true);
-  for (const control of ["brightness", "contrast", "saturation", "warmth"]) {
+  for (const control of ["brightness", "contrast", "saturation", "hue", "warmth"]) {
     assert.equal(elements[control].disabled, false, control + " should remain available");
   }
   assert.equal(elements.filterSupport.hidden, true, "compatibility notice stays hidden");
-  assert.equal(context.filter, "brightness(100%) contrast(100%) saturate(100%) sepia(0%)");
+  assert.equal(context.filter, "brightness(100%) contrast(100%) saturate(100%) hue-rotate(0deg) sepia(0%)");
   assert.equal(getDrawCalls(), 1, "supported local preview renders once");
 });
 
@@ -489,7 +489,7 @@ test("photo editor toggles between original and edited previews accessibly", () 
   assert.equal(elements.preview.width, 3, "returning to edited view restores the rotated width");
   assert.equal(elements.preview.height, 4, "returning to edited view restores the rotated height");
   assert.equal(getDrawCalls(), 4, "second toggle restores the edited canvas");
-  assert.equal(context.filter, "brightness(100%) contrast(100%) saturate(100%) sepia(0%)");
+  assert.equal(context.filter, "brightness(100%) contrast(100%) saturate(100%) hue-rotate(0deg) sepia(0%)");
 
   elements.compareOriginal.listeners.click();
   elements.brightness.value = "125";
@@ -796,12 +796,12 @@ test("photo editor applies hue rotation to preview and full-resolution export wi
   assert.match(context.filter, /hue-rotate\(90deg\)/, "preview filter includes the selected hue rotation");
   elements.hue.listeners.change();
   elements.undo.listeners.click();
-  assert.equal(elements.hue.value, "0", "undo restores the neutral hue");
+  assert.equal(Number(elements.hue.value), 0, "undo restores the neutral hue");
   elements.redo.listeners.click();
-  assert.equal(elements.hue.value, "90", "redo restores the hue adjustment");
+  assert.equal(Number(elements.hue.value), 90, "redo restores the hue adjustment");
   elements.download.listeners.click();
   assert.match(createdExportCanvases.at(-1).getContext().filter, /hue-rotate\(90deg\)/,
     "full-resolution export uses the same hue filter as the preview");
   elements.reset.listeners.click();
-  assert.equal(elements.hue.value, "0", "reset returns hue to neutral");
+  assert.equal(Number(elements.hue.value), 0, "reset returns hue to neutral");
 });
