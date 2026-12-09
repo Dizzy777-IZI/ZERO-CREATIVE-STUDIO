@@ -1093,13 +1093,53 @@ try {
     "default WebM export must retain the source audio track");
   execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-xerror", "-i", audioIncludedPath,
     "-map", "0:a:0", "-f", "null", "-"], { stdio: "pipe" });
+  // Derive measurement offsets from the real ordered timeline. Fixed absolute
+  // offsets silently drift when earlier test clips or playback rates change.
+  function parseTimelineClipTiming(text) {
+    const match = String(text).match(/·\\s*([0-9]+(?:\\.[0-9]+)?)\\s*dtk\\s*·\\s*([0-9]+(?:\\.[0-9]+)?)×/);
+    assert.ok(match, "timeline row must expose duration and playback rate: " + text);
+    const duration = Number(match[1]), playbackRate = Number(match[2]);
+    assert.ok(Number.isFinite(duration) && duration > 0 && Number.isFinite(playbackRate) && playbackRate > 0);
+    return { duration, playbackRate, outputDuration: duration / playbackRate };
+  }
+  const audioClipTimings = await Promise.all([0, 1, 2].map(async index =>
+    parseTimelineClipTiming(await audioRows.nth(index).locator(".video-clip-select").textContent())
+  ));
+  const fadeClipStart = audioClipTimings.slice(0, 2).reduce((sum, item) => sum + item.outputDuration, 0);
+  const fadeClipTiming = audioClipTimings[2];
+  const fadeInSeconds = Number(await videoPage.locator("#fadeIn").inputValue());
+  const fadeOutSeconds = Number(await videoPage.locator("#fadeOut").inputValue());
+  const fadePlateauSeconds = fadeClipTiming.duration - fadeInSeconds - fadeOutSeconds;
+  assert.ok(fadePlateauSeconds > 0.06, "synthetic fade fixture must contain a measurable full-volume plateau");
+  const fadeHeadStart = fadeClipStart + fadeInSeconds * 0.1 / fadeClipTiming.playbackRate;
+  const fadeHeadDuration = Math.min(0.06, fadeInSeconds * 0.4 / fadeClipTiming.playbackRate);
+  const fadeMiddleDuration = Math.min(0.06, fadePlateauSeconds * 0.5 / fadeClipTiming.playbackRate);
+  const fadeMiddleStart = fadeClipStart +
+    (fadeInSeconds + fadePlateauSeconds / 2 - fadeMiddleDuration * fadeClipTiming.playbackRate / 2) /
+    fadeClipTiming.playbackRate;
+  const fadeTailStart = fadeClipStart +
+    (fadeClipTiming.duration - fadeOutSeconds * 0.6) / fadeClipTiming.playbackRate;
+  const fadeTailDuration = Math.min(0.06, fadeOutSeconds * 0.4 / fadeClipTiming.playbackRate);
+  const fadeClipOutputEnd = fadeClipStart + fadeClipTiming.outputDuration;
+  for (const [label, start, duration] of [
+    ["fade-in", fadeHeadStart, fadeHeadDuration],
+    ["middle", fadeMiddleStart, fadeMiddleDuration],
+    ["fade-out", fadeTailStart, fadeTailDuration]
+  ]) {
+    assert.ok(duration > 0 && start >= fadeClipStart && start + duration <= fadeClipOutputEnd + 1e-6,
+      label + " audio measurement must stay inside the selected clip: " + JSON.stringify({ start, duration, fadeClipStart, fadeClipOutputEnd }));
+  }
   // Sample well inside the muted segment, away from the gain ramp at its boundary.
   const mutedClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.45, 0.2);
   const audibleClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.75, 0.35);
-  const fadeHeadMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 1.02, 0.06);
-  const fadeMiddleMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 1.18, 0.12);
-  const fadeTailMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 1.41, 0.06);
-  console.log(JSON.stringify({ check: "video-per-clip-audio-volume-and-fades-export", mutedClipMeanDb, audibleClipMeanDb, fadeHeadMeanDb, fadeMiddleMeanDb, fadeTailMeanDb }));
+  const fadeHeadMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeHeadStart, fadeHeadDuration);
+  const fadeMiddleMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeMiddleStart, fadeMiddleDuration);
+  const fadeTailMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeTailStart, fadeTailDuration);
+  console.log(JSON.stringify({
+    check: "video-per-clip-audio-volume-and-fades-export",
+    mutedClipMeanDb, audibleClipMeanDb, fadeHeadMeanDb, fadeMiddleMeanDb, fadeTailMeanDb,
+    fadeMeasurementWindows: { fadeClipStart, fadeClipOutputEnd, fadeHeadStart, fadeHeadDuration, fadeMiddleStart, fadeMiddleDuration, fadeTailStart, fadeTailDuration }
+  }));
   assert.ok(mutedClipMeanDb < -55,
     "the 0% clip must render near-silence in its own timeline segment: " + mutedClipMeanDb + " dB");
   assert.ok(audibleClipMeanDb > -40,
