@@ -50,10 +50,13 @@ jobs:
                 grep -Fq 'const includeAudio = $("includeAudio").checked' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="jpegBackground"' /tmp/zero-editor.html &&
                 grep -Fq 'id="warmth"' /tmp/zero-editor.html &&
+                grep -Fq 'id="hue"' /tmp/zero-editor.html &&
                 grep -Fq 'targetContext.fillStyle=backgroundColor' /tmp/zero-editor.html &&
                 grep -Fq '.editor-field input[type=color]{display:block;width:100%;min-height:38px' /tmp/zero-studio.css &&
                 grep -Fq 'MAX_PREVIEW_EDGE=2048' /tmp/zero-editor.html &&
                 grep -Fq 'id="playbackRate"' /tmp/zero-video-editor.html &&
+                grep -Fq 'id="fadeIn"' /tmp/zero-video-editor.html &&
+                grep -Fq 'id="fadeOut"' /tmp/zero-video-editor.html &&
                 grep -Fq 'Kecepatan klip terpilih' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="timeline"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="clipList"' /tmp/zero-video-editor.html &&
@@ -64,6 +67,7 @@ jobs:
                 grep -Fq 'timeline.setPlaybackRate' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'clip.playbackRate' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gainNode.gain.setValueAtTime(0, now)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'gain.setValueCurveAtTime(values, now, remainingOutput)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gainNode.gain.setTargetAtTime(volume, now, 0.02)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'export class VideoTimeline' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'setVolume(id, volume)' /tmp/zero-video-timeline-core.mjs; then
@@ -220,7 +224,7 @@ jobs:
           target: google_apis_playstore
           arch: x86_64
           profile: pixel_6
-          cores: 4
+          cores: 2
           ram-size: 4096M
           heap-size: 512M
           emulator-boot-timeout: 300
