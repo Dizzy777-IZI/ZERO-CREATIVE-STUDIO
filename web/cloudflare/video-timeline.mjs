@@ -46,13 +46,13 @@ function applyClipVolume(clip) {
   } else video.volume = volume;
 }
 
-function scheduleClipAudio(clip) {
+function scheduleClipAudio(clip, sourceTime = video.currentTime) {
   if (!clip || !gainNode || !audioContext || audioContext.state === "closed") return false;
   const rate = Number.isFinite(clip.playbackRate) && clip.playbackRate > 0 ? clip.playbackRate : 1;
   const volume = Number.isFinite(clip.volume) ? Math.min(1, Math.max(0, clip.volume)) : 1;
   const fadeIn = Number.isFinite(clip.fadeIn) ? Math.max(0, clip.fadeIn) : 0;
   const fadeOut = Number.isFinite(clip.fadeOut) ? Math.max(0, clip.fadeOut) : 0;
-  const currentTime = Math.min(clip.end, Math.max(clip.start, Number(video.currentTime) || clip.start));
+  const currentTime = Math.min(clip.end, Math.max(clip.start, Number(sourceTime) || clip.start));
   const remainingSource = Math.max(0, clip.end - currentTime);
   const remainingOutput = remainingSource / rate;
   const now = audioContext.currentTime;
@@ -76,14 +76,20 @@ function scheduleClipAudio(clip) {
   return true;
 }
 
-function schedulePreviewAudio(clip) {
+function schedulePreviewAudio(clip, sourceTime = video.currentTime) {
   if (!clip || (!(clip.fadeIn > 0) && !(clip.fadeOut > 0))) return;
   try {
     const tracks = ensureAudioGraph();
     if (!tracks?.length) throw new Error("AudioContext tidak tersedia untuk fade audio.");
-    const resumed = audioContext.state === "suspended" ? audioContext.resume() : Promise.resolve();
-    resumed.then(() => {
-      if (!recording && selectedId === clip.id && !video.paused) scheduleClipAudio(clip);
+    if (audioContext.state === "running") {
+      scheduleClipAudio(clip, sourceTime);
+      return;
+    }
+    const now = audioContext.currentTime;
+    gainNode.gain.cancelScheduledValues(now);
+    gainNode.gain.setValueAtTime(0, now);
+    audioContext.resume().then(() => {
+      if (!recording && selectedId === clip.id && !video.paused) scheduleClipAudio(clip, video.currentTime);
     }).catch(error => say("Fade audio pratinjau tidak dapat dijalankan: " + error.message));
   } catch (error) {
     say("Fade audio membutuhkan Web Audio API: " + error.message);
@@ -521,11 +527,15 @@ video.addEventListener("play", () => {
   if (recording) return;
   const clip = selectedClip();
   if (!clip) { video.pause(); return; }
+  let sourceTime = video.currentTime;
   if (!playingTimeline) {
     playingTimeline = true;
-    if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
+    if (video.currentTime < clip.start || video.currentTime >= clip.end) {
+      video.currentTime = clip.start;
+      sourceTime = clip.start;
+    }
   }
-  schedulePreviewAudio(clip);
+  schedulePreviewAudio(clip, sourceTime);
 });
 $("setStartFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("start"));
 $("setEndFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("end"));
