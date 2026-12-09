@@ -20,6 +20,7 @@ let audioDestination = null;
 let gainNode = null;
 let exportStream = null;
 let activeRecorder = null;
+let activeExportClip = null;
 let frameRequest = 0;
 let sourceObjectUrls = new Set();
 
@@ -44,6 +45,21 @@ function applyClipVolume(clip) {
     else gainNode.gain.setTargetAtTime(volume, now, 0.02);
     video.volume = 1;
   } else video.volume = volume;
+}
+
+function primeClipAudio(clip) {
+  if (!clip || !gainNode || !audioContext || audioContext.state === "closed") return false;
+  const volume = Number.isFinite(clip.volume) ? Math.min(1, Math.max(0, clip.volume)) : 1;
+  const currentTime = Math.min(clip.end, Math.max(clip.start, Number(video.currentTime) || clip.start));
+  const elapsedSource = Math.max(0, currentTime - clip.start);
+  const remainingSource = Math.max(0, clip.end - currentTime);
+  let envelope = 1;
+  if ((clip.fadeIn ?? 0) > 0) envelope = Math.min(envelope, elapsedSource / clip.fadeIn);
+  if ((clip.fadeOut ?? 0) > 0) envelope = Math.min(envelope, remainingSource / clip.fadeOut);
+  const now = audioContext.currentTime;
+  gainNode.gain.cancelScheduledValues(now);
+  gainNode.gain.setValueAtTime(volume * Math.min(1, Math.max(0, envelope)), now);
+  return true;
 }
 
 function scheduleClipAudio(clip, sourceTime = video.currentTime) {
@@ -405,7 +421,8 @@ async function exportTimeline() {
       await waitForMetadata(clip);
       await seekVideo(clip.start);
       video.playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
-      if (includeAudio) scheduleClipAudio(clip);
+      activeExportClip = includeAudio ? clip : null;
+      if (includeAudio) primeClipAudio(clip);
       await video.play();
       await Promise.race([new Promise((resolve, reject) => {
         const timer = setTimeout(() => finish(new Error(`Render ${clip.name} timeout.`)), Math.max(30000, (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1) + 15000));
@@ -415,6 +432,7 @@ async function exportTimeline() {
         video.addEventListener("timeupdate", tick); video.addEventListener("ended", ended, { once: true }); video.addEventListener("error", failed, { once: true });
         tick();
       }), recorderFailure]);
+      activeExportClip = null;
       durationMs += (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1);
     }
     video.pause(); recorder.stop(); await stopped;
@@ -431,7 +449,7 @@ async function exportTimeline() {
   } finally {
     stopFramePump(); video.pause(); video.controls = true;
     if (exportStream) { exportStream.getTracks().forEach(track => { if (!audioTracks.includes(track)) track.stop(); }); exportStream = null; }
-    activeRecorder = null; setLocked(false);
+    activeRecorder = null; activeExportClip = null; setLocked(false);
     const clip = selectedClip(); if (clip) loadClip(clip, { time: clip.start });
   }
 }
@@ -528,7 +546,10 @@ $("playbackRate").addEventListener("change", () => {
 video.addEventListener("timeupdate", handleTimelineTime);
 video.addEventListener("ended", () => { if (playingTimeline && !recording) nextTimelineClip(); });
 video.addEventListener("play", () => {
-  if (recording) return;
+  if (recording) {
+    if (activeExportClip) scheduleClipAudio(activeExportClip, video.currentTime);
+    return;
+  }
   const clip = selectedClip();
   if (!clip) { video.pause(); return; }
   let sourceTime = video.currentTime;
