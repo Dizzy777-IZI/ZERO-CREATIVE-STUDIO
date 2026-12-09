@@ -208,6 +208,19 @@ if (!ready) {
   } catch (error) {
     console.error("Android diagnostics collection failed: " + error.message);
   }
+  try {
+    const hierarchy = readAndroidUiHierarchy();
+    console.error("ANDROID_UI_HIERARCHY\\n" + hierarchy.slice(0, 20000));
+  } catch (error) {
+    console.error("Android UI hierarchy capture failed: " + error.message);
+  }
+  try {
+    const screenshot = execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 16 * 1024 * 1024 });
+    writeFileSync("/tmp/zero-android-emulator.png", screenshot);
+    console.log("ANDROID_FAILURE_SCREENSHOT captured");
+  } catch (error) {
+    console.error("Android screenshot capture failed: " + error.message);
+  }
 }
 assert.ok(ready, "Chrome process must start and become the resumed foreground Android activity");
 const onboardingDismissed = await dismissChromeFirstRunUi();
