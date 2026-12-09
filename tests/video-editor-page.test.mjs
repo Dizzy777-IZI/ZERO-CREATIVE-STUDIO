@@ -41,7 +41,8 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Kecepatan klip terpilih/);
   assert.match(html, /Fade-in audio/);
   assert.match(html, /Fade-out audio/);
-  assert.match(editor, /gain\.setValueCurveAtTime\(values, now, remainingOutput\)/);
+  assert.match(editor, /gain\.setValueAtTime\(values\[0\], now\)/);
+  assert.match(editor, /gain\.setValueCurveAtTime\(values, curveStart, curveDuration\)/);
   assert.match(editor, /function schedulePreviewAudio\(clip, sourceTime = video\.currentTime\)/);
   assert.match(editor, /const includeAudio = \$\("includeAudio"\)\.checked/);
   assert.match(editor, /if \(includeAudio\) \{/);
@@ -380,6 +381,7 @@ test("per-clip audio fades validate, clamp on trim, split at the correct edge, a
   assert.deepEqual([split.second.fadeIn, split.second.fadeOut], [0, 0.5],
     "the second segment keeps only the outgoing fade");
   const snapshot = timeline.snapshot();
+  assert.deepEqual([snapshot[0].fadeIn, snapshot[0].fadeOut], [0.8, 0], "snapshot preserves the per-clip fade envelope");
   snapshot[0].fadeIn = 0;
   assert.equal(split.first.fadeIn, 0.8, "snapshot changes cannot mutate fade settings");
   for (const values of [[-0.01, 0], [0, -0.01], [10.01, 0], [0, 10.01], [NaN, 0], [0, Infinity], [0.6, 1]]) {
