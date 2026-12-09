@@ -50,10 +50,11 @@
 <div id="controls" hidden>
 <div class="editor-section">
 <h3>Warna</h3>
-<p class="editor-hint" id="filterSupport" hidden>Browser ini tidak mendukung filter Canvas 2D. Koreksi kecerahan, kontras, saturasi, dan kehangatan dinonaktifkan agar perubahan tidak diam-diam hilang saat ekspor. Rotasi, pembalikan, crop rasio, dan ekspor PNG tetap tersedia.</p>
+<p class="editor-hint" id="filterSupport" hidden>Browser ini tidak mendukung filter Canvas 2D. Koreksi kecerahan, kontras, saturasi, hue, dan kehangatan dinonaktifkan agar perubahan tidak diam-diam hilang saat ekspor. Rotasi, pembalikan, crop rasio, dan ekspor PNG tetap tersedia.</p>
 <div class="editor-field"><label for="brightness">Kecerahan <span class="editor-value" id="brightnessValue">100%</span></label><input id="brightness" type="range" min="0" max="200" value="100"></div>
 <div class="editor-field"><label for="contrast">Kontras <span class="editor-value" id="contrastValue">100%</span></label><input id="contrast" type="range" min="0" max="200" value="100"></div>
 <div class="editor-field"><label for="saturation">Saturasi <span class="editor-value" id="saturationValue">100%</span></label><input id="saturation" type="range" min="0" max="200" value="100"></div>
+<div class="editor-field"><label for="hue">Hue <span class="editor-value" id="hueValue">0°</span></label><input id="hue" type="range" min="-180" max="180" step="1" value="0"><p class="editor-hint">Geser rona warna hingga 180°. Perubahan diterapkan pada pratinjau dan ekspor serta tersimpan di riwayat.</p></div>
 <div class="editor-field"><label for="warmth">Kehangatan <span class="editor-value" id="warmthValue">0%</span></label><input id="warmth" type="range" min="0" max="40" step="1" value="0"><p class="editor-hint">Tambahkan nuansa hangat secara bertahap. 0% mempertahankan warna asli; efek masuk ke pratinjau, ekspor, dan riwayat.</p></div>
 </div>
 <div class="editor-section">
@@ -92,7 +93,7 @@
 (() => {
   "use strict";
   const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000,MAX_EXPORT_PIXELS=40_000_000,MAX_PREVIEW_EDGE=2048;
-  const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation","warmth"],compareButton=document.getElementById("compareOriginal"),undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo"),cropPositionControls=document.getElementById("cropPositionControls"),cropXInput=document.getElementById("cropX"),cropYInput=document.getElementById("cropY"),cropXValue=document.getElementById("cropXValue"),cropYValue=document.getElementById("cropYValue");
+  const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation","hue","warmth"],compareButton=document.getElementById("compareOriginal"),undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo"),cropPositionControls=document.getElementById("cropPositionControls"),cropXInput=document.getElementById("cropX"),cropYInput=document.getElementById("cropY"),cropXValue=document.getElementById("cropXValue"),cropYValue=document.getElementById("cropYValue");
   const HISTORY_LIMIT=40;
   let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,straightenAngle=0,flipX=false,flipY=false,cropRatio="original",cropMode="original",customCropWidth=1,customCropHeight=1,cropX=50,cropY=50,loadSequence=0,editHistory=[],historyIndex=-1,renderedGeometry=null;
   const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
@@ -102,8 +103,8 @@
   function announce(message){status.textContent=message}
   function releaseImage(image){if(!image)return;image.onload=null;image.onerror=null;if(typeof image.close==="function"){try{image.close()}catch{}}else{try{image.removeAttribute("src")}catch{try{image.src=""}catch{}}}}
   function releaseSource(){if(sourceImage){releaseImage(sourceImage);sourceImage=null}if(pendingImage){releaseImage(pendingImage);pendingImage=null}if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
-  function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),warmth:Number(document.getElementById("warmth").value),vignette:Number(document.getElementById("vignette").value),rotation,straightenAngle,flipX,flipY,cropRatio,cropMode,customCropWidth,customCropHeight,cropX,cropY}}
-  function sameEditState(a,b){return a&&b&&a.brightness===b.brightness&&a.contrast===b.contrast&&a.saturation===b.saturation&&a.warmth===b.warmth&&a.vignette===b.vignette&&a.rotation===b.rotation&&a.straightenAngle===b.straightenAngle&&a.flipX===b.flipX&&a.flipY===b.flipY&&a.cropRatio===b.cropRatio&&a.cropMode===b.cropMode&&a.customCropWidth===b.customCropWidth&&a.customCropHeight===b.customCropHeight&&a.cropX===b.cropX&&a.cropY===b.cropY}
+  function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),hue:Number(document.getElementById("hue").value),warmth:Number(document.getElementById("warmth").value),vignette:Number(document.getElementById("vignette").value),rotation,straightenAngle,flipX,flipY,cropRatio,cropMode,customCropWidth,customCropHeight,cropX,cropY}}
+  function sameEditState(a,b){return a&&b&&a.brightness===b.brightness&&a.contrast===b.contrast&&a.saturation===b.saturation&&a.hue===b.hue&&a.warmth===b.warmth&&a.vignette===b.vignette&&a.rotation===b.rotation&&a.straightenAngle===b.straightenAngle&&a.flipX===b.flipX&&a.flipY===b.flipY&&a.cropRatio===b.cropRatio&&a.cropMode===b.cropMode&&a.customCropWidth===b.customCropWidth&&a.customCropHeight===b.customCropHeight&&a.cropX===b.cropX&&a.cropY===b.cropY}
   function syncHistoryButtons(){undoButton.disabled=!sourceImage||historyIndex<=0;redoButton.disabled=!sourceImage||historyIndex<0||historyIndex>=editHistory.length-1}
   function recordHistory(){
     const next=currentEditState();
@@ -151,7 +152,7 @@
       targetContext.scale(scaleX,scaleY);
       targetContext.rotate((rotation+straightenAngle)*Math.PI/180);
       targetContext.scale(flipX?-1:1,flipY?-1:1);
-      if(supportsCanvasFilter)targetContext.filter=sliders.map(name=>(name==="saturation"?"saturate":name==="warmth"?"sepia":name)+"("+document.getElementById(name).value+"%)").join(" ");
+      if(supportsCanvasFilter)targetContext.filter=sliders.map(name=>(name==="saturation"?"saturate":name==="warmth"?"sepia":name==="hue"?"hue-rotate":name)+"("+document.getElementById(name).value+(name==="hue"?"deg":"%")+")").join(" ");
       targetContext.drawImage(sourceImage,-geometry.width/2,-geometry.height/2,geometry.width,geometry.height);
     }finally{targetContext.restore()}
     const vignetteAmount=Math.min(100,Math.max(0,Number(document.getElementById("vignette").value)||0));
@@ -183,7 +184,7 @@
       const previewWidth=Math.max(1,Math.round(geometry.outputWidth*scale)),previewHeight=Math.max(1,Math.round(geometry.outputHeight*scale));
       drawEditedImage(canvas,ctx,geometry,previewWidth,previewHeight);
       renderedGeometry=geometry;syncCropPositionControls(geometry);
-      sliders.forEach(name=>{document.getElementById(name+"Value").textContent=document.getElementById(name).value+"%"});
+      sliders.forEach(name=>{document.getElementById(name+"Value").textContent=document.getElementById(name).value+(name==="hue"?"°":"%")});
       document.getElementById("vignetteValue").textContent=document.getElementById("vignette").value+"%";
       document.getElementById("canvasDimensions").textContent=geometry.outputWidth+" × "+geometry.outputHeight+" px";
       updateExportDimensions();
@@ -206,7 +207,7 @@
         releaseImage(image);if(pendingImage===image)pendingImage=null;URL.revokeObjectURL(url);sourceUrl=null;fileInput.value="";
         announce("Resolusi foto tidak valid atau terlalu besar (maksimal 40 megapiksel).");return;
       }
-      sourceImage=image;rotation=0;straightenAngle=0;document.getElementById("straightenAngle").value="0";document.getElementById("straightenAngleValue").textContent="0°";flipX=false;flipY=false;cropRatio="original";cropMode="original";customCropWidth=1;customCropHeight=1;cropX=50;cropY=50;document.getElementById("cropRatio").value="original";document.getElementById("customCropWidth").value="1";document.getElementById("customCropHeight").value="1";document.getElementById("customCropSummary").textContent="1:1";cropXInput.value="50";cropYInput.value="50";sliders.forEach(name=>{document.getElementById(name).value=name==="warmth"?0:100});document.getElementById("vignette").value="0";document.getElementById("vignetteValue").textContent="0%";
+      sourceImage=image;rotation=0;straightenAngle=0;document.getElementById("straightenAngle").value="0";document.getElementById("straightenAngleValue").textContent="0°";flipX=false;flipY=false;cropRatio="original";cropMode="original";customCropWidth=1;customCropHeight=1;cropX=50;cropY=50;document.getElementById("cropRatio").value="original";document.getElementById("customCropWidth").value="1";document.getElementById("customCropHeight").value="1";document.getElementById("customCropSummary").textContent="1:1";cropXInput.value="50";cropYInput.value="50";sliders.forEach(name=>{document.getElementById(name).value=name==="warmth"||name==="hue"?0:100});document.getElementById("vignette").value="0";document.getElementById("vignetteValue").textContent="0%";
       controls.hidden=false;resetHistory();if(render())announce(supportsCanvasFilter?"Foto berhasil dibuka secara lokal. Tidak ada upload ke server.":"Foto dibuka secara lokal. Browser tidak mendukung filter Canvas 2D; koreksi warna dinonaktifkan, tetapi rotasi dan ekspor tetap tersedia.");
     };
     image.onerror=()=>{
@@ -304,7 +305,7 @@
   document.getElementById("flipHorizontal").addEventListener("click",()=>{flipX=!flipX;if(render()){recordHistory();announce("Foto dibalik secara horizontal. Perubahan dapat dibatalkan.")}});
   document.getElementById("flipVertical").addEventListener("click",()=>{flipY=!flipY;if(render()){recordHistory();announce("Foto dibalik secara vertikal. Perubahan dapat dibatalkan.")}});
   document.getElementById("reset").addEventListener("click",()=>{
-    sliders.forEach(name=>{document.getElementById(name).value=name==="warmth"?0:100});document.getElementById("vignette").value="0";document.getElementById("vignetteValue").textContent="0%";rotation=0;straightenAngle=0;straightenInput.value="0";straightenValue.textContent="0°";flipX=false;flipY=false;cropRatio="original";cropMode="original";customCropWidth=1;customCropHeight=1;cropX=50;cropY=50;document.getElementById("cropRatio").value="original";document.getElementById("customCropWidth").value="1";document.getElementById("customCropHeight").value="1";document.getElementById("customCropSummary").textContent="1:1";cropXInput.value="50";cropYInput.value="50";
+    sliders.forEach(name=>{document.getElementById(name).value=name==="warmth"||name==="hue"?0:100});document.getElementById("vignette").value="0";document.getElementById("vignetteValue").textContent="0%";rotation=0;straightenAngle=0;straightenInput.value="0";straightenValue.textContent="0°";flipX=false;flipY=false;cropRatio="original";cropMode="original";customCropWidth=1;customCropHeight=1;cropX=50;cropY=50;document.getElementById("cropRatio").value="original";document.getElementById("customCropWidth").value="1";document.getElementById("customCropHeight").value="1";document.getElementById("customCropSummary").textContent="1:1";cropXInput.value="50";cropYInput.value="50";
     if(render()){recordHistory();announce("Pengaturan dikembalikan ke nilai awal.")}
   });
   undoButton.addEventListener("click",()=>{if(undo())announce("Perubahan terakhir dibatalkan.")});
