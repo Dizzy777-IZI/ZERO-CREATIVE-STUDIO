@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeCurve, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
+const browserQa = readFileSync(new URL("./browser-qa.mjs", import.meta.url), "utf8");
 
 function clip(name, duration = 4) {
   const file = { name };
@@ -367,6 +368,53 @@ test("export locks edits, releases capture resources, and never uploads media", 
   assert.match(editor, /requestAnimationFrame\(pump\)/);
   assert.match(editor, /URL\.revokeObjectURL\(url\)/);
   assert.doesNotMatch(editor, /\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/);
+});
+
+test("audio fade curve maps source-time envelopes to output duration and playback speed", () => {
+  const timeline = new VideoTimeline();
+  const item = timeline.add(clip("fade-curve.webm", 2));
+  timeline.trim(item.id, 0.05, 0.55);
+  timeline.setAudioFades(item.id, 0.15, 0.15);
+
+  const normal = buildAudioFadeCurve(item, item.start, 65);
+  assert.equal(normal.durationSeconds, 0.5);
+  assert.equal(normal.hasFade, true);
+  assert.equal(normal.values.length, 65);
+  assert.equal(normal.values[0], 0, "fade-in begins at silence");
+  assert.ok(normal.values[8] < normal.values[32], "fade-in rises toward the plateau");
+  assert.equal(normal.values[32], 1, "the middle of the clip reaches the selected volume");
+  assert.ok(normal.values[56] < normal.values[32], "fade-out descends before the clip ends");
+  assert.equal(normal.values.at(-1), 0, "fade-out ends at silence");
+
+  const resumed = buildAudioFadeCurve(item, 0.2, 65);
+  assert.ok(resumed.values[0] > 0, "resuming inside a fade starts at the correct source-time gain");
+  assert.equal(resumed.values[0], 1, "the sample after the fade-in reaches full gain");
+  assert.equal(resumed.durationSeconds, 0.35);
+
+  timeline.setPlaybackRate(item.id, 2);
+  const fast = buildAudioFadeCurve(item, item.start, 65);
+  assert.equal(fast.durationSeconds, 0.25, "playback speed scales output duration, not source fade positions");
+  assert.deepEqual([...fast.values], [...normal.values], "the same source-time envelope is preserved at a different playback speed");
+
+  timeline.setVolume(item.id, 0.4);
+  const quieter = buildAudioFadeCurve(item, item.start, 65);
+  assert.ok(Math.abs(quieter.values[32] - 0.4) < 1e-6, "per-clip volume multiplies the fade envelope");
+  assert.equal(buildAudioFadeCurve(item, item.end).durationSeconds, 0, "a completed clip produces no remaining output interval");
+  assert.ok([...buildAudioFadeCurve(item, item.end).values].every(value => value === 0));
+  assert.throws(() => buildAudioFadeCurve(item, item.start, 1), RangeError);
+  assert.throws(() => buildAudioFadeCurve({ ...item, fadeIn: 0.4, fadeOut: 0.2 }, item.start), RangeError,
+    "overlapping fades are rejected instead of producing an ambiguous envelope");
+});
+
+test("Chromium fade verification derives sample windows from actual timeline durations and playback rates", () => {
+  assert.match(browserQa, /function parseTimelineClipTiming\(/);
+  assert.match(browserQa, /fadeClipStart/);
+  assert.match(browserQa, /fadeHeadStart/);
+  assert.match(browserQa, /fadeMiddleStart/);
+  assert.match(browserQa, /fadeTailStart/);
+  assert.match(browserQa, /meanVolumeDb\(ffmpegPath, audioIncludedPath, fadeHeadStart, fadeHeadDuration\)/);
+  assert.doesNotMatch(browserQa, /meanVolumeDb\(ffmpegPath, audioIncludedPath, 1\.02, 0\.06\)/,
+    "audio regression checks must not use stale absolute timeline offsets");
 });
 
 test("per-clip audio fades validate, clamp on trim, split at the correct edge, and stay isolated", () => {
