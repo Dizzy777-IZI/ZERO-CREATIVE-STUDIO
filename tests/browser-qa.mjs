@@ -1096,7 +1096,7 @@ try {
   // Derive measurement offsets from the real ordered timeline. Fixed absolute
   // offsets silently drift when earlier test clips or playback rates change.
   function parseTimelineClipTiming(text) {
-    const match = String(text).match(/·\\s*([0-9]+(?:\\.[0-9]+)?)\\s*dtk\\s*·\\s*([0-9]+(?:\\.[0-9]+)?)×/);
+    const match = String(text).match(/·\s*([0-9]+(?:\.[0-9]+)?)\s*dtk\s*·\s*([0-9]+(?:\.[0-9]+)?)×/);
     assert.ok(match, "timeline row must expose duration and playback rate: " + text);
     const duration = Number(match[1]), playbackRate = Number(match[2]);
     assert.ok(Number.isFinite(duration) && duration > 0 && Number.isFinite(playbackRate) && playbackRate > 0);
