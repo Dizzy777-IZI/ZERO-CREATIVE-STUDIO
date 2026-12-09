@@ -110,3 +110,18 @@ test("README tool list uses real Markdown line breaks", () => {
   assert.equal(readme.includes("\\n- **Prompt Studio:**"), false);
   assert.match(readme, /Video Studio \(beta\):[^\n]*\n- \*\*Prompt Studio:/);
 });
+
+test("Router Preview smoke gates current Image hue and Video audio fade assets", () => {
+  for (const marker of [
+    'id="hue"',
+    'hue:Number(document.getElementById("hue").value)',
+    'hue-rotate',
+    'id="fadeIn"',
+    'id="fadeOut"',
+    'setAudioFades(id, fadeIn, fadeOut)',
+    'MAX_AUDIO_FADE_SECONDS',
+    'gain.setValueAtTime(values[0], now)',
+    'gain.setValueCurveAtTime(values, curveStart, curveDuration)',
+    'function schedulePreviewAudio(clip, sourceTime = video.currentTime)'
+  ]) assert.ok(routerWorkflow.includes(marker), "router Preview smoke must require " + marker);
+});
