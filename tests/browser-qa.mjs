@@ -240,6 +240,18 @@ try {
     assert.equal(await imagePage.locator("#vignette").inputValue(), "0", "undo restores the unvignetted image");
     await imagePage.locator("#redo").click();
     assert.equal(await imagePage.locator("#vignette").inputValue(), "80", "redo restores vignette strength");
+    const neutralHue = await imagePage.locator("#preview").evaluate(canvas => Array.from(canvas.getContext("2d").getImageData(1024, 768, 1, 1).data));
+    await imagePage.locator("#hue").evaluate(input => {
+      input.value = "90";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const rotatedHue = await imagePage.locator("#preview").evaluate(canvas => Array.from(canvas.getContext("2d").getImageData(1024, 768, 1, 1).data));
+    assert.notDeepEqual(rotatedHue.slice(0, 3), neutralHue.slice(0, 3), "hue rotation must change actual preview pixels");
+    await imagePage.locator("#undo").click();
+    assert.equal(await imagePage.locator("#hue").inputValue(), "0", "undo restores neutral hue");
+    await imagePage.locator("#redo").click();
+    assert.equal(await imagePage.locator("#hue").inputValue(), "90", "redo restores hue rotation");
     const neutralWarmth = await imagePage.locator("#preview").evaluate(canvas => Array.from(canvas.getContext("2d").getImageData(1024, 768, 1, 1).data));
     await imagePage.locator("#warmth").evaluate(input => {
       input.value = "40";
@@ -1051,6 +1063,18 @@ try {
     "each clip retains its own volume when selection changes");
   await audioRows.nth(2).locator(".video-clip-select").click();
   assert.equal(await videoPage.locator("#clipVolume").inputValue(), "100");
+  for (const [id, value] of [["fadeIn", "0.15"], ["fadeOut", "0.15"]]) {
+    await videoPage.locator("#" + id).evaluate((input, nextValue) => {
+      input.value = nextValue;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, value);
+    assert.equal(await videoPage.locator("#" + id).inputValue(), value, id + " must store its per-clip duration");
+  }
+  await audioRows.nth(1).locator(".video-clip-select").click();
+  assert.equal(await videoPage.locator("#fadeIn").inputValue(), "0", "new muted clip has no fade-in");
+  await audioRows.nth(2).locator(".video-clip-select").click();
+  assert.equal(await videoPage.locator("#fadeIn").inputValue(), "0.15", "fade settings remain isolated per clip");
   assert.equal(await videoPage.locator("#includeAudio").isChecked(), true, "audio is included by default");
   const audioDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
   await videoPage.locator("#export").click();
@@ -1058,6 +1082,8 @@ try {
     null, { timeout: 5000 });
   assert.equal(await videoPage.locator("#clipVolume").isDisabled(), true,
     "per-clip volume must lock while export is in progress");
+  assert.equal(await videoPage.locator("#fadeIn").isDisabled(), true, "fade controls must lock during export");
+  assert.equal(await videoPage.locator("#fadeOut").isDisabled(), true, "fade controls must lock during export");
   const [audioIncludedDownload] = await Promise.all([audioDownloadPromise]);
   const audioIncludedPath = await audioIncludedDownload.path();
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
@@ -1069,11 +1095,18 @@ try {
   // Sample well inside the muted segment, away from the gain ramp at its boundary.
   const mutedClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.45, 0.2);
   const audibleClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.75, 0.35);
-  console.log(JSON.stringify({ check: "video-per-clip-audio-volume-export", mutedClipMeanDb, audibleClipMeanDb }));
+  const fadeHeadMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 1.02, 0.06);
+  const fadeMiddleMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 1.18, 0.12);
+  const fadeTailMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 1.41, 0.06);
+  console.log(JSON.stringify({ check: "video-per-clip-audio-volume-and-fades-export", mutedClipMeanDb, audibleClipMeanDb, fadeHeadMeanDb, fadeMiddleMeanDb, fadeTailMeanDb }));
   assert.ok(mutedClipMeanDb < -55,
     "the 0% clip must render near-silence in its own timeline segment: " + mutedClipMeanDb + " dB");
   assert.ok(audibleClipMeanDb > -40,
     "the 100% clip must retain audible source audio in its own segment: " + audibleClipMeanDb + " dB");
+  assert.ok(fadeHeadMeanDb < fadeMiddleMeanDb - 6,
+    "fade-in must reduce the first part of the clip by at least 6 dB: " + fadeHeadMeanDb + " vs " + fadeMiddleMeanDb);
+  assert.ok(fadeTailMeanDb < fadeMiddleMeanDb - 6,
+    "fade-out must reduce the final part of the clip by at least 6 dB: " + fadeTailMeanDb + " vs " + fadeMiddleMeanDb);
   await videoPage.waitForFunction(() => !document.querySelector("#includeAudio")?.disabled);
   await videoPage.locator("#includeAudio").uncheck();
   assert.equal(await videoPage.locator("#includeAudio").isChecked(), false);
