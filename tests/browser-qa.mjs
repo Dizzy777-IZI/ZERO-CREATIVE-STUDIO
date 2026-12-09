@@ -1075,6 +1075,7 @@ try {
   assert.equal(await videoPage.locator("#fadeIn").inputValue(), "0", "new muted clip has no fade-in");
   await audioRows.nth(2).locator(".video-clip-select").click();
   assert.equal(await videoPage.locator("#fadeIn").inputValue(), "0.15", "fade settings remain isolated per clip");
+  assert.match(await audioRows.nth(2).textContent(), /Fade 0\.15\/0\.15 s/, "timeline row must retain both per-clip fade values");
   assert.equal(await videoPage.locator("#includeAudio").isChecked(), true, "audio is included by default");
   const audioDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
   await videoPage.locator("#export").click();
