@@ -41,6 +41,9 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Kecepatan klip terpilih/);
   assert.match(html, /Fade-in audio/);
   assert.match(html, /Fade-out audio/);
+  assert.match(editor, /function primeClipAudio\(clip\)/);
+  assert.match(editor, /activeExportClip = includeAudio \? clip : null/);
+  assert.match(editor, /if \(activeExportClip\) scheduleClipAudio\(activeExportClip, video\.currentTime\)/);
   assert.match(editor, /gain\.setValueAtTime\(values\[0\], now\)/);
   assert.match(editor, /gain\.setValueCurveAtTime\(values, curveStart, curveDuration\)/);
   assert.match(editor, /function schedulePreviewAudio\(clip, sourceTime = video\.currentTime\)/);
