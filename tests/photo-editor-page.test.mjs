@@ -720,6 +720,24 @@ test("photo editor exports PNG, JPEG with opaque background, and WebP at selecte
   assert.equal(exportCalls.at(-1).type, "image/webp");
   assert.equal(exportCalls.at(-1).quality, 0.82);
   assert.match(downloads.at(-1).download, /\.webp$/);
+
+  elements.exportQuality.value = "50";
+  elements.exportQuality.listeners.input();
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).quality, 0.5, "the minimum lossy quality maps to 0.5 encoder quality");
+
+  elements.exportQuality.value = "100";
+  elements.exportQuality.listeners.input();
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).quality, 1, "the maximum lossy quality maps to lossless-quality encoder input");
+
+  elements.exportQuality.value = "20";
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).quality, 0.5, "out-of-range values are clamped to the supported minimum");
+
+  elements.exportQuality.value = "120";
+  elements.download.listeners.click();
+  assert.equal(exportCalls.at(-1).quality, 1, "out-of-range values are clamped to the supported maximum");
 });
 
 test("photo export falls back to the actual PNG MIME when the requested encoder returns no type", () => {
