@@ -588,6 +588,15 @@ $("playbackRate").addEventListener("change", () => {
 video.addEventListener("timeupdate", handleTimelineTime);
 video.addEventListener("ended", () => { if (playingTimeline && !recording) nextTimelineClip(); });
 video.addEventListener("play", () => {
+  if (recording) return;
+  const clip = selectedClip();
+  if (!clip) { video.pause(); return; }
+  if (!playingTimeline) {
+    playingTimeline = true;
+    if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
+  }
+});
+video.addEventListener("playing", () => {
   if (recording) {
     if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
       scheduleClipAudio(activeExportClip, activeExportClip.start);
@@ -595,11 +604,6 @@ video.addEventListener("play", () => {
     return;
   }
   const clip = selectedClip();
-  if (!clip) { video.pause(); return; }
-  if (!playingTimeline) {
-    playingTimeline = true;
-    if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
-  }
   if (clip && (clip.fadeIn > 0 || clip.fadeOut > 0)) scheduleAudioOnPresentedFrame(clip);
 });
 video.addEventListener("pause", cancelPendingAudioFrame);
