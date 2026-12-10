@@ -1146,9 +1146,10 @@ try {
   assert.deepEqual(recorderTransitions, ["start", "pause", "resume", "pause", "resume", "stop"],
     "MediaRecorder must start on the first playing event and pause/resume only across clip transitions");
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
-  const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "stream=codec_type,start_time,duration,time_base", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
+  const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration,time_base", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
   console.log(JSON.stringify({
     check: "video-export-audio-video-track-timing",
+    format: audioVideoTiming.format,
     streams: (audioVideoTiming.streams || []).map(stream => ({
       codecType: stream.codec_type, startTime: stream.start_time, duration: stream.duration, timeBase: stream.time_base
     }))
@@ -1170,8 +1171,23 @@ try {
   const audioClipTimings = await Promise.all([0, 1, 2].map(async index =>
     parseTimelineClipTiming(await audioRows.nth(index).locator(".video-clip-select").textContent())
   ));
-  const fadeClipStart = audioClipTimings.slice(0, 2).reduce((sum, item) => sum + item.outputDuration, 0);
+  const theoreticalFadeClipStart = audioClipTimings.slice(0, 2).reduce((sum, item) => sum + item.outputDuration, 0);
   const fadeClipTiming = audioClipTimings[2];
+  const [recorderStartEvent, firstPauseEvent, firstResumeEvent, secondPauseEvent, secondResumeEvent, recorderStopEvent] = schedulerTrace.recorderEvents;
+  const recorderPrefixSeconds = (
+    firstPauseEvent.performanceTime - recorderStartEvent.performanceTime +
+    secondPauseEvent.performanceTime - firstResumeEvent.performanceTime
+  ) / 1000;
+  const fadeClipDuration = (recorderStopEvent.performanceTime - secondResumeEvent.performanceTime) / 1000;
+  const recorderActiveDurationSeconds = recorderPrefixSeconds + fadeClipDuration;
+  const audioStreamStartTime = Number(audioVideoTiming.streams.find(stream => stream.codec_type === "audio")?.start_time || 0);
+  const videoStreamStartTime = Number(audioVideoTiming.streams.find(stream => stream.codec_type === "video")?.start_time || 0);
+  const audioTrackOffsetSeconds = audioStreamStartTime - videoStreamStartTime;
+  const fadeClipStart = recorderPrefixSeconds + audioTrackOffsetSeconds;
+  const formatDurationSeconds = Number(audioVideoTiming.format?.duration);
+  assert.ok(Number.isFinite(formatDurationSeconds) && Math.abs(formatDurationSeconds - recorderActiveDurationSeconds) < 0.08,
+    "WebM Duration metadata must match active recorder time, excluding paused transitions: " +
+    JSON.stringify({ formatDurationSeconds, recorderActiveDurationSeconds }));
   const fadeInSeconds = Number(await videoPage.locator("#fadeIn").inputValue());
   const fadeOutSeconds = Number(await videoPage.locator("#fadeOut").inputValue());
   const fadePlateauSeconds = fadeClipTiming.duration - fadeInSeconds - fadeOutSeconds;
@@ -1185,7 +1201,7 @@ try {
   const fadeTailStart = fadeClipStart +
     (fadeClipTiming.duration - fadeOutSeconds * 0.25) / fadeClipTiming.playbackRate;
   const fadeTailDuration = Math.min(0.04, fadeOutSeconds * 0.15 / fadeClipTiming.playbackRate);
-  const fadeClipOutputEnd = fadeClipStart + fadeClipTiming.outputDuration;
+  const fadeClipOutputEnd = fadeClipStart + fadeClipDuration;
   for (const [label, start, duration] of [
     ["fade-in", fadeHeadStart, fadeHeadDuration],
     ["middle", fadeMiddleStart, fadeMiddleDuration],
@@ -1203,7 +1219,7 @@ try {
   console.log(JSON.stringify({
     check: "video-per-clip-audio-volume-and-fades-export",
     mutedClipMeanDb, audibleClipMeanDb, fadeHeadMeanDb, fadeMiddleMeanDb, fadeTailMeanDb,
-    fadeMeasurementWindows: { fadeClipStart, fadeClipOutputEnd, fadeHeadStart, fadeHeadDuration, fadeMiddleStart, fadeMiddleDuration, fadeTailStart, fadeTailDuration }
+    fadeMeasurementWindows: { theoreticalFadeClipStart, fadeClipStart, fadeClipDuration, fadeClipOutputEnd, audioTrackOffsetSeconds, recorderActiveDurationSeconds, formatDurationSeconds, fadeHeadStart, fadeHeadDuration, fadeMiddleStart, fadeMiddleDuration, fadeTailStart, fadeTailDuration }
   }));
   assert.ok(mutedClipMeanDb < -55,
     "the 0% clip must render near-silence in its own timeline segment: " + mutedClipMeanDb + " dB");
