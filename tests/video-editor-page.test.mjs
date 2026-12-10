@@ -43,18 +43,19 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Fade-in audio/);
   assert.match(html, /Fade-out audio/);
   assert.match(editor, /function primeClipAudio\(clip\)/);
-  assert.match(editor, /await video\.play\(\);[\s\S]*?if \(includeAudio\) scheduleClipAudio\(clip, video\.currentTime\)/, "export must schedule the clip envelope after actual playback begins");
-  assert.doesNotMatch(editor.slice(editor.indexOf('video.addEventListener("playing"'), editor.indexOf('$("setStartFromPlayhead")')), /activeExportClip|scheduleClipAudio/, "export schedules its envelope once after play() resolves; preview schedules on playing");
-  assert.match(editor, /video\.addEventListener\("playing",/,
-    "audio fades must start when media is actually playing, not when play() is merely requested");
-  const playHandlerStart = editor.indexOf('video.addEventListener("play"');
-  const playingHandlerStart = editor.indexOf('video.addEventListener("playing"');
-  assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
-  assert.doesNotMatch(editor.slice(playHandlerStart, playingHandlerStart), /scheduleClipAudio|schedulePreviewAudio/,
-    "the early play event must not start an audio envelope before media playback begins");
+  assert.match(editor, /for \(const clip of clips\) \{\s*activeExportClip = clip;[\s\S]*?await video\.play\(\)/,
+    "export binds the clip before playback so the play event can schedule its own fade");
+  assert.match(editor, /video\.addEventListener\("play",[\s\S]*?scheduleAudioOnPresentedFrame\(clip\)/,
+    "the play event registers a one-shot callback that waits for a presented media frame");
+  assert.match(editor, /function scheduleAudioOnPresentedFrame\(clip\)/);
+  assert.match(editor, /video\.requestVideoFrameCallback\(\(_, metadata\) =>/);
+  assert.match(editor, /Number\.isFinite\(metadata\?\.mediaTime\) \? metadata\.mediaTime : video\.currentTime/);
+  assert.match(editor, /video\.addEventListener\("pause", cancelPendingAudioFrame\)/);
+  assert.doesNotMatch(editor, /if \(includeAudio\) scheduleClipAudio\(clip, video\.currentTime\)/,
+    "export must not overwrite frame-anchored automation with a stale post-play currentTime");
   assert.match(editor, /gain\.setValueAtTime\(points\[0\]\.gain, now\)/);
   assert.match(editor, /gain\.linearRampToValueAtTime\(point\.gain, at\)/);
-  assert.match(editor, /function schedulePreviewAudio\(clip, sourceTime = video\.currentTime\)/);
+  assert.match(editor, /function schedulePreviewAudio\(clip, sourceTime\)/);
   assert.match(editor, /const includeAudio = \$\("includeAudio"\)\.checked/);
   assert.match(editor, /if \(includeAudio\) \{/);
   assert.match(editor, /"includeAudio", "splitAtPlayhead"\]/, "audio option and split control must be locked during export");
@@ -350,7 +351,7 @@ test("per-clip volume uses native preview volume and a smoothed GainNode for pre
     "mixed Preview asset versions must not crash when an optional inspector control is absent");
   assert.match(editor, /if \(clipVolumeControl\) \{/,
     "volume event handlers must only bind when the inspector control exists");
-  assert.match(editor, /for \(const clip of clips\) \{\s*applyClipVolume\(clip\)/);
+  assert.match(editor, /for \(const clip of clips\) \{\s*activeExportClip = clip;\s*applyClipVolume\(clip\)/);
 });
 
 test("timeline snapshots are isolated and invalid reorder requests leave ordering untouched", () => {
