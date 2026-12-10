@@ -414,7 +414,7 @@ async function exportTimeline() {
   canvas.width = width - width % 2; canvas.height = height - height % 2;
   const context = canvas.getContext("2d", { alpha: false });
   if (!context) { say("Canvas ekspor tidak tersedia."); return; }
-  const videoStream = canvas.captureStream(30);
+
   const includeAudio = $("includeAudio").checked;
   let audioTracks = [];
   setLocked(true); video.controls = false; video.pause(); playingTimeline = false; transitionInProgress = false; playbackSequence++; loadingSequence++;
@@ -426,9 +426,18 @@ async function exportTimeline() {
       if (audioContext?.state === "suspended") await audioContext.resume();
     }
   } catch (error) {
-    videoStream.getTracks().forEach(track => track.stop());
     video.controls = true; setLocked(false); exportAudioEnabled = false; activeExportClip = null; cancelPendingAudioFrame();
     say(`Audio lokal tidak dapat disiapkan: ${error.message}`);
+    return;
+  }
+  let videoStream;
+  try {
+    // Start canvas capture only after the AudioContext clock is running so the
+    // independently sourced MediaStream tracks share the same export start.
+    videoStream = canvas.captureStream(30);
+  } catch (error) {
+    video.controls = true; setLocked(false); exportAudioEnabled = false; activeExportClip = null; cancelPendingAudioFrame();
+    say(`Stream video tidak dapat disiapkan: ${error.message}`);
     return;
   }
   for (const track of audioTracks) videoStream.addTrack(track);
@@ -599,7 +608,7 @@ video.addEventListener("play", () => {
 video.addEventListener("playing", () => {
   if (recording) {
     if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
-      scheduleClipAudio(activeExportClip, activeExportClip.start);
+      scheduleClipAudio(activeExportClip, video.currentTime);
     }
     return;
   }
