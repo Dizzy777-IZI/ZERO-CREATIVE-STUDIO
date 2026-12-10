@@ -54,8 +54,8 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
   assert.doesNotMatch(editor.slice(playHandlerStart, playingHandlerStart), /scheduleClipAudio|schedulePreviewAudio/,
     "the early play event must not start an audio envelope before media playback begins");
-  assert.match(editor, /gain\.setValueAtTime\(values\[0\], now\)/);
-  assert.match(editor, /gain\.setValueCurveAtTime\(values, curveStart, curveDuration\)/);
+  assert.match(editor, /gain\.setValueAtTime\(points\[0\]\.gain, now\)/);
+  assert.match(editor, /gain\.linearRampToValueAtTime\(point\.gain, at\)/);
   assert.match(editor, /function schedulePreviewAudio\(clip, sourceTime = video\.currentTime\)/);
   assert.match(editor, /const includeAudio = \$\("includeAudio"\)\.checked/);
   assert.match(editor, /if \(includeAudio\) \{/);
