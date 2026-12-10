@@ -407,6 +407,16 @@ test("preview fades use presented-frame timestamps and export fades use the exac
     "export must not overwrite its clip-start envelope after playback has advanced");
 });
 
+test("video export records only active clips and stops at presented-frame boundaries", () => {
+  assert.match(editor, /if \(activeRecorder\?\.state === "inactive"\) activeRecorder\.start\(250\)/);
+  assert.match(editor, /else if \(activeRecorder\?\.state === "paused"\) activeRecorder\.resume\(\)/);
+  assert.match(editor, /if \(clipIndex > 0 && recorder\.state === "recording"\) recorder\.pause\(\)/);
+  assert.match(editor, /video\.requestVideoFrameCallback\(checkFrame\)/);
+  assert.match(editor, /video\.cancelVideoFrameCallback\?\.\(videoFrameCallbackId\)/);
+  assert.match(editor, /else animationFrameId = requestAnimationFrame\(pollFrame\)/,
+    "older browsers retain a frame-by-frame export boundary fallback");
+});
+
 test("export aligns canvas capture after AudioContext resume and anchors fades to live media time", () => {
   const resumeIndex = editor.indexOf("await audioContext.resume()");
   const captureIndex = editor.indexOf("videoStream = canvas.captureStream(30)");
