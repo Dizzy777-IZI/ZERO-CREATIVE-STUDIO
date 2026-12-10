@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomationWindow, buildAudioFadeAutomation, buildAudioFadeCurve, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -515,19 +515,31 @@ test("audio fade curve maps source-time envelopes to output duration and playbac
     "overlapping fades are rejected instead of producing an ambiguous envelope");
 });
 
-test("frame-anchored export interpolation predicts the next gain from source-time delta", () => {
+test("export fade windows preserve exact fade boundaries across sparse presented-frame intervals", () => {
   const timeline = new VideoTimeline();
   const item = timeline.add(clip("frame-interpolation.webm", 2));
   timeline.trim(item.id, 0.05, 0.55);
   timeline.setAudioFades(item.id, 0.15, 0.15);
-  const current = buildAudioFadeAutomation(item, 0.46).points[0].gain;
-  const next = buildAudioFadeAutomation(item, 0.5267).points[0].gain;
-  assert.ok(current > next, "fade-out gain must decrease as mediaTime advances");
-  const outputInterval = (0.5267 - 0.46) / item.playbackRate;
-  assert.ok(Math.abs(outputInterval - 0.0667) < 1e-9,
-    "inter-frame ramp duration must follow the observed media-time delta");
-  const nearEnd = buildAudioFadeAutomation(item, 0.535).points[0].gain;
-  assert.ok(nearEnd < next, "the final presented frame must continue attenuating toward silence");
+  const window = buildAudioFadeAutomationWindow(item, 0.30, 0.54);
+  assert.ok(Math.abs(window.durationSeconds - 0.24) < 1e-9,
+    "the automation window must span the full observed media-time delta");
+  assert.deepEqual(window.points.map(point => ({
+    timeSeconds: Number(point.timeSeconds.toFixed(6)),
+    gain: Number(point.gain.toFixed(6))
+  })), [
+    { timeSeconds: 0, gain: 1 },
+    { timeSeconds: 0.1, gain: 1 },
+    { timeSeconds: 0.24, gain: 0.066667 }
+  ], "a sparse frame interval must preserve the fade-out start boundary and interpolate its endpoint");
+  const acrossEnd = buildAudioFadeAutomationWindow(item, 0.30, 0.55);
+  assert.deepEqual(acrossEnd.points.map(point => ({
+    timeSeconds: Number(point.timeSeconds.toFixed(6)),
+    gain: Number(point.gain.toFixed(6))
+  })), [
+    { timeSeconds: 0, gain: 1 },
+    { timeSeconds: 0.1, gain: 1 },
+    { timeSeconds: 0.25, gain: 0 }
+  ], "a frame interval reaching clip end must schedule the final silence point");
 });
 
 test("audio fade automation creates explicit source-clock ramps for fade-in and fade-out", () => {
