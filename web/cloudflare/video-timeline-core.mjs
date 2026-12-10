@@ -47,6 +47,36 @@ export function buildAudioFadeCurve(clip, sourceTime = clip?.start, sampleCount 
   };
 }
 
+export function buildAudioFadeAutomation(clip, sourceTime = clip?.start) {
+  const { sourceStart, playbackRate, volume } = buildAudioFadeCurve(clip, sourceTime, 2);
+  const points = [];
+  const addPoint = (timeSeconds, gain) => {
+    const point = { timeSeconds, gain };
+    const previous = points.at(-1);
+    if (previous && Math.abs(previous.timeSeconds - timeSeconds) < 1e-9) {
+      previous.gain = gain;
+    } else {
+      points.push(point);
+    }
+  };
+  const remaining = Math.max(0, clip.end - sourceStart);
+  let initialEnvelope = 1;
+  if (clip.fadeIn > 0) initialEnvelope = Math.min(initialEnvelope, (sourceStart - clip.start) / clip.fadeIn);
+  if (clip.fadeOut > 0) initialEnvelope = Math.min(initialEnvelope, remaining / clip.fadeOut);
+  addPoint(0, volume * Math.min(1, Math.max(0, initialEnvelope)));
+  if (clip.fadeIn > 0 && sourceStart < clip.start + clip.fadeIn) {
+    addPoint((clip.start + clip.fadeIn - sourceStart) / playbackRate, volume);
+  }
+  if (clip.fadeOut > 0) {
+    const fadeOutStart = clip.end - clip.fadeOut;
+    if (sourceStart < fadeOutStart) addPoint((fadeOutStart - sourceStart) / playbackRate, volume);
+    addPoint(remaining / playbackRate, 0);
+  } else if (remaining > 0) {
+    addPoint(remaining / playbackRate, volume);
+  }
+  return { points, durationSeconds: remaining / playbackRate, sourceStart, playbackRate, volume };
+}
+
 export function validateVideoFile(file, maxBytes = MAX_VIDEO_BYTES) {
   if (!file || typeof file !== "object") throw new TypeError("Pilih satu file video.");
   if (!ACCEPTED_VIDEO_TYPES.has(file.type)) throw new TypeError("Format tidak didukung. Pilih MP4, WebM, atau MOV.");
