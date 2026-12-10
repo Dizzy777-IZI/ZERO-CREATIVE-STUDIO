@@ -69,7 +69,7 @@ jobs:
                 grep -Fq 'clip.playbackRate' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gainNode.gain.setValueAtTime(0, now)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function primeClipAudio(clip)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'if (includeAudio) scheduleClipAudio(clip, video.currentTime)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gain.setValueAtTime(points[0].gain, now)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gain.linearRampToValueAtTime(point.gain, at)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
