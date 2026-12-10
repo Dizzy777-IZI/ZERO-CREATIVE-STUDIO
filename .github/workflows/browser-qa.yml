@@ -84,7 +84,7 @@ jobs:
                 grep -Fq 'function applyExportAudioAtMediaTime(clip, sourceTime)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'applyExportAudioAtMediaTime(activeExportClip, mediaTime)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'applyExportAudioAtMediaTime(activeExportClip, video.currentTime)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'gainNode.gain.setTargetAtTime(target, now, 0.005)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'gainNode.gain.linearRampToValueAtTime(nextTarget, now + outputInterval)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'activeRecorder.start(250)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'activeRecorderDurationMs' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'activeRecorder.resume()' /tmp/zero-video-timeline.mjs &&
