@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeCurve, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -44,7 +44,7 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Fade-out audio/);
   assert.match(editor, /function primeClipAudio\(clip\)/);
   assert.match(editor, /activeExportClip = includeAudio \? clip : null/);
-  assert.match(editor, /if \(activeExportClip\) scheduleClipAudio\(activeExportClip, video\.currentTime\)/);
+  assert.doesNotMatch(editor.slice(editor.indexOf('video.addEventListener("playing"'), editor.indexOf('$("setStartFromPlayhead")')), /activeExportClip|scheduleClipAudio/, "export schedules its envelope once after play() resolves; preview schedules on playing");
   assert.match(editor, /video\.addEventListener\("playing",/,
     "audio fades must start when media is actually playing, not when play() is merely requested");
   assert.match(editor, /await video\.play\(\);[\s\S]*?if \(includeAudio && activeExportClip === clip\) scheduleClipAudio\(clip, video\.currentTime\)/,
@@ -436,6 +436,32 @@ test("audio fade curve maps source-time envelopes to output duration and playbac
   assert.throws(() => buildAudioFadeCurve(item, item.start, 1), RangeError);
   assert.throws(() => buildAudioFadeCurve({ ...item, fadeIn: 0.4, fadeOut: 0.2 }, item.start), RangeError,
     "overlapping fades are rejected instead of producing an ambiguous envelope");
+});
+
+test("audio fade automation creates explicit source-clock ramps for fade-in and fade-out", () => {
+  const timeline = new VideoTimeline();
+  const item = timeline.add(clip("fade-automation.webm", 2));
+  timeline.trim(item.id, 0.05, 0.55);
+  timeline.setAudioFades(item.id, 0.15, 0.15);
+  const full = buildAudioFadeAutomation(item, item.start);
+  assert.deepEqual(full.points, [
+    { timeSeconds: 0, gain: 0 },
+    { timeSeconds: 0.15, gain: 1 },
+    { timeSeconds: 0.35, gain: 1 },
+    { timeSeconds: 0.5, gain: 0 }
+  ]);
+  const resumed = buildAudioFadeAutomation(item, 0.45);
+  assert.deepEqual(resumed.points, [
+    { timeSeconds: 0, gain: 2 / 3 },
+    { timeSeconds: 0.1, gain: 0 }
+  ], "resuming inside fade-out must ramp from the current attenuation to silence");
+  timeline.setPlaybackRate(item.id, 2);
+  const fast = buildAudioFadeAutomation(item, item.start);
+  assert.deepEqual(fast.points.map(point => point.timeSeconds), [0, 0.075, 0.175, 0.25],
+    "automation times follow playback-rate-adjusted output time");
+  timeline.setVolume(item.id, 0.4);
+  const quiet = buildAudioFadeAutomation(item, item.start);
+  assert.deepEqual(quiet.points.map(point => point.gain), [0, 0.4, 0.4, 0]);
 });
 
 test("Chromium fade verification derives sample windows from actual timeline durations and playback rates", () => {
