@@ -20,7 +20,6 @@ let audioDestination = null;
 let gainNode = null;
 let exportStream = null;
 let activeRecorder = null;
-let activeExportClip = null;
 let frameRequest = 0;
 let sourceObjectUrls = new Set();
 
@@ -407,7 +406,6 @@ async function exportTimeline() {
       await waitForMetadata(clip);
       await seekVideo(clip.start);
       video.playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
-      activeExportClip = includeAudio ? clip : null;
       if (includeAudio) primeClipAudio(clip);
       await video.play();
       // The play() promise resolves when playback has started. Anchor the export
@@ -421,7 +419,6 @@ async function exportTimeline() {
         video.addEventListener("timeupdate", tick); video.addEventListener("ended", ended, { once: true }); video.addEventListener("error", failed, { once: true });
         tick();
       }), recorderFailure]);
-      activeExportClip = null;
       durationMs += (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1);
     }
     video.pause(); recorder.stop(); await stopped;
@@ -438,7 +435,7 @@ async function exportTimeline() {
   } finally {
     stopFramePump(); video.pause(); video.controls = true;
     if (exportStream) { exportStream.getTracks().forEach(track => { if (!audioTracks.includes(track)) track.stop(); }); exportStream = null; }
-    activeRecorder = null; activeExportClip = null; setLocked(false);
+    activeRecorder = null; setLocked(false);
     const clip = selectedClip(); if (clip) loadClip(clip, { time: clip.start });
   }
 }
