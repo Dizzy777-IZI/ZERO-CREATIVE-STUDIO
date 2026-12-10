@@ -370,7 +370,7 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /timeline\.snapshot\(\)/, "export freezes the ordered edit decision before rendering");
   assert.match(editor, /function nextTimelineClip/);
   assert.match(editor, /video\.addEventListener\("play"/);
-  assert.match(editor, /video\.addEventListener\("playing"/);
+  assert.match(editor, /video\.addEventListener\("pause", cancelPendingAudioFrame\)/);
   assert.match(editor, /setTrimFromPlayhead/);
   assert.match(editor, /video\.currentTime >= clip\.end/);
   assert.match(editor, /await waitForMetadata\(clip\)[\s\S]*?await seekVideo\(clip\.start\)[\s\S]*?await video\.play\(\)/);
@@ -380,6 +380,18 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /drawImage\(video/);
   assert.match(editor, /gainNode\.connect\(audioDestination\)/);
   assert.match(editor, /Ekspor gagal dan berkas tidak dibuat/);
+});
+
+test("audio fades anchor to the first presented frame timestamp rather than stale play-event currentTime", () => {
+  assert.match(editor, /function scheduleAudioOnPresentedFrame\(clip\)/);
+  assert.match(editor, /video\.requestVideoFrameCallback\(\(_, metadata\) =>/);
+  assert.match(editor, /Number\.isFinite\(metadata\?\.mediaTime\) \? metadata\.mediaTime : video\.currentTime/);
+  assert.match(editor, /scheduleClipAudio\(clip, sourceTime\)/);
+  assert.match(editor, /const initialTime = video\.currentTime/);
+  assert.match(editor, /performance\.now\(\) \+ 500/);
+  assert.match(editor, /requestAnimationFrame\(poll\)/, "older browsers use a bounded currentTime-advance fallback");
+  assert.doesNotMatch(editor, /video\.addEventListener\("playing"[\s\S]*scheduleClipAudio/,
+    "fade automation must not start from the early event's potentially stale media clock");
 });
 
 test("audio export locks its option before asynchronous AudioContext resume", () => {
