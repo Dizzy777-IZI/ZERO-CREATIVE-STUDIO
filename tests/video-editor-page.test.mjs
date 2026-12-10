@@ -43,7 +43,9 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Fade-in audio/);
   assert.match(html, /Fade-out audio/);
   assert.match(editor, /function primeClipAudio\(clip\)/);
-  assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{\s*if \(clipIndex > 0 && recorder\.state === "recording"\) recorder\.pause\(\);[\s\S]*?await Promise\.race\(\[video\.play\(\), recorderFailure\]\)/,
+  assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{/);
+  assert.match(editor, /if \(clipIndex > 0 && recorder\.state === "recording"\) \{\s*recorder\.pause\(\);[\s\S]*?activeRecorderDurationMs \+= performance\.now\(\)/);
+  assert.match(editor, /await Promise\.race\(\[video\.play\(\), recorderFailure\]\)/,
     "export pauses between clips and begins/resumes recording on the actual playing event");
   assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, video\.currentTime\)/,
     "export schedules the exact clip-start envelope when media actually starts playing");
@@ -356,7 +358,7 @@ test("per-clip volume uses native preview volume and a smoothed GainNode for pre
     "mixed Preview asset versions must not crash when an optional inspector control is absent");
   assert.match(editor, /if \(clipVolumeControl\) \{/,
     "volume event handlers must only bind when the inspector control exists");
-  assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{\s*if \(clipIndex > 0 && recorder\.state === "recording"\) recorder\.pause\(\);[\s\S]*?activeExportClip = clip;\s*applyClipVolume\(clip\)/);
+  assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{[\s\S]*?activeExportClip = clip;\s*applyClipVolume\(clip\)/);
 });
 
 test("timeline snapshots are isolated and invalid reorder requests leave ordering untouched", () => {
@@ -416,9 +418,9 @@ test("WebM duration metadata uses active recorder time and excludes paused trans
 });
 
 test("video export records only active clips and stops at presented-frame boundaries", () => {
-  assert.match(editor, /if \(activeRecorder\?\.state === "inactive"\) activeRecorder\.start\(250\)/);
-  assert.match(editor, /else if \(activeRecorder\?\.state === "paused"\) activeRecorder\.resume\(\)/);
-  assert.match(editor, /if \(clipIndex > 0 && recorder\.state === "recording"\) recorder\.pause\(\)/);
+  assert.match(editor, /if \(activeRecorder\?\.state === "inactive"\) \{\s*activeRecorder\.start\(250\);[\s\S]*?activeRecorderSegmentStartedAt = performance\.now\(\);/);
+  assert.match(editor, /else if \(activeRecorder\?\.state === "paused"\) \{\s*activeRecorder\.resume\(\);[\s\S]*?activeRecorderSegmentStartedAt = performance\.now\(\);/);
+  assert.match(editor, /if \(clipIndex > 0 && recorder\.state === "recording"\) \{\s*recorder\.pause\(\);/);
   assert.match(editor, /video\.requestVideoFrameCallback\(checkFrame\)/);
   assert.match(editor, /video\.cancelVideoFrameCallback\?\.\(videoFrameCallbackId\)/);
   assert.match(editor, /else animationFrameId = requestAnimationFrame\(pollFrame\)/,
