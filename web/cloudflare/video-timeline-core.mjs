@@ -56,6 +56,14 @@ export function validateVideoFile(file, maxBytes = MAX_VIDEO_BYTES) {
   return true;
 }
 
+export function isLocalBlobUrl(value, expectedOrigin = globalThis.location?.origin) {
+  if (typeof value !== "string") return false;
+  let parsed;
+  try { parsed = new URL(value); } catch { return false; }
+  if (parsed.protocol !== "blob:" || parsed.origin === "null") return false;
+  return typeof expectedOrigin !== "string" || parsed.origin === expectedOrigin;
+}
+
 export function probeVideoMetadata(file, options = {}) {
   const {
     createObjectURL = value => URL.createObjectURL(value),
@@ -111,7 +119,7 @@ export function probeVideoMetadata(file, options = {}) {
 
     try {
       url = createObjectURL(file);
-      if (typeof url !== "string" || !url.startsWith("blob:")) throw new TypeError("Browser gagal membuat URL blob lokal untuk video.");
+      if (!isLocalBlobUrl(url, expectedOrigin)) throw new TypeError("Browser gagal membuat URL blob lokal dengan origin yang valid untuk video.");
       video = createVideo();
       if (!video || typeof video.addEventListener !== "function") {
         throw new TypeError("Elemen video tidak tersedia untuk membaca metadata.");
@@ -138,7 +146,7 @@ export class VideoTimeline {
   }
 
   add(clip) {
-    if (!clip || !clip.file || typeof clip.url !== "string" || !clip.url.startsWith("blob:") || !Number.isFinite(clip.duration) || clip.duration < 0.01) {
+    if (!clip || !clip.file || !isLocalBlobUrl(clip.url) || !Number.isFinite(clip.duration) || clip.duration < 0.01) {
       throw new TypeError("Klip harus memiliki file, URL lokal, dan durasi minimal 0,01 detik.");
     }
     const item = {
