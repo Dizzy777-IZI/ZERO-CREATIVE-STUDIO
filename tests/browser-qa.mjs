@@ -614,7 +614,16 @@ try {
       Object.defineProperty(recorderPrototype, "__zeroRecorderTracePatched", { value: true });
     }
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    const audioParamContexts = new WeakMap();
     if (AudioContextClass?.prototype) {
+      const originalCreateGain = AudioContextClass.prototype.createGain;
+      if (typeof originalCreateGain === "function") {
+        AudioContextClass.prototype.createGain = function (...args) {
+          const node = originalCreateGain.apply(this, args);
+          audioParamContexts.set(node.gain, this);
+          return node;
+        };
+      }
       for (const method of ["suspend", "resume"]) {
         const original = AudioContextClass.prototype[method];
         if (typeof original !== "function" || original.__zeroClockTracePatched) continue;
@@ -639,10 +648,15 @@ try {
         const original = AudioParam.prototype[method];
         if (typeof original !== "function") continue;
         AudioParam.prototype[method] = function(...args) {
+          const context = audioParamContexts.get(this);
+          const preview = document.querySelector("#preview");
           window.__zeroAudioParamTrace.push({
             method,
             args: args.map(value => typeof value === "number" ? Number(value.toFixed(5)) : String(value)),
             value: Number(this.value.toFixed(5)),
+            audioCurrentTime: context ? Number(context.currentTime.toFixed(5)) : null,
+            mediaTime: preview && Number.isFinite(preview.currentTime) ? Number(preview.currentTime.toFixed(5)) : null,
+            performanceTime: Number(performance.now().toFixed(2)),
             stack: String(new Error().stack || "").split("\\n").slice(1, 5)
           });
           return original.apply(this, args);
