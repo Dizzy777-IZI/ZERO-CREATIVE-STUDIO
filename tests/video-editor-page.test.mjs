@@ -151,6 +151,19 @@ test("local media URLs must be browser-generated blob URLs bound to the expected
   assert.equal(isLocalBlobUrl(null, "https://ziro.test"), false);
 });
 
+test("metadata probing rejects a blob URL from another origin before assigning video.src", async () => {
+  const revoked = [];
+  const video = fakeProbeVideo(2);
+  await assert.rejects(probeVideoMetadata({ name: "foreign.webm" }, {
+    createObjectURL: () => "blob:https://attacker.test/foreign",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => video,
+    expectedOrigin: "https://ziro.test"
+  }), /origin yang valid/);
+  assert.equal(video.src, "", "foreign-origin blob URLs must never reach the media element");
+  assert.deepEqual(revoked, ["blob:https://attacker.test/foreign"]);
+});
+
 test("video metadata probing resolves valid local metadata and releases the temporary probe element", async () => {
   const video = fakeProbeVideo(2.75);
   const revoked = [];
