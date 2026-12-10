@@ -20,6 +20,7 @@ let audioDestination = null;
 let gainNode = null;
 let exportStream = null;
 let activeRecorder = null;
+let activeRecorderFailure = null;
 let frameRequest = 0;
 let audioFrameRequestId = 0;
 let audioFrameRequestType = "";
@@ -466,22 +467,47 @@ async function exportTimeline() {
       failRecording(event.error || new Error("MediaRecorder gagal."));
       if (recorder.state !== "inactive") { try { recorder.stop(); } catch {} }
     };
-    recorder.start(250); frameRequest = requestAnimationFrame(pump);
-    for (const clip of clips) {
+    activeRecorderFailure = failRecording;
+    frameRequest = requestAnimationFrame(pump);
+    for (let clipIndex = 0; clipIndex < clips.length; clipIndex += 1) {
+      if (clipIndex > 0 && recorder.state === "recording") recorder.pause();
+      const clip = clips[clipIndex];
       activeExportClip = clip;
       applyClipVolume(clip);
       await waitForMetadata(clip);
       await seekVideo(clip.start);
       video.playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
       if (includeAudio) primeClipAudio(clip);
-      await video.play();
+      await Promise.race([video.play(), recorderFailure]);
+      if (recorder.state !== "recording") throw new Error("Perekam lokal tidak mulai saat video siap diputar.");
       await Promise.race([new Promise((resolve, reject) => {
+        let videoFrameCallbackId = 0;
+        let animationFrameId = 0;
+        const stopWatching = () => {
+          if (videoFrameCallbackId) video.cancelVideoFrameCallback?.(videoFrameCallbackId);
+          if (animationFrameId) cancelAnimationFrame(animationFrameId);
+          videoFrameCallbackId = 0; animationFrameId = 0;
+        };
         const timer = setTimeout(() => finish(new Error(`Render ${clip.name} timeout.`)), Math.max(30000, (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1) + 15000));
-        const finish = error => { clearTimeout(timer); video.removeEventListener("timeupdate", tick); video.removeEventListener("ended", ended); video.removeEventListener("error", failed); cancelPendingAudioFrame(); video.pause(); error ? reject(error) : resolve(); };
-        const tick = () => { if (video.currentTime >= clip.end - 0.015) finish(); };
+        const finish = error => {
+          clearTimeout(timer); stopWatching(); video.removeEventListener("ended", ended); video.removeEventListener("error", failed);
+          cancelPendingAudioFrame(); video.pause(); error ? reject(error) : resolve();
+        };
         const ended = () => finish(); const failed = () => finish(new Error(`Render ${clip.name} gagal.`));
-        video.addEventListener("timeupdate", tick); video.addEventListener("ended", ended, { once: true }); video.addEventListener("error", failed, { once: true });
-        tick();
+        const checkFrame = (_, metadata) => {
+          videoFrameCallbackId = 0;
+          const mediaTime = Number.isFinite(metadata?.mediaTime) ? metadata.mediaTime : video.currentTime;
+          if (mediaTime >= clip.end - 0.015) finish();
+          else videoFrameCallbackId = video.requestVideoFrameCallback(checkFrame);
+        };
+        const pollFrame = () => {
+          animationFrameId = 0;
+          if (video.currentTime >= clip.end - 0.015) finish();
+          else animationFrameId = requestAnimationFrame(pollFrame);
+        };
+        video.addEventListener("ended", ended, { once: true }); video.addEventListener("error", failed, { once: true });
+        if (typeof video.requestVideoFrameCallback === "function") videoFrameCallbackId = video.requestVideoFrameCallback(checkFrame);
+        else animationFrameId = requestAnimationFrame(pollFrame);
       }), recorderFailure]);
       activeExportClip = null;
       durationMs += (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1);
@@ -500,7 +526,7 @@ async function exportTimeline() {
   } finally {
     stopFramePump(); cancelPendingAudioFrame(); activeExportClip = null; exportAudioEnabled = false; video.pause(); video.controls = true;
     if (exportStream) { exportStream.getTracks().forEach(track => { if (!audioTracks.includes(track)) track.stop(); }); exportStream = null; }
-    activeRecorder = null; setLocked(false);
+    activeRecorder = null; activeRecorderFailure = null; setLocked(false);
     const clip = selectedClip(); if (clip) loadClip(clip, { time: clip.start });
   }
 }
@@ -607,6 +633,10 @@ video.addEventListener("play", () => {
 });
 video.addEventListener("playing", () => {
   if (recording) {
+    try {
+      if (activeRecorder?.state === "inactive") activeRecorder.start(250);
+      else if (activeRecorder?.state === "paused") activeRecorder.resume();
+    } catch (error) { activeRecorderFailure?.(error); }
     if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
       scheduleClipAudio(activeExportClip, video.currentTime);
     }
