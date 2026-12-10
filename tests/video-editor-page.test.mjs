@@ -43,8 +43,8 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Fade-in audio/);
   assert.match(html, /Fade-out audio/);
   assert.match(editor, /function primeClipAudio\(clip\)/);
-  assert.match(editor, /for \(const clip of clips\) \{\s*activeExportClip = clip;[\s\S]*?await video\.play\(\)/,
-    "export binds the clip before playback so the playing event can schedule its fade");
+  assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{\s*if \(clipIndex > 0 && recorder\.state === "recording"\) recorder\.pause\(\);[\s\S]*?await Promise\.race\(\[video\.play\(\), recorderFailure\]\)/,
+    "export pauses between clips and begins/resumes recording on the actual playing event");
   assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, video\.currentTime\)/,
     "export schedules the exact clip-start envelope when media actually starts playing");
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
