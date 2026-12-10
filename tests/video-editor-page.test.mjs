@@ -45,8 +45,8 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(editor, /function primeClipAudio\(clip\)/);
   assert.match(editor, /for \(const clip of clips\) \{\s*activeExportClip = clip;[\s\S]*?await video\.play\(\)/,
     "export binds the clip before playback so the play event can schedule its own fade");
-  assert.match(editor, /video\.addEventListener\("play",[\s\S]*?scheduleAudioOnPresentedFrame\(clip\)/,
-    "the play event registers a one-shot callback that waits for a presented media frame");
+  assert.match(editor, /video\.addEventListener\("play",[\s\S]*?scheduleClipAudio\(activeExportClip, activeExportClip\.start\)/,
+    "export schedules the exact clip-start envelope synchronously on play");
   assert.match(editor, /function scheduleAudioOnPresentedFrame\(clip\)/);
   assert.match(editor, /video\.requestVideoFrameCallback\(\(_, metadata\) =>/);
   assert.match(editor, /Number\.isFinite\(metadata\?\.mediaTime\) \? metadata\.mediaTime : video\.currentTime/);
@@ -383,7 +383,7 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /Ekspor gagal dan berkas tidak dibuat/);
 });
 
-test("audio fades anchor to the first presented frame timestamp rather than stale play-event currentTime", () => {
+test("preview fades use presented-frame timestamps and export fades use the exact clip start", () => {
   assert.match(editor, /function scheduleAudioOnPresentedFrame\(clip\)/);
   assert.match(editor, /video\.requestVideoFrameCallback\(\(_, metadata\) =>/);
   assert.match(editor, /Number\.isFinite\(metadata\?\.mediaTime\) \? metadata\.mediaTime : video\.currentTime/);
@@ -391,8 +391,10 @@ test("audio fades anchor to the first presented frame timestamp rather than stal
   assert.match(editor, /const initialTime = video\.currentTime/);
   assert.match(editor, /performance\.now\(\) \+ 500/);
   assert.match(editor, /requestAnimationFrame\(poll\)/, "older browsers use a bounded currentTime-advance fallback");
-  assert.doesNotMatch(editor, /video\.addEventListener\("playing"[\s\S]*scheduleClipAudio/,
-    "fade automation must not start from the early event's potentially stale media clock");
+  assert.doesNotMatch(editor, /video\.addEventListener\("playing"/,
+    "the media play state has one deterministic scheduling path");
+  assert.doesNotMatch(editor, /await video\.play\(\);[\s\S]{0,180}scheduleClipAudio\(clip, video\.currentTime\)/,
+    "export must not overwrite its clip-start envelope after playback has advanced");
 });
 
 test("audio export locks its option before asynchronous AudioContext resume", () => {
