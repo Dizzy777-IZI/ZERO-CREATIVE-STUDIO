@@ -450,7 +450,7 @@ test("audio fade automation creates explicit source-clock ramps for fade-in and 
   ]);
   const resumed = buildAudioFadeAutomation(item, 0.45);
   assert.deepEqual(resumed.points.map(point => ({ timeSeconds: Number(point.timeSeconds.toFixed(6)), gain: Number(point.gain.toFixed(6)) })), [
-    { timeSeconds: 0, gain: 2 / 3 },
+    { timeSeconds: 0, gain: 0.666667 },
     { timeSeconds: 0.1, gain: 0 }
   ], "resuming inside fade-out must ramp from the current attenuation to silence");
   timeline.setPlaybackRate(item.id, 2);
