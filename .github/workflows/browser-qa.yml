@@ -10,7 +10,7 @@ permissions:
 jobs:
   chromium-browser-qa:
     if: github.event_name != 'pull_request' || github.event.pull_request.number == 25
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       ZERO_PREVIEW_URL: https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev
@@ -97,7 +97,7 @@ jobs:
         run: node tests/browser-qa.mjs
   cross-browser-smoke:
     if: github.event_name != 'pull_request' || github.event.pull_request.number == 25
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -263,7 +263,7 @@ jobs:
 
   zap-baseline-dast:
     if: github.event_name != 'pull_request' || github.event.pull_request.number == 25
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
