@@ -50,6 +50,7 @@ jobs:
                 grep -Fq 'const includeAudio = $("includeAudio").checked' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="jpegBackground"' /tmp/zero-editor.html &&
                 grep -Fq 'id="warmth"' /tmp/zero-editor.html &&
+                grep -Fq 'tahan tombol Backslash untuk melihat foto asli' /tmp/zero-editor.html &&
                 grep -Fq 'id="hue"' /tmp/zero-editor.html &&
                 grep -Fq 'targetContext.fillStyle=backgroundColor' /tmp/zero-editor.html &&
                 grep -Fq '.editor-field input[type=color]{display:block;width:100%;min-height:38px' /tmp/zero-studio.css &&
@@ -71,6 +72,9 @@ jobs:
                 grep -Fq 'if (includeAudio) scheduleClipAudio(clip, video.currentTime)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gain.setValueAtTime(points[0].gain, now)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gain.linearRampToValueAtTime(point.gain, at)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'video.requestVideoFrameCallback' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'metadata?.mediaTime' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gainNode.gain.setTargetAtTime(volume, now, 0.02)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'export class VideoTimeline' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'setVolume(id, volume)' /tmp/zero-video-timeline-core.mjs; then
