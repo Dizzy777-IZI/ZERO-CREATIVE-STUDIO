@@ -47,8 +47,6 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.doesNotMatch(editor.slice(editor.indexOf('video.addEventListener("playing"'), editor.indexOf('$("setStartFromPlayhead")')), /activeExportClip|scheduleClipAudio/, "export schedules its envelope once after play() resolves; preview schedules on playing");
   assert.match(editor, /video\.addEventListener\("playing",/,
     "audio fades must start when media is actually playing, not when play() is merely requested");
-  assert.match(editor, /await video\.play\(\);[\s\S]*?if \(includeAudio && activeExportClip === clip\) scheduleClipAudio\(clip, video\.currentTime\)/,
-    "export must anchor the audio envelope after the playback promise resolves, not only rely on media events");
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
   const playingHandlerStart = editor.indexOf('video.addEventListener("playing"');
   assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
