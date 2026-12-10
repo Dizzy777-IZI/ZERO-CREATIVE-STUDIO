@@ -1121,18 +1121,11 @@ try {
   assert.equal(await videoPage.locator("#fadeIn").inputValue(), "0.15", "fade settings remain isolated per clip");
   assert.match(await audioRows.nth(2).textContent(), /Fade 0\.15\/0\.15 s/, "timeline row must retain both per-clip fade values");
   assert.equal(await videoPage.locator("#includeAudio").isChecked(), true, "audio is included by default");
-  await videoPage.evaluate(() => { window.__zeroAudioParamTrace = []; window.__zeroVideoEventTrace = []; window.__zeroRecorderTrace = [];
-    const recorderPrototype = MediaRecorder.prototype;
-    if (!recorderPrototype.__zeroTracePatched) {
-      for (const method of ["start", "pause", "resume"]) {
-        const original = recorderPrototype[method];
-        recorderPrototype[method] = function (...args) {
-          window.__zeroRecorderTrace.push({ method, state: this.state, performanceTime: performance.now() });
-          return original.apply(this, args);
-        };
-      }
-      Object.defineProperty(recorderPrototype, "__zeroTracePatched", { value: true });
-    } });
+  await videoPage.evaluate(() => {
+    window.__zeroAudioParamTrace = [];
+    window.__zeroVideoEventTrace = [];
+    window.__zeroRecorderTrace = [];
+  });
   const audioDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
   await videoPage.locator("#export").click();
   await videoPage.waitForFunction(() => document.querySelector("#clipVolume")?.disabled === true,
