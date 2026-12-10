@@ -75,6 +75,7 @@ jobs:
                 grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'video.requestVideoFrameCallback' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'metadata?.mediaTime' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'scheduleClipAudio(activeExportClip, activeExportClip.start)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gainNode.gain.setTargetAtTime(volume, now, 0.02)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'export class VideoTimeline' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'setVolume(id, volume)' /tmp/zero-video-timeline-core.mjs; then
