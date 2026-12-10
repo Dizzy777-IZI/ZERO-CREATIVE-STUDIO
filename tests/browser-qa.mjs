@@ -1170,7 +1170,7 @@ try {
   assert.deepEqual(recorderTransitions, ["start", "pause", "resume", "pause", "resume", "stop"],
     "MediaRecorder must start on the first playing event and pause/resume only across clip transitions");
   const frameAnchoredGainUpdates = schedulerTrace.audioParams.filter(event =>
-    event.method === "setTargetAtTime" && event.args[2] === 0.005);
+    event.method === "linearRampToValueAtTime");
   assert.ok(frameAnchoredGainUpdates.length >= 5,
     "export must update gain from multiple presented media frames: " + JSON.stringify(frameAnchoredGainUpdates));
   const audioContextTransitions = schedulerTrace.audioContextTransitions;
