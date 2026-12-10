@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeCurve, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeCurve, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -9,7 +9,7 @@ const browserQa = readFileSync(new URL("./browser-qa.mjs", import.meta.url), "ut
 
 function clip(name, duration = 4) {
   const file = { name };
-  return { file, name, url: `blob:${name}`, duration };
+  return { file, name, url: `blob:https://ziro.test/${encodeURIComponent(name)}`, duration };
 }
 
 function fakeProbeVideo(duration = 2) {
@@ -74,7 +74,7 @@ test("timeline rejects non-local or non-Blob media URLs before storing a clip", 
     assert.throws(() => timeline.add({ ...clip("unsafe.webm"), url }), TypeError, String(url));
   }
   assert.equal(timeline.clips.length, 0, "rejected sources must not mutate the timeline");
-  assert.equal(timeline.add(clip("local.webm")).url, "blob:local.webm");
+  assert.equal(timeline.add(clip("local.webm")).url, "blob:https://ziro.test/local.webm");
 });
 
 test("timeline adds clips in order and reports the sum of their trimmed durations", () => {
@@ -124,7 +124,7 @@ test("timeline supports reorder, remove, and replacement while preserving stable
   assert.deepEqual(timeline.snapshot().map(item => item.name), ["first.webm", "third.webm", "second.webm"]);
   assert.equal(timeline.move(first.id, -1), false);
   const { previous, replacement } = timeline.replace(third.id, clip("replacement.webm", 8));
-  assert.equal(previous.url, "blob:third.webm");
+  assert.equal(previous.url, "blob:https://ziro.test/third.webm");
   assert.equal(replacement.id, third.id);
   assert.deepEqual(timeline.snapshot().map(item => item.name), ["first.webm", "replacement.webm", "second.webm"]);
   assert.equal(timeline.remove(first.id).name, "first.webm");
@@ -142,12 +142,21 @@ test("trim boundaries reject empty, reversed, non-finite, and out-of-source rang
 });
 
 
+test("local media URLs must be browser-generated blob URLs bound to the expected origin", () => {
+  assert.equal(isLocalBlobUrl("blob:https://ziro.test/asset", "https://ziro.test"), true);
+  assert.equal(isLocalBlobUrl("blob:https://attacker.test/asset", "https://ziro.test"), false);
+  assert.equal(isLocalBlobUrl("blob:null/opaque", "https://ziro.test"), false);
+  assert.equal(isLocalBlobUrl("javascript:alert(1)", "https://ziro.test"), false);
+  assert.equal(isLocalBlobUrl("data:video/mp4;base64,AAAA", "https://ziro.test"), false);
+  assert.equal(isLocalBlobUrl(null, "https://ziro.test"), false);
+});
+
 test("video metadata probing resolves valid local metadata and releases the temporary probe element", async () => {
   const video = fakeProbeVideo(2.75);
   const revoked = [];
   const cleared = [];
   const pending = probeVideoMetadata({ name: "local.webm" }, {
-    createObjectURL: () => "blob:metadata-success",
+    createObjectURL: () => "blob:https://ziro.test/metadata-success",
     revokeObjectURL: url => revoked.push(url),
     createVideo: () => {
       queueMicrotask(() => video.dispatch("loadedmetadata"));
@@ -157,7 +166,7 @@ test("video metadata probing resolves valid local metadata and releases the temp
     clearTimeoutFn: timer => cleared.push(timer)
   });
   const result = await pending;
-  assert.deepEqual(result, { url: "blob:metadata-success", duration: 2.75 });
+  assert.deepEqual(result, { url: "blob:https://ziro.test/metadata-success", duration: 2.75 });
   assert.equal(video.preload, "metadata");
   assert.equal(video.muted, true);
   assert.equal(video.src, "", "the probe element must release its temporary source");
@@ -182,7 +191,7 @@ test("video metadata probing rejects media errors and revokes their local object
   const video = fakeProbeVideo(2);
   const revoked = [];
   const pending = probeVideoMetadata({ name: "unsupported.webm" }, {
-    createObjectURL: () => "blob:metadata-error",
+    createObjectURL: () => "blob:https://ziro.test/metadata-error",
     revokeObjectURL: url => revoked.push(url),
     createVideo: () => {
       queueMicrotask(() => video.dispatch("error"));
@@ -192,7 +201,7 @@ test("video metadata probing rejects media errors and revokes their local object
     clearTimeoutFn() {}
   });
   await assert.rejects(pending, /codec tidak didukung/);
-  assert.deepEqual(revoked, ["blob:metadata-error"]);
+  assert.deepEqual(revoked, ["blob:https://ziro.test/metadata-error"]);
   assert.equal(video.listenerCount("loadedmetadata"), 0);
   assert.equal(video.listenerCount("error"), 0);
 });
@@ -202,7 +211,7 @@ test("video metadata probing has a bounded timeout and ignores late events", asy
   const revoked = [];
   let timeoutCallback;
   const pending = probeVideoMetadata({ name: "stalled.webm" }, {
-    createObjectURL: () => "blob:metadata-timeout",
+    createObjectURL: () => "blob:https://ziro.test/metadata-timeout",
     revokeObjectURL: url => revoked.push(url),
     createVideo: () => video,
     timeoutMs: 250,
@@ -213,7 +222,7 @@ test("video metadata probing has a bounded timeout and ignores late events", asy
   timeoutCallback();
   await assert.rejects(pending, /Timeout saat membaca metadata video/);
   video.dispatch("loadedmetadata");
-  assert.deepEqual(revoked, ["blob:metadata-timeout"], "a late metadata event must not settle or revoke twice");
+  assert.deepEqual(revoked, ["blob:https://ziro.test/metadata-timeout"], "a late metadata event must not settle or revoke twice");
   assert.equal(video.listenerCount("loadedmetadata"), 0);
   assert.equal(video.listenerCount("error"), 0);
 });
@@ -222,7 +231,7 @@ test("video metadata probing rejects unusable durations and releases URLs when s
   const shortVideo = fakeProbeVideo(0.005);
   const revoked = [];
   const shortPending = probeVideoMetadata({ name: "too-short.webm" }, {
-    createObjectURL: () => "blob:short",
+    createObjectURL: () => "blob:https://ziro.test/short",
     revokeObjectURL: url => revoked.push(url),
     createVideo: () => {
       queueMicrotask(() => shortVideo.dispatch("loadedmetadata"));
@@ -233,13 +242,13 @@ test("video metadata probing rejects unusable durations and releases URLs when s
   });
   await assert.rejects(shortPending, /Durasi video minimal 0,01 detik/);
   await assert.rejects(probeVideoMetadata({ name: "broken.webm" }, {
-    createObjectURL: () => "blob:setup-failure",
+    createObjectURL: () => "blob:https://ziro.test/setup-failure",
     revokeObjectURL: url => revoked.push(url),
     createVideo: () => { throw new Error("video element unavailable"); },
     setTimeoutFn: () => 1,
     clearTimeoutFn() {}
   }), /video element unavailable/);
-  assert.deepEqual(revoked, ["blob:short", "blob:setup-failure"]);
+  assert.deepEqual(revoked, ["blob:https://ziro.test/short", "blob:https://ziro.test/setup-failure"]);
 });
 
 test("video import validates supported MIME types, non-empty content, and the 200 MB ceiling", () => {
