@@ -28,6 +28,7 @@ let audioFrameRequestId = 0;
 let audioFrameRequestType = "";
 let audioFrameSequence = 0;
 let activeExportClip = null;
+let lastExportAudioFrame = null;
 let exportAudioEnabled = false;
 let sourceObjectUrls = new Set();
 
@@ -91,12 +92,27 @@ function scheduleClipAudio(clip, sourceTime = video.currentTime) {
 
 function applyExportAudioAtMediaTime(clip, sourceTime) {
   if (!clip || !gainNode || !audioContext || audioContext.state !== "running") return false;
-  const { points } = buildAudioFadeAutomation(clip, sourceTime);
-  const target = points[0]?.gain ?? 0;
+  const mediaTime = Number.isFinite(sourceTime)
+    ? Math.min(clip.end, Math.max(clip.start, sourceTime))
+    : clip.start;
+  const playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
+  const remainingSource = Math.max(0, clip.end - mediaTime);
+  const previous = lastExportAudioFrame?.clipId === clip.id ? lastExportAudioFrame : null;
+  const observedSourceStep = previous && mediaTime > previous.sourceTime
+    ? mediaTime - previous.sourceTime
+    : 0.05 * playbackRate;
+  const sourceStep = Math.min(remainingSource, Math.max(0, Math.min(0.1 * playbackRate, observedSourceStep)));
+  const outputInterval = sourceStep / playbackRate;
+  const nextSourceTime = Math.min(clip.end, mediaTime + sourceStep);
+  const target = buildAudioFadeAutomation(clip, mediaTime).points[0]?.gain ?? 0;
+  const nextTarget = buildAudioFadeAutomation(clip, nextSourceTime).points[0]?.gain ?? 0;
   const now = audioContext.currentTime;
   gainNode.gain.cancelScheduledValues(now);
-  if (target <= 0) gainNode.gain.setValueAtTime(0, now);
-  else gainNode.gain.setTargetAtTime(target, now, 0.005);
+  gainNode.gain.setValueAtTime(target, now);
+  if (outputInterval > 0 && Math.abs(nextTarget - target) > 1e-6) {
+    gainNode.gain.linearRampToValueAtTime(nextTarget, now + outputInterval);
+  }
+  lastExportAudioFrame = { clipId: clip.id, sourceTime: mediaTime };
   return true;
 }
 
