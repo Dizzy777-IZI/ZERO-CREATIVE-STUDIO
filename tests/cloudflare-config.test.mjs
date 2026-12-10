@@ -129,6 +129,7 @@ test("Router Preview smoke gates current Image hue and Video audio fade assets",
     'metadata?.mediaTime',
     'scheduleClipAudio(activeExportClip, video.currentTime)',
     'activeRecorder.start(250)',
+    'activeRecorderDurationMs',
     'activeRecorder.resume()',
     'video.requestVideoFrameCallback(checkFrame)'
   ]) assert.ok(routerWorkflow.includes(marker), "router Preview smoke must require " + marker);
