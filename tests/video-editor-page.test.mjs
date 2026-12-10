@@ -407,6 +407,14 @@ test("preview and export fades use presented-frame timestamps and live media tim
     "export must not overwrite its clip-start envelope after playback has advanced");
 });
 
+test("WebM duration metadata uses active recorder time and excludes paused transitions", () => {
+  assert.match(editor, /activeRecorderDurationMs \+= performance\.now\(\) - activeRecorderSegmentStartedAt/);
+  assert.match(editor, /activeRecorderSegmentStartedAt = performance\.now\(\)/);
+  assert.match(editor, /addWebmDuration\(blob, activeRecorderDurationMs \|\| performance\.now\(\) - startedAt\)/);
+  assert.doesNotMatch(editor, /durationMs \+= \(clip\.end - clip\.start\)/,
+    "theoretical trim duration must not overwrite the actual recorded stream duration");
+});
+
 test("video export records only active clips and stops at presented-frame boundaries", () => {
   assert.match(editor, /if \(activeRecorder\?\.state === "inactive"\) activeRecorder\.start\(250\)/);
   assert.match(editor, /else if \(activeRecorder\?\.state === "paused"\) activeRecorder\.resume\(\)/);
