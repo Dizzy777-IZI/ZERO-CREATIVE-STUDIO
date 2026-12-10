@@ -43,11 +43,16 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Fade-in audio/);
   assert.match(html, /Fade-out audio/);
   assert.match(editor, /function primeClipAudio\(clip\)/);
+  assert.match(editor, /function applyExportAudioAtMediaTime\\(clip, sourceTime\\)/);
+  assert.match(editor, /applyExportAudioAtMediaTime\\(activeExportClip, mediaTime\\)/,
+    "export applies gain from the presented video frame timestamp");
+  assert.match(editor, /gainNode\\.gain\\.setTargetAtTime\\(target, now, 0\\.005\\)/,
+    "export smooths frame-anchored gain updates");
   assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{/);
   assert.match(editor, /if \(clipIndex > 0 && recorder\.state === "recording"\) \{\s*recorder\.pause\(\);[\s\S]*?activeRecorderDurationMs \+= performance\.now\(\)/);
   assert.match(editor, /await Promise\.race\(\[video\.play\(\), recorderFailure\]\)/,
     "export pauses between clips and begins/resumes recording on the actual playing event");
-  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, video\.currentTime\)/,
+  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?applyExportAudioAtMediaTime\(activeExportClip, video\.currentTime\)/,
     "export schedules the exact clip-start envelope when media actually starts playing");
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
   const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
@@ -414,7 +419,7 @@ test("preview and export fades use presented-frame timestamps and live media tim
   assert.match(editor, /const initialTime = video\.currentTime/);
   assert.match(editor, /performance\.now\(\) \+ 500/);
   assert.match(editor, /requestAnimationFrame\(poll\)/, "older browsers use a bounded currentTime-advance fallback");
-  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, video\.currentTime\)/,
+  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?applyExportAudioAtMediaTime\(activeExportClip, video\.currentTime\)/,
     "export fades start from the live media time when playback is actually ready");
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
   const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
@@ -452,7 +457,7 @@ test("export aligns canvas capture after AudioContext resume and anchors fades t
   const pauseStart = editor.indexOf('video.addEventListener("pause"', playingStart);
   assert.ok(playingStart >= 0 && pauseStart > playingStart);
   assert.match(editor.slice(playingStart, pauseStart),
-    /scheduleClipAudio\(activeExportClip, video\.currentTime\)/,
+    /applyExportAudioAtMediaTime\(activeExportClip, video\.currentTime\)/,
     "export fade automation must use the media clock at the actual playing event");
 });
 
