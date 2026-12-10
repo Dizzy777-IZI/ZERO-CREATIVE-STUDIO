@@ -83,6 +83,7 @@ jobs:
                 grep -Fq 'metadata?.mediaTime' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'scheduleClipAudio(activeExportClip, video.currentTime)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'activeRecorder.start(250)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'activeRecorderDurationMs' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'activeRecorder.resume()' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'video.requestVideoFrameCallback(checkFrame)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gainNode.gain.setTargetAtTime(volume, now, 0.02)' /tmp/zero-video-timeline.mjs &&
