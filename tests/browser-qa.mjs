@@ -594,6 +594,35 @@ try {
 
   // Video Studio with a browser-generated 1080p WebM file, trim, and real MediaRecorder export.
   const videoPage = await desktop.newPage();
+  await videoPage.addInitScript(() => {
+    window.__zeroAudioParamTrace = [];
+    window.__zeroVideoEventTrace = [];
+    if (typeof AudioParam !== "undefined") {
+      for (const method of ["cancelScheduledValues", "setValueAtTime", "setTargetAtTime", "linearRampToValueAtTime"]) {
+        const original = AudioParam.prototype[method];
+        if (typeof original !== "function") continue;
+        AudioParam.prototype[method] = function(...args) {
+          window.__zeroAudioParamTrace.push({
+            method,
+            args: args.map(value => typeof value === "number" ? Number(value.toFixed(5)) : String(value)),
+            value: Number(this.value.toFixed(5)),
+            stack: String(new Error().stack || "").split("\\n").slice(1, 5)
+          });
+          return original.apply(this, args);
+        };
+      }
+    }
+    document.addEventListener("DOMContentLoaded", () => {
+      const preview = document.querySelector("#preview");
+      if (!preview) return;
+      for (const type of ["play", "playing", "waiting", "stalled", "timeupdate", "pause", "ended"]) {
+        preview.addEventListener(type, () => window.__zeroVideoEventTrace.push({
+          type, currentTime: Number(preview.currentTime.toFixed(5)), paused: preview.paused,
+          performanceTime: Number(performance.now().toFixed(2))
+        }));
+      }
+    }, { once: true });
+  });
   watch(videoPage, "desktop-video-studio");
   const videoResponse = await videoPage.goto(base + "/video-editor.html", { waitUntil: "domcontentloaded", timeout: 45000 });
   assert.equal(videoResponse?.status(), 200);
@@ -1077,6 +1106,7 @@ try {
   assert.equal(await videoPage.locator("#fadeIn").inputValue(), "0.15", "fade settings remain isolated per clip");
   assert.match(await audioRows.nth(2).textContent(), /Fade 0\.15\/0\.15 s/, "timeline row must retain both per-clip fade values");
   assert.equal(await videoPage.locator("#includeAudio").isChecked(), true, "audio is included by default");
+  await videoPage.evaluate(() => { window.__zeroAudioParamTrace = []; window.__zeroVideoEventTrace = []; });
   const audioDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
   await videoPage.locator("#export").click();
   await videoPage.waitForFunction(() => document.querySelector("#clipVolume")?.disabled === true,
@@ -1087,6 +1117,11 @@ try {
   assert.equal(await videoPage.locator("#fadeOut").isDisabled(), true, "fade controls must lock during export");
   const [audioIncludedDownload] = await Promise.all([audioDownloadPromise]);
   const audioIncludedPath = await audioIncludedDownload.path();
+  const schedulerTrace = await videoPage.evaluate(() => ({
+    audioParams: (window.__zeroAudioParamTrace || []).slice(-100),
+    mediaEvents: (window.__zeroVideoEventTrace || []).slice(-80)
+  }));
+  console.log(JSON.stringify({ check: "video-audio-scheduler-trace", ...schedulerTrace }));
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
   const audioIncludedInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
   assert.ok(audioIncludedInfo.streams?.some(stream => stream.codec_type === "audio"),
