@@ -43,10 +43,10 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Fade-in audio/);
   assert.match(html, /Fade-out audio/);
   assert.match(editor, /function primeClipAudio\(clip\)/);
-  assert.match(editor, /function applyExportAudioAtMediaTime\\(clip, sourceTime\\)/);
-  assert.match(editor, /applyExportAudioAtMediaTime\\(activeExportClip, mediaTime\\)/,
+  assert.match(editor, /function applyExportAudioAtMediaTime\(clip, sourceTime\)/);
+  assert.match(editor, /applyExportAudioAtMediaTime\(activeExportClip, mediaTime\)/,
     "export applies gain from the presented video frame timestamp");
-  assert.match(editor, /gainNode\\.gain\\.setTargetAtTime\\(target, now, 0\\.005\\)/,
+  assert.match(editor, /gainNode\.gain\.setTargetAtTime\(target, now, 0\.005\)/,
     "export smooths frame-anchored gain updates");
   assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{/);
   assert.match(editor, /if \(clipIndex > 0 && recorder\.state === "recording"\) \{\s*recorder\.pause\(\);[\s\S]*?activeRecorderDurationMs \+= performance\.now\(\)/);
