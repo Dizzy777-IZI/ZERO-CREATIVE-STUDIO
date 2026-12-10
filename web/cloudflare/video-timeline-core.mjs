@@ -70,6 +70,7 @@ export function probeVideoMetadata(file, options = {}) {
     revokeObjectURL = url => URL.revokeObjectURL(url),
     createVideo = () => document.createElement("video"),
     timeoutMs = 15000,
+    expectedOrigin = globalThis.location?.origin,
     setTimeoutFn = setTimeout,
     clearTimeoutFn = clearTimeout
   } = options;
