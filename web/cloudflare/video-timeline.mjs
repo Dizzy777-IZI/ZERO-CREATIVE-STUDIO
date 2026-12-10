@@ -101,10 +101,8 @@ function scheduleAudioOnPresentedFrame(clip) {
   cancelPendingAudioFrame();
   const sequence = audioFrameSequence;
   const apply = sourceTime => {
-    if (sequence !== audioFrameSequence || video.paused) return;
-    if (recording) {
-      if (exportAudioEnabled && activeExportClip?.id === clip.id) scheduleClipAudio(clip, sourceTime);
-    } else if (selectedId === clip.id) schedulePreviewAudio(clip, sourceTime);
+    if (sequence !== audioFrameSequence || video.paused || recording) return;
+    if (selectedId === clip.id) schedulePreviewAudio(clip, sourceTime);
   };
   if (typeof video.requestVideoFrameCallback === "function") {
     audioFrameRequestType = "video";
@@ -590,17 +588,19 @@ $("playbackRate").addEventListener("change", () => {
 video.addEventListener("timeupdate", handleTimelineTime);
 video.addEventListener("ended", () => { if (playingTimeline && !recording) nextTimelineClip(); });
 video.addEventListener("play", () => {
-  const clip = recording ? activeExportClip : selectedClip();
-  if (!recording) {
-    if (!clip) { video.pause(); return; }
-    if (!playingTimeline) {
-      playingTimeline = true;
-      if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
+  if (recording) {
+    if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
+      scheduleClipAudio(activeExportClip, activeExportClip.start);
     }
+    return;
   }
-  if (clip && (!recording || exportAudioEnabled) && (clip.fadeIn > 0 || clip.fadeOut > 0)) {
-    scheduleAudioOnPresentedFrame(clip);
+  const clip = selectedClip();
+  if (!clip) { video.pause(); return; }
+  if (!playingTimeline) {
+    playingTimeline = true;
+    if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
   }
+  if (clip && (clip.fadeIn > 0 || clip.fadeOut > 0)) scheduleAudioOnPresentedFrame(clip);
 });
 video.addEventListener("pause", cancelPendingAudioFrame);
 $("setStartFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("start"));
