@@ -89,6 +89,17 @@ function scheduleClipAudio(clip, sourceTime = video.currentTime) {
   return true;
 }
 
+function applyExportAudioAtMediaTime(clip, sourceTime) {
+  if (!clip || !gainNode || !audioContext || audioContext.state !== "running") return false;
+  const { points } = buildAudioFadeAutomation(clip, sourceTime);
+  const target = points[0]?.gain ?? 0;
+  const now = audioContext.currentTime;
+  gainNode.gain.cancelScheduledValues(now);
+  if (target <= 0) gainNode.gain.setValueAtTime(0, now);
+  else gainNode.gain.setTargetAtTime(target, now, 0.005);
+  return true;
+}
+
 function cancelPendingAudioFrame() {
   audioFrameSequence++;
   if (audioFrameRequestId) {
@@ -510,11 +521,17 @@ async function exportTimeline() {
         const checkFrame = (_, metadata) => {
           videoFrameCallbackId = 0;
           const mediaTime = Number.isFinite(metadata?.mediaTime) ? metadata.mediaTime : video.currentTime;
+          if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
+            applyExportAudioAtMediaTime(activeExportClip, mediaTime);
+          }
           if (mediaTime >= clip.end - 0.015) finish();
           else videoFrameCallbackId = video.requestVideoFrameCallback(checkFrame);
         };
         const pollFrame = () => {
           animationFrameId = 0;
+          if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
+            applyExportAudioAtMediaTime(activeExportClip, video.currentTime);
+          }
           if (video.currentTime >= clip.end - 0.015) finish();
           else animationFrameId = requestAnimationFrame(pollFrame);
         };
@@ -660,7 +677,7 @@ video.addEventListener("playing", () => {
       }
     } catch (error) { activeRecorderFailure?.(error); }
     if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
-      scheduleClipAudio(activeExportClip, video.currentTime);
+      applyExportAudioAtMediaTime(activeExportClip, video.currentTime);
     }
     return;
   }
