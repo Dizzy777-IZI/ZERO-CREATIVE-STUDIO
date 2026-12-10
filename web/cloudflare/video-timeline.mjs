@@ -478,6 +478,10 @@ async function exportTimeline() {
           activeRecorderDurationMs += performance.now() - activeRecorderSegmentStartedAt;
           activeRecorderSegmentStartedAt = null;
         }
+        // MediaRecorder excludes this transition from the output timeline.
+        // Freeze the Web Audio clock too, otherwise scheduled gain automation
+        // advances while the recorder is paused and the next clip drifts.
+        if (includeAudio && audioContext?.state === "running") await audioContext.suspend();
       }
       const clip = clips[clipIndex];
       activeExportClip = clip;
@@ -485,6 +489,7 @@ async function exportTimeline() {
       await waitForMetadata(clip);
       await seekVideo(clip.start);
       video.playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
+      if (includeAudio && audioContext?.state === "suspended") await audioContext.resume();
       if (includeAudio) primeClipAudio(clip);
       await Promise.race([video.play(), recorderFailure]);
       if (recorder.state !== "recording") throw new Error("Perekam lokal tidak mulai saat video siap diputar.");
