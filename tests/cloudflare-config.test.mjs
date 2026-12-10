@@ -69,6 +69,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     'id="hue"',
     'hue-rotate',
     'id="warmth"',
+    'tahan tombol Backslash untuk melihat foto asli',
     'function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),hue:Number(document.getElementById("hue").value),warmth:Number(document.getElementById("warmth").value),vignette:Number(document.getElementById("vignette").value)',
     'backgroundColor="#ffffff"',
     "targetContext.fillStyle=backgroundColor",
@@ -90,7 +91,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     assert.ok(videoPage.includes(marker), "Video editor must contain " + marker);
   }
   const videoModule = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
-  for (const marker of ["function nextTimelineClip", "gainNode.gain.setValueAtTime(0, now)", "function primeClipAudio(clip)", "const { points, durationSeconds, volume } = buildAudioFadeAutomation(clip, sourceTime)", "gain.setValueAtTime(points[0].gain, now)", "gain.linearRampToValueAtTime(point.gain, at)", "function schedulePreviewAudio(clip, sourceTime = video.currentTime)", "gainNode.gain.setTargetAtTime(volume, now, 0.02)", "function splitSelectedAtPlayhead()", "function releaseSourceUrl(url)", "timeline.split(clip.id, playhead)", "timeline.setPlaybackRate", "clip.playbackRate", "timeline.totalDuration()", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
+  for (const marker of ["function nextTimelineClip", "gainNode.gain.setValueAtTime(0, now)", "function primeClipAudio(clip)", "const { points, durationSeconds, volume } = buildAudioFadeAutomation(clip, sourceTime)", "gain.setValueAtTime(points[0].gain, now)", "gain.linearRampToValueAtTime(point.gain, at)", "function schedulePreviewAudio(clip, sourceTime)", "function scheduleAudioOnPresentedFrame(clip)", "video.requestVideoFrameCallback", "metadata?.mediaTime", "gainNode.gain.setTargetAtTime(volume, now, 0.02)", "function splitSelectedAtPlayhead()", "function releaseSourceUrl(url)", "timeline.split(clip.id, playhead)", "timeline.setPlaybackRate", "clip.playbackRate", "timeline.totalDuration()", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
     assert.ok(videoModule.includes(marker), "multi-clip Video Studio module must contain " + marker);
   }
   const videoCore = readFileSync(new URL("../web/cloudflare/video-timeline-core.mjs", import.meta.url), "utf8");
@@ -122,7 +123,10 @@ test("Router Preview smoke gates current Image hue and Video audio fade assets",
     'MAX_AUDIO_FADE_SECONDS',
     'gain.setValueAtTime(points[0].gain, now)',
     'gain.linearRampToValueAtTime(point.gain, at)',
-    'function schedulePreviewAudio(clip, sourceTime = video.currentTime)'
+    'function schedulePreviewAudio(clip, sourceTime)',
+    'function scheduleAudioOnPresentedFrame(clip)',
+    'video.requestVideoFrameCallback',
+    'metadata?.mediaTime'
   ]) assert.ok(routerWorkflow.includes(marker), "router Preview smoke must require " + marker);
 });
 
@@ -132,7 +136,9 @@ test("Browser QA Preview gate follows the active-export fade scheduler", () => {
     'id="fadeIn"',
     'id="fadeOut"',
     'function primeClipAudio(clip)',
-    'if (includeAudio) scheduleClipAudio(clip, video.currentTime)',
+    'function scheduleAudioOnPresentedFrame(clip)',
+    'video.requestVideoFrameCallback',
+    'metadata?.mediaTime',
     'gain.linearRampToValueAtTime(point.gain, at)'
   ]) assert.ok(browserWorkflow.includes(marker), "Browser QA Preview gate must require " + marker);
 });
