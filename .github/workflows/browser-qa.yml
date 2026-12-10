@@ -68,9 +68,9 @@ jobs:
                 grep -Fq 'clip.playbackRate' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gainNode.gain.setValueAtTime(0, now)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function primeClipAudio(clip)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'activeExportClip = includeAudio ? clip : null' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'if (includeAudio) scheduleClipAudio(clip, video.currentTime)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gain.setValueAtTime(values[0], now)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'gain.setValueCurveAtTime(values, curveStart, curveDuration)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'gain.linearRampToValueAtTime(point.gain, at)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gainNode.gain.setTargetAtTime(volume, now, 0.02)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'export class VideoTimeline' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'setVolume(id, volume)' /tmp/zero-video-timeline-core.mjs; then
