@@ -43,7 +43,7 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Fade-in audio/);
   assert.match(html, /Fade-out audio/);
   assert.match(editor, /function primeClipAudio\(clip\)/);
-  assert.match(editor, /activeExportClip = includeAudio \? clip : null/);
+  assert.match(editor, /await video\.play\(\);[\s\S]*?if \(includeAudio\) scheduleClipAudio\(clip, video\.currentTime\)/, "export must schedule the clip envelope after actual playback begins");
   assert.doesNotMatch(editor.slice(editor.indexOf('video.addEventListener("playing"'), editor.indexOf('$("setStartFromPlayhead")')), /activeExportClip|scheduleClipAudio/, "export schedules its envelope once after play() resolves; preview schedules on playing");
   assert.match(editor, /video\.addEventListener\("playing",/,
     "audio fades must start when media is actually playing, not when play() is merely requested");
@@ -444,20 +444,20 @@ test("audio fade automation creates explicit source-clock ramps for fade-in and 
   timeline.trim(item.id, 0.05, 0.55);
   timeline.setAudioFades(item.id, 0.15, 0.15);
   const full = buildAudioFadeAutomation(item, item.start);
-  assert.deepEqual(full.points, [
+  assert.deepEqual(full.points.map(point => ({ timeSeconds: Number(point.timeSeconds.toFixed(6)), gain: point.gain })), [
     { timeSeconds: 0, gain: 0 },
     { timeSeconds: 0.15, gain: 1 },
     { timeSeconds: 0.35, gain: 1 },
     { timeSeconds: 0.5, gain: 0 }
   ]);
   const resumed = buildAudioFadeAutomation(item, 0.45);
-  assert.deepEqual(resumed.points, [
+  assert.deepEqual(resumed.points.map(point => ({ timeSeconds: Number(point.timeSeconds.toFixed(6)), gain: Number(point.gain.toFixed(6)) })), [
     { timeSeconds: 0, gain: 2 / 3 },
     { timeSeconds: 0.1, gain: 0 }
   ], "resuming inside fade-out must ramp from the current attenuation to silence");
   timeline.setPlaybackRate(item.id, 2);
   const fast = buildAudioFadeAutomation(item, item.start);
-  assert.deepEqual(fast.points.map(point => point.timeSeconds), [0, 0.075, 0.175, 0.25],
+  assert.deepEqual(fast.points.map(point => Number(point.timeSeconds.toFixed(6))), [0, 0.075, 0.175, 0.25],
     "automation times follow playback-rate-adjusted output time");
   timeline.setVolume(item.id, 0.4);
   const quiet = buildAudioFadeAutomation(item, item.start);
