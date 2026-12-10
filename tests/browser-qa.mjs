@@ -1171,8 +1171,8 @@ try {
     (fadeInSeconds + fadePlateauSeconds / 2 - fadeMiddleDuration * fadeClipTiming.playbackRate / 2) /
     fadeClipTiming.playbackRate;
   const fadeTailStart = fadeClipStart +
-    (fadeClipTiming.duration - fadeOutSeconds * 0.6) / fadeClipTiming.playbackRate;
-  const fadeTailDuration = Math.min(0.06, fadeOutSeconds * 0.4 / fadeClipTiming.playbackRate);
+    (fadeClipTiming.duration - fadeOutSeconds * 0.25) / fadeClipTiming.playbackRate;
+  const fadeTailDuration = Math.min(0.04, fadeOutSeconds * 0.15 / fadeClipTiming.playbackRate);
   const fadeClipOutputEnd = fadeClipStart + fadeClipTiming.outputDuration;
   for (const [label, start, duration] of [
     ["fade-in", fadeHeadStart, fadeHeadDuration],
