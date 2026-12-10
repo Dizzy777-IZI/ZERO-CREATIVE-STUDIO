@@ -132,7 +132,9 @@ test("Router Preview smoke gates current Image hue and Video audio fade assets",
 });
 
 test("Browser QA Preview gate follows the active-export fade scheduler and cancels superseded branch runs", () => {
-  assert.match(browserWorkflow, /concurrency:\\s*group:\\s*\\$\\{\\{\\s*github\\.workflow\\s*\\}\\}-\\$\\{\\{\\s*github\\.head_ref\\s*\\|\\|\\s*github\\.ref\\s*\\}\\}\\s*cancel-in-progress:\\s*true/,
+  assert.match(browserWorkflow, /on:\\s*push:\\s*branches:\\s*\\[feat\\/zero-studio-workspace-shell\\]\\s*pull_request:\\s*branches:\\s*\\[main\\]/,
+    "Browser QA must run on direct feature-branch pushes and PR updates");
+  assert.match(browserWorkflow, /concurrency:\\s*group:\\s*\\$\\{\\{\\s*github\\.workflow\\s*\\}\\}-\\$\\{\\{\\s*github\\.event\\.pull_request\\.head\\.ref\\s*\\|\\|\\s*github\\.ref_name\\s*\\}\\}\\s*cancel-in-progress:\\s*true/,
     "Browser QA must keep only the latest run for a feature branch");
   for (const marker of [
     'id="hue"',
