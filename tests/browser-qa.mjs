@@ -1130,7 +1130,8 @@ try {
   const audioIncludedPath = await audioIncludedDownload.path();
   const schedulerTrace = await videoPage.evaluate(() => ({
     audioParams: (window.__zeroAudioParamTrace || []).slice(-100),
-    mediaEvents: (window.__zeroVideoEventTrace || []).slice(-80),\n    recorderEvents: (window.__zeroRecorderTrace || []).slice(-40)
+    mediaEvents: (window.__zeroVideoEventTrace || []).slice(-80),
+    recorderEvents: (window.__zeroRecorderTrace || []).slice(-40)
   }));
   console.log(JSON.stringify({ check: "video-audio-scheduler-trace", ...schedulerTrace }));
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
