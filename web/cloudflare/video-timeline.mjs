@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomationWindow, buildAudioFadeAutomation, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs";
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -101,19 +101,24 @@ function applyExportAudioAtMediaTime(clip, sourceTime) {
   const observedSourceStep = previous && mediaTime > previous.sourceTime
     ? mediaTime - previous.sourceTime
     : 0.05 * playbackRate;
-  const sourceStep = Math.min(remainingSource, Math.max(0, Math.min(0.1 * playbackRate, observedSourceStep)));
-  const outputInterval = sourceStep / playbackRate;
+  // Presented video frames can be sparse (e.g. low-frame-rate sources). Do not
+  // cap this interval: doing so leaves unscheduled gaps in the audio envelope.
+  const sourceStep = Math.min(remainingSource, Math.max(0, observedSourceStep));
   const nextSourceTime = Math.min(clip.end, mediaTime + sourceStep);
-  const target = buildAudioFadeAutomation(clip, mediaTime).points[0]?.gain ?? 0;
-  const nextTarget = buildAudioFadeAutomation(clip, nextSourceTime).points[0]?.gain ?? 0;
+  const { points, durationSeconds: outputInterval } =
+    buildAudioFadeAutomationWindow(clip, mediaTime, nextSourceTime);
   const now = audioContext.currentTime;
-  gainNode.gain.cancelScheduledValues(now);
-  gainNode.gain.setValueAtTime(target, now);
-  if (outputInterval > 0 && Math.abs(nextTarget - target) > 1e-6) {
-    gainNode.gain.linearRampToValueAtTime(nextTarget, now + outputInterval);
+  const gain = gainNode.gain;
+  gain.cancelScheduledValues(now);
+  const initialGain = points[0]?.gain ?? 0;
+  gain.setValueAtTime(initialGain, now);
+  for (const point of points.slice(1)) {
+    if (point.timeSeconds > 0) {
+      gain.linearRampToValueAtTime(point.gain, now + point.timeSeconds);
+    }
   }
   lastExportAudioFrame = { clipId: clip.id, sourceTime: mediaTime };
-  return true;
+  return outputInterval >= 0;
 }
 
 function cancelPendingAudioFrame() {
