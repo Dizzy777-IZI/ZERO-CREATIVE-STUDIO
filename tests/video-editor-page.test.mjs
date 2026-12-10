@@ -74,6 +74,22 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
     "cancelling Add Clip must not leave the next import in append mode");
 });
 
+test("video export suspends the Web Audio clock whenever MediaRecorder pauses between clips", () => {
+  const recorderPause = editor.indexOf('recorder.pause();');
+  const audioSuspend = editor.indexOf('await audioContext.suspend()', recorderPause);
+  const metadata = editor.indexOf('await waitForMetadata(clip)', audioSuspend);
+  const seek = editor.indexOf('await seekVideo(clip.start)', metadata);
+  const audioResume = editor.indexOf('await audioContext.resume()', seek);
+  const prime = editor.indexOf('if (includeAudio) primeClipAudio(clip)', audioResume);
+  const play = editor.indexOf('await Promise.race([video.play(), recorderFailure])', prime);
+  assert.ok(recorderPause >= 0 && audioSuspend > recorderPause,
+    "the AudioContext clock must suspend after the recorder pauses");
+  assert.ok(metadata > audioSuspend && seek > metadata && audioResume > seek && prime > audioResume && play > prime,
+    "the AudioContext must resume after media preparation and before the next clip starts");
+  assert.match(editor, /if \(includeAudio && audioContext\?\.state === "running"\) await audioContext\.suspend\(\)/);
+  assert.match(editor, /if \(includeAudio && audioContext\?\.state === "suspended"\) await audioContext\.resume\(\)/);
+});
+
 test("timeline rejects non-local or non-Blob media URLs before storing a clip", () => {
   const timeline = new VideoTimeline();
   for (const url of ["https://example.com/video.mp4", "javascript:alert(1)", "data:video/mp4;base64,AAAA", "", null, 7]) {
