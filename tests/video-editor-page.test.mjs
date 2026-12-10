@@ -356,7 +356,7 @@ test("per-clip volume uses native preview volume and a smoothed GainNode for pre
     "mixed Preview asset versions must not crash when an optional inspector control is absent");
   assert.match(editor, /if \(clipVolumeControl\) \{/,
     "volume event handlers must only bind when the inspector control exists");
-  assert.match(editor, /for \(const clip of clips\) \{\s*activeExportClip = clip;\s*applyClipVolume\(clip\)/);
+  assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{\s*if \(clipIndex > 0 && recorder\.state === "recording"\) recorder\.pause\(\);[\s\S]*?activeExportClip = clip;\s*applyClipVolume\(clip\)/);
 });
 
 test("timeline snapshots are isolated and invalid reorder requests leave ordering untouched", () => {
@@ -379,7 +379,7 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /video\.addEventListener\("pause", cancelPendingAudioFrame\)/);
   assert.match(editor, /setTrimFromPlayhead/);
   assert.match(editor, /video\.currentTime >= clip\.end/);
-  assert.match(editor, /await waitForMetadata\(clip\)[\s\S]*?await seekVideo\(clip\.start\)[\s\S]*?await video\.play\(\)/);
+  assert.match(editor, /await waitForMetadata\(clip\)[\s\S]*?await seekVideo\(clip\.start\)[\s\S]*?await Promise\.race\(\[video\.play\(\), recorderFailure\]\)/);
   assert.match(editor, /canvas\.captureStream\(30\)/);
   assert.match(editor, /new MediaRecorder\(videoStream, \{ mimeType: mime \}\)/);
   assert.match(editor, /ziro-video-timeline\.webm/);
@@ -388,7 +388,7 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /Ekspor gagal dan berkas tidak dibuat/);
 });
 
-test("preview fades use presented-frame timestamps and export fades use the exact clip start", () => {
+test("preview and export fades use presented-frame timestamps and live media time", () => {
   assert.match(editor, /function scheduleAudioOnPresentedFrame\(clip\)/);
   assert.match(editor, /video\.requestVideoFrameCallback\(\(_, metadata\) =>/);
   assert.match(editor, /Number\.isFinite\(metadata\?\.mediaTime\) \? metadata\.mediaTime : video\.currentTime/);
@@ -397,7 +397,7 @@ test("preview fades use presented-frame timestamps and export fades use the exac
   assert.match(editor, /performance\.now\(\) \+ 500/);
   assert.match(editor, /requestAnimationFrame\(poll\)/, "older browsers use a bounded currentTime-advance fallback");
   assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, video\.currentTime\)/,
-    "export fades start at the exact clip boundary when media is actually playing");
+    "export fades start from the live media time when playback is actually ready");
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
   const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
   assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
