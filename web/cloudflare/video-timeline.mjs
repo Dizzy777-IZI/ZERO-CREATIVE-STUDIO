@@ -21,6 +21,8 @@ let gainNode = null;
 let exportStream = null;
 let activeRecorder = null;
 let activeRecorderFailure = null;
+let activeRecorderDurationMs = 0;
+let activeRecorderSegmentStartedAt = null;
 let frameRequest = 0;
 let audioFrameRequestId = 0;
 let audioFrameRequestType = "";
@@ -445,7 +447,7 @@ async function exportTimeline() {
   exportStream = videoStream;
   const chunks = [];
   let recorder;
-  let durationMs = 0;
+  activeRecorderDurationMs = 0; activeRecorderSegmentStartedAt = null;
   const startedAt = performance.now();
   say("Merender seluruh timeline secara lokal. Jangan tutup halaman sampai selesai.");
   const pump = () => {
@@ -470,7 +472,13 @@ async function exportTimeline() {
     activeRecorderFailure = failRecording;
     frameRequest = requestAnimationFrame(pump);
     for (let clipIndex = 0; clipIndex < clips.length; clipIndex += 1) {
-      if (clipIndex > 0 && recorder.state === "recording") recorder.pause();
+      if (clipIndex > 0 && recorder.state === "recording") {
+        recorder.pause();
+        if (activeRecorderSegmentStartedAt !== null) {
+          activeRecorderDurationMs += performance.now() - activeRecorderSegmentStartedAt;
+          activeRecorderSegmentStartedAt = null;
+        }
+      }
       const clip = clips[clipIndex];
       activeExportClip = clip;
       applyClipVolume(clip);
@@ -510,12 +518,16 @@ async function exportTimeline() {
         else animationFrameId = requestAnimationFrame(pollFrame);
       }), recorderFailure]);
       activeExportClip = null;
-      durationMs += (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1);
     }
-    video.pause(); recorder.stop(); await stopped;
+    video.pause();
+    if (recorder.state === "recording" && activeRecorderSegmentStartedAt !== null) {
+      activeRecorderDurationMs += performance.now() - activeRecorderSegmentStartedAt;
+      activeRecorderSegmentStartedAt = null;
+    }
+    recorder.stop(); await stopped;
     const blob = new Blob(chunks, { type: mime });
     if (!blob.size || !chunks.some(chunk => chunk.size > 0)) throw new Error("Browser tidak menghasilkan data video.");
-    const finalBlob = await addWebmDuration(blob, durationMs || performance.now() - startedAt);
+    const finalBlob = await addWebmDuration(blob, activeRecorderDurationMs || performance.now() - startedAt);
     const url = URL.createObjectURL(finalBlob); sourceObjectUrls.add(url);
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = "ziro-video-timeline.webm"; anchor.click();
     setTimeout(() => { URL.revokeObjectURL(url); sourceObjectUrls.delete(url); }, 30000);
@@ -526,7 +538,7 @@ async function exportTimeline() {
   } finally {
     stopFramePump(); cancelPendingAudioFrame(); activeExportClip = null; exportAudioEnabled = false; video.pause(); video.controls = true;
     if (exportStream) { exportStream.getTracks().forEach(track => { if (!audioTracks.includes(track)) track.stop(); }); exportStream = null; }
-    activeRecorder = null; activeRecorderFailure = null; setLocked(false);
+    activeRecorder = null; activeRecorderFailure = null; activeRecorderSegmentStartedAt = null; activeRecorderDurationMs = 0; setLocked(false);
     const clip = selectedClip(); if (clip) loadClip(clip, { time: clip.start });
   }
 }
@@ -634,8 +646,13 @@ video.addEventListener("play", () => {
 video.addEventListener("playing", () => {
   if (recording) {
     try {
-      if (activeRecorder?.state === "inactive") activeRecorder.start(250);
-      else if (activeRecorder?.state === "paused") activeRecorder.resume();
+      if (activeRecorder?.state === "inactive") {
+        activeRecorder.start(250);
+        activeRecorderSegmentStartedAt = performance.now();
+      } else if (activeRecorder?.state === "paused") {
+        activeRecorder.resume();
+        activeRecorderSegmentStartedAt = performance.now();
+      }
     } catch (error) { activeRecorderFailure?.(error); }
     if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
       scheduleClipAudio(activeExportClip, video.currentTime);
