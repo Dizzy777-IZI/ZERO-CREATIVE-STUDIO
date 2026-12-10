@@ -393,8 +393,10 @@ test("preview fades use presented-frame timestamps and export fades use the exac
   assert.match(editor, /const initialTime = video\.currentTime/);
   assert.match(editor, /performance\.now\(\) \+ 500/);
   assert.match(editor, /requestAnimationFrame\(poll\)/, "older browsers use a bounded currentTime-advance fallback");
-  assert.doesNotMatch(editor, /video\.addEventListener\("playing"/,
-    "the media play state has one deterministic scheduling path");
+  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, activeExportClip\.start\)/,
+    "export fades start at the exact clip boundary when media is actually playing");
+  assert.doesNotMatch(editor, /video\.addEventListener\("play",[\s\S]*?scheduleClipAudio/,
+    "the early play event must not schedule export automation before media is ready");
   assert.doesNotMatch(editor, /await video\.play\(\);[\s\S]{0,180}scheduleClipAudio\(clip, video\.currentTime\)/,
     "export must not overwrite its clip-start envelope after playback has advanced");
 });
