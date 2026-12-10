@@ -1123,6 +1123,13 @@ try {
   }));
   console.log(JSON.stringify({ check: "video-audio-scheduler-trace", ...schedulerTrace }));
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
+  const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "stream=codec_type,start_time,duration,time_base", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
+  console.log(JSON.stringify({
+    check: "video-export-audio-video-track-timing",
+    streams: (audioVideoTiming.streams || []).map(stream => ({
+      codecType: stream.codec_type, startTime: stream.start_time, duration: stream.duration, timeBase: stream.time_base
+    }))
+  }));
   const audioIncludedInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
   assert.ok(audioIncludedInfo.streams?.some(stream => stream.codec_type === "audio"),
     "default WebM export must retain the source audio track");
