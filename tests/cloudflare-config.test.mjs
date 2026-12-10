@@ -131,7 +131,9 @@ test("Router Preview smoke gates current Image hue and Video audio fade assets",
   ]) assert.ok(routerWorkflow.includes(marker), "router Preview smoke must require " + marker);
 });
 
-test("Browser QA Preview gate follows the active-export fade scheduler", () => {
+test("Browser QA Preview gate follows the active-export fade scheduler and cancels superseded branch runs", () => {
+  assert.match(browserWorkflow, /concurrency:\\s*group:\\s*\\$\\{\\{\\s*github\\.workflow\\s*\\}\\}-\\$\\{\\{\\s*github\\.head_ref\\s*\\|\\|\\s*github\\.ref\\s*\\}\\}\\s*cancel-in-progress:\\s*true/,
+    "Browser QA must keep only the latest run for a feature branch");
   for (const marker of [
     'id="hue"',
     'id="fadeIn"',
