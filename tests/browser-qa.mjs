@@ -597,6 +597,21 @@ try {
   await videoPage.addInitScript(() => {
     window.__zeroAudioParamTrace = [];
     window.__zeroVideoEventTrace = [];
+    window.__zeroRecorderTrace = [];
+    const recorderPrototype = MediaRecorder.prototype;
+    if (!recorderPrototype.__zeroRecorderTracePatched) {
+      for (const method of ["start", "pause", "resume", "stop"]) {
+        const original = recorderPrototype[method];
+        if (typeof original !== "function") continue;
+        recorderPrototype[method] = function (...args) {
+          window.__zeroRecorderTrace.push({
+            method, state: this.state, performanceTime: Number(performance.now().toFixed(3))
+          });
+          return original.apply(this, args);
+        };
+      }
+      Object.defineProperty(recorderPrototype, "__zeroRecorderTracePatched", { value: true });
+    }
     if (typeof AudioParam !== "undefined") {
       for (const method of ["cancelScheduledValues", "setValueAtTime", "setTargetAtTime", "linearRampToValueAtTime"]) {
         const original = AudioParam.prototype[method];
@@ -1134,6 +1149,9 @@ try {
     recorderEvents: (window.__zeroRecorderTrace || []).slice(-40)
   }));
   console.log(JSON.stringify({ check: "video-audio-scheduler-trace", ...schedulerTrace }));
+  const recorderTransitions = schedulerTrace.recorderEvents.map(event => event.method);
+  assert.deepEqual(recorderTransitions, ["start", "pause", "resume", "pause", "resume", "stop"],
+    "MediaRecorder must start on the first playing event and pause/resume only across clip transitions");
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
   const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "stream=codec_type,start_time,duration,time_base", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
   console.log(JSON.stringify({
