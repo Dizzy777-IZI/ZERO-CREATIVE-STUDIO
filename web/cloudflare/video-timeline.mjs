@@ -21,6 +21,11 @@ let gainNode = null;
 let exportStream = null;
 let activeRecorder = null;
 let frameRequest = 0;
+let audioFrameRequestId = 0;
+let audioFrameRequestType = "";
+let audioFrameSequence = 0;
+let activeExportClip = null;
+let exportAudioEnabled = false;
 let sourceObjectUrls = new Set();
 
 function say(message) { $("status").textContent = message; }
@@ -81,7 +86,58 @@ function scheduleClipAudio(clip, sourceTime = video.currentTime) {
   return true;
 }
 
-function schedulePreviewAudio(clip, sourceTime = video.currentTime) {
+function cancelPendingAudioFrame() {
+  audioFrameSequence++;
+  if (audioFrameRequestId) {
+    if (audioFrameRequestType === "video") video.cancelVideoFrameCallback?.(audioFrameRequestId);
+    else cancelAnimationFrame(audioFrameRequestId);
+  }
+  audioFrameRequestId = 0;
+  audioFrameRequestType = "";
+}
+
+function scheduleAudioOnPresentedFrame(clip) {
+  if (!clip || (!(clip.fadeIn > 0) && !(clip.fadeOut > 0))) return;
+  cancelPendingAudioFrame();
+  const sequence = audioFrameSequence;
+  const apply = sourceTime => {
+    if (sequence !== audioFrameSequence || video.paused) return;
+    if (recording) {
+      if (exportAudioEnabled && activeExportClip?.id === clip.id) scheduleClipAudio(clip, sourceTime);
+    } else if (selectedId === clip.id) schedulePreviewAudio(clip, sourceTime);
+  };
+  if (typeof video.requestVideoFrameCallback === "function") {
+    audioFrameRequestType = "video";
+    audioFrameRequestId = video.requestVideoFrameCallback((_, metadata) => {
+      audioFrameRequestId = 0;
+      audioFrameRequestType = "";
+      const sourceTime = Number.isFinite(metadata?.mediaTime) ? metadata.mediaTime : video.currentTime;
+      apply(sourceTime);
+    });
+    return;
+  }
+  const initialTime = video.currentTime;
+  const deadline = performance.now() + 500;
+  const poll = () => {
+    if (sequence !== audioFrameSequence || video.paused) {
+      audioFrameRequestId = 0;
+      audioFrameRequestType = "";
+      return;
+    }
+    const currentTime = video.currentTime;
+    if (currentTime > initialTime + 0.001 || performance.now() >= deadline) {
+      audioFrameRequestId = 0;
+      audioFrameRequestType = "";
+      apply(currentTime);
+      return;
+    }
+    audioFrameRequestType = "animation";
+    audioFrameRequestId = requestAnimationFrame(poll);
+  };
+  poll();
+}
+
+function schedulePreviewAudio(clip, sourceTime) {
   if (!clip || (!(clip.fadeIn > 0) && !(clip.fadeOut > 0))) return;
   try {
     const tracks = ensureAudioGraph();
@@ -94,7 +150,9 @@ function schedulePreviewAudio(clip, sourceTime = video.currentTime) {
     gainNode.gain.cancelScheduledValues(now);
     gainNode.gain.setValueAtTime(0, now);
     audioContext.resume().then(() => {
-      if (!recording && selectedId === clip.id && !video.paused) scheduleClipAudio(clip, video.currentTime);
+      if (audioContext.state === "running" && !recording && selectedId === clip.id && !video.paused) {
+        scheduleAudioOnPresentedFrame(clip);
+      }
     }).catch(error => say("Fade audio pratinjau tidak dapat dijalankan: " + error.message));
   } catch (error) {
     say("Fade audio membutuhkan Web Audio API: " + error.message);
@@ -361,7 +419,8 @@ async function exportTimeline() {
   const videoStream = canvas.captureStream(30);
   const includeAudio = $("includeAudio").checked;
   let audioTracks = [];
-  setLocked(true); video.controls = false; playingTimeline = false; transitionInProgress = false; playbackSequence++; loadingSequence++;
+  setLocked(true); video.controls = false; video.pause(); playingTimeline = false; transitionInProgress = false; playbackSequence++; loadingSequence++;
+  exportAudioEnabled = includeAudio;
   try {
     if (includeAudio) {
       audioTracks = ensureAudioGraph() || [];
@@ -370,7 +429,7 @@ async function exportTimeline() {
     }
   } catch (error) {
     videoStream.getTracks().forEach(track => track.stop());
-    video.controls = true; setLocked(false);
+    video.controls = true; setLocked(false); exportAudioEnabled = false; activeExportClip = null; cancelPendingAudioFrame();
     say(`Audio lokal tidak dapat disiapkan: ${error.message}`);
     return;
   }
@@ -402,23 +461,22 @@ async function exportTimeline() {
     };
     recorder.start(250); frameRequest = requestAnimationFrame(pump);
     for (const clip of clips) {
+      activeExportClip = clip;
       applyClipVolume(clip);
       await waitForMetadata(clip);
       await seekVideo(clip.start);
       video.playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
       if (includeAudio) primeClipAudio(clip);
       await video.play();
-      // The play() promise resolves when playback has started. Anchor the export
-      // envelope to the actual media clock as well as the playing-event resume hook.
-      if (includeAudio) scheduleClipAudio(clip, video.currentTime);
       await Promise.race([new Promise((resolve, reject) => {
         const timer = setTimeout(() => finish(new Error(`Render ${clip.name} timeout.`)), Math.max(30000, (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1) + 15000));
-        const finish = error => { clearTimeout(timer); video.removeEventListener("timeupdate", tick); video.removeEventListener("ended", ended); video.removeEventListener("error", failed); video.pause(); error ? reject(error) : resolve(); };
+        const finish = error => { clearTimeout(timer); video.removeEventListener("timeupdate", tick); video.removeEventListener("ended", ended); video.removeEventListener("error", failed); cancelPendingAudioFrame(); video.pause(); error ? reject(error) : resolve(); };
         const tick = () => { if (video.currentTime >= clip.end - 0.015) finish(); };
         const ended = () => finish(); const failed = () => finish(new Error(`Render ${clip.name} gagal.`));
         video.addEventListener("timeupdate", tick); video.addEventListener("ended", ended, { once: true }); video.addEventListener("error", failed, { once: true });
         tick();
       }), recorderFailure]);
+      activeExportClip = null;
       durationMs += (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1);
     }
     video.pause(); recorder.stop(); await stopped;
@@ -433,7 +491,7 @@ async function exportTimeline() {
     if (recorder && recorder.state !== "inactive") { try { recorder.stop(); } catch {} }
     say(`Ekspor gagal dan berkas tidak dibuat: ${error.message}`);
   } finally {
-    stopFramePump(); video.pause(); video.controls = true;
+    stopFramePump(); cancelPendingAudioFrame(); activeExportClip = null; exportAudioEnabled = false; video.pause(); video.controls = true;
     if (exportStream) { exportStream.getTracks().forEach(track => { if (!audioTracks.includes(track)) track.stop(); }); exportStream = null; }
     activeRecorder = null; setLocked(false);
     const clip = selectedClip(); if (clip) loadClip(clip, { time: clip.start });
@@ -516,7 +574,7 @@ function updateAudioFades() {
   catch (error) { say(error.message); syncTrimFields(clip); return; }
   syncTrimFields(clip);
   renderTimeline();
-  if (!video.paused) schedulePreviewAudio(clip);
+  if (!video.paused) scheduleAudioOnPresentedFrame(clip);
   say(`Fade audio ${clip.name}: ${fadeIn.toFixed(2)} s masuk, ${fadeOut.toFixed(2)} s keluar.`);
 }
 ["fadeIn", "fadeOut"].forEach(id => $(id).addEventListener("input", updateAudioFades));
@@ -532,21 +590,19 @@ $("playbackRate").addEventListener("change", () => {
 video.addEventListener("timeupdate", handleTimelineTime);
 video.addEventListener("ended", () => { if (playingTimeline && !recording) nextTimelineClip(); });
 video.addEventListener("play", () => {
-  if (recording) return;
-  const clip = selectedClip();
-  if (!clip) { video.pause(); return; }
-  if (!playingTimeline) {
-    playingTimeline = true;
-    if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
+  const clip = recording ? activeExportClip : selectedClip();
+  if (!recording) {
+    if (!clip) { video.pause(); return; }
+    if (!playingTimeline) {
+      playingTimeline = true;
+      if (video.currentTime < clip.start || video.currentTime >= clip.end) video.currentTime = clip.start;
+    }
+  }
+  if (clip && (!recording || exportAudioEnabled) && (clip.fadeIn > 0 || clip.fadeOut > 0)) {
+    scheduleAudioOnPresentedFrame(clip);
   }
 });
-// The "play" event fires before media playback can actually begin. Schedule
-// AudioParam automation on "playing" so the envelope starts on the media clock.
-video.addEventListener("playing", () => {
-  if (recording) return;
-  const clip = selectedClip();
-  if (clip) schedulePreviewAudio(clip, video.currentTime);
-});
+video.addEventListener("pause", cancelPendingAudioFrame);
 $("setStartFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("start"));
 $("setEndFromPlayhead").addEventListener("click", () => setTrimFromPlayhead("end"));
 $("splitAtPlayhead").addEventListener("click", splitSelectedAtPlayhead);
@@ -559,7 +615,7 @@ $("previewClip").addEventListener("click", () => {
 $("reset").addEventListener("click", () => { const clip = selectedClip(); if (!clip) return; timeline.trim(clip.id, 0, Math.floor(clip.duration * 100) / 100); syncTrimFields(clip); renderTimeline(); loadClip(clip, { time: 0 }); say("Trim klip aktif dikembalikan ke durasi sumber."); });
 exportButton.addEventListener("click", exportTimeline);
 window.addEventListener("beforeunload", () => {
-  playbackSequence++; loadingSequence++; playingTimeline = false; video.pause(); stopFramePump();
+  playbackSequence++; loadingSequence++; playingTimeline = false; cancelPendingAudioFrame(); video.pause(); stopFramePump();
   if (activeRecorder && activeRecorder.state !== "inactive") { try { activeRecorder.stop(); } catch {} }
   video.removeAttribute("src"); video.load();
   video.removeAttribute("src"); video.load();
