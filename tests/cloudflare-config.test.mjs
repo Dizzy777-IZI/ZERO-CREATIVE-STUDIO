@@ -133,6 +133,6 @@ test("Browser QA Preview gate follows the active-export fade scheduler", () => {
     'id="fadeOut"',
     'function primeClipAudio(clip)',
     'if (includeAudio) scheduleClipAudio(clip, video.currentTime)',
-    'gain.setValueCurveAtTime(values, curveStart, curveDuration)'
+    'gain.linearRampToValueAtTime(point.gain, at)'
   ]) assert.ok(browserWorkflow.includes(marker), "Browser QA Preview gate must require " + marker);
 });
