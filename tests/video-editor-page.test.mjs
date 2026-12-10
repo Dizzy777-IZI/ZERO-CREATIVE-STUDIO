@@ -46,7 +46,7 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(editor, /function applyExportAudioAtMediaTime\(clip, sourceTime\)/);
   assert.match(editor, /applyExportAudioAtMediaTime\(activeExportClip, mediaTime\)/,
     "export applies gain from the presented video frame timestamp");
-  assert.match(editor, /gainNode\.gain\.setTargetAtTime\(target, now, 0\.005\)/,
+  assert.match(editor, /gainNode\.gain\.linearRampToValueAtTime\(nextTarget, now \+ outputInterval\)/,
     "export smooths frame-anchored gain updates");
   assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{/);
   assert.match(editor, /if \(clipIndex > 0 && recorder\.state === "recording"\) \{\s*recorder\.pause\(\);[\s\S]*?activeRecorderDurationMs \+= performance\.now\(\)/);
@@ -513,6 +513,21 @@ test("audio fade curve maps source-time envelopes to output duration and playbac
   assert.throws(() => buildAudioFadeCurve(item, item.start, 1), RangeError);
   assert.throws(() => buildAudioFadeCurve({ ...item, fadeIn: 0.4, fadeOut: 0.2 }, item.start), RangeError,
     "overlapping fades are rejected instead of producing an ambiguous envelope");
+});
+
+test("frame-anchored export interpolation predicts the next gain from source-time delta", () => {
+  const timeline = new VideoTimeline();
+  const item = timeline.add(clip("frame-interpolation.webm", 2));
+  timeline.trim(item.id, 0.05, 0.55);
+  timeline.setAudioFades(item.id, 0.15, 0.15);
+  const current = buildAudioFadeAutomation(item, 0.46).points[0].gain;
+  const next = buildAudioFadeAutomation(item, 0.5267).points[0].gain;
+  assert.ok(current > next, "fade-out gain must decrease as mediaTime advances");
+  const outputInterval = (0.5267 - 0.46) / item.playbackRate;
+  assert.ok(Math.abs(outputInterval - 0.0667) < 1e-9,
+    "inter-frame ramp duration must follow the observed media-time delta");
+  const nearEnd = buildAudioFadeAutomation(item, 0.535).points[0].gain;
+  assert.ok(nearEnd < next, "the final presented frame must continue attenuating toward silence");
 });
 
 test("audio fade automation creates explicit source-clock ramps for fade-in and fade-out", () => {
