@@ -30,7 +30,8 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     attributes: {},
     setAttribute(name, value) { this.attributes[name] = value; },
     getAttribute(name) { return this.attributes[name] ?? null; },
-    addEventListener(type, callback) { this.listeners[type] = callback; }
+    addEventListener(type, callback) { this.listeners[type] = callback; },
+    click() { this.listeners.click?.({ target: this }); }
   }]));
   elements.compareOriginal.attributes["aria-pressed"] = "false";
   elements.hue.value = "0";
@@ -396,6 +397,7 @@ test("photo editor includes non-destructive adjustments and guarded PNG export",
   assert.match(html, /option value="image\/jpeg"/);
   assert.match(html, /option value="image\/webp"/);
   assert.match(html, /id="exportSize"/);
+  assert.match(html, /tahan tombol Backslash untuk melihat foto asli/);
   assert.match(html, /option value="2048">Maks\. 2048 px/);
   assert.match(html, /function getExportDimensions\(\)/);
   assert.match(html, /backgroundColor="#ffffff"/);
@@ -488,6 +490,34 @@ test("photo export always uses the edited frame while original comparison is act
   assert.equal(exportCalls.at(-1).width, 3, "export keeps the edited rotated width");
   assert.equal(exportCalls.at(-1).height, 4, "export keeps the edited rotated height");
   assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false", "export returns the preview to the edited state");
+});
+
+test("photo editor supports hold-to-compare with Backslash and restores the edited preview on keyup or window blur", () => {
+  const { elements, windowListeners } = runEditorWithCanvasFilter(true);
+  elements.rotateRight.listeners.click();
+  assert.deepEqual([elements.preview.width, elements.preview.height], [3, 4]);
+
+  let prevented = 0;
+  const bodyKey = { key: "Backslash", code: "Backslash", target: { tagName: "BODY" }, preventDefault() { prevented += 1; } };
+  windowListeners.keydown(bodyKey);
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "true");
+  assert.deepEqual([elements.preview.width, elements.preview.height], [4, 3],
+    "holding Backslash displays the unedited source orientation");
+  windowListeners.keyup(bodyKey);
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false");
+  assert.deepEqual([elements.preview.width, elements.preview.height], [3, 4],
+    "releasing Backslash restores the edited composition");
+
+  windowListeners.keydown({ ...bodyKey, repeat: false });
+  windowListeners.blur();
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false",
+    "losing window focus must not leave the original comparison stuck on screen");
+  assert.deepEqual([elements.preview.width, elements.preview.height], [3, 4]);
+
+  windowListeners.keydown({ ...bodyKey, target: { tagName: "INPUT" } });
+  assert.equal(elements.compareOriginal.getAttribute("aria-pressed"), "false",
+    "the shortcut must not interfere with text and form controls");
+  assert.equal(prevented, 2);
 });
 
 test("photo editor toggles between original and edited previews accessibly", () => {
