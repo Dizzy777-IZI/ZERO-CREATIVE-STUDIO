@@ -44,11 +44,14 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(html, /Fade-out audio/);
   assert.match(editor, /function primeClipAudio\(clip\)/);
   assert.match(editor, /for \(const clip of clips\) \{\s*activeExportClip = clip;[\s\S]*?await video\.play\(\)/,
-    "export binds the clip before playback so the play event can schedule its own fade");
+    "export binds the clip before playback so the playing event can schedule its fade");
   assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, activeExportClip\.start\)/,
     "export schedules the exact clip-start envelope when media actually starts playing");
-  assert.doesNotMatch(editor, /video\.addEventListener\("play",[\s\S]*?scheduleClipAudio/,
-    "the early play event must not start export audio automation before playback begins");
+  const playHandlerStart = editor.indexOf('video.addEventListener("play"');
+  const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
+  assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
+  assert.doesNotMatch(editor.slice(playHandlerStart, playingHandlerStart), /scheduleClipAudio|schedulePreviewAudio/,
+    "the early play handler must not schedule audio automation before media is ready");
   assert.match(editor, /function scheduleAudioOnPresentedFrame\(clip\)/);
   assert.match(editor, /video\.requestVideoFrameCallback\(\(_, metadata\) =>/);
   assert.match(editor, /Number\.isFinite\(metadata\?\.mediaTime\) \? metadata\.mediaTime : video\.currentTime/);
