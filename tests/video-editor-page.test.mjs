@@ -462,6 +462,28 @@ test("audio fade automation creates explicit source-clock ramps for fade-in and 
   assert.deepEqual(quiet.points.map(point => point.gain), [0, 0.4, 0.4, 0]);
 });
 
+test("audio fade automation remains bounded and monotonic across supported playback rates and resume points", () => {
+  const timeline = new VideoTimeline();
+  const item = timeline.add(clip("fade-boundaries.webm", 3));
+  timeline.trim(item.id, 0.2, 1.2);
+  timeline.setAudioFades(item.id, 0.2, 0.3);
+  for (const rate of [0.5, 0.75, 1, 1.25, 1.5, 2]) {
+    timeline.setPlaybackRate(item.id, rate);
+    for (const sourceTime of [0.2, 0.3, 0.6, 0.9, 1.0, 1.2]) {
+      const result = buildAudioFadeAutomation(item, sourceTime);
+      assert.ok(result.points.length >= 1);
+      assert.equal(result.points[0].timeSeconds, 0);
+      assert.ok(result.points.every(point => Number.isFinite(point.timeSeconds) &&
+        Number.isFinite(point.gain) && point.timeSeconds >= 0 && point.gain >= 0 && point.gain <= 1));
+      assert.ok(result.points.every((point, index) => index === 0 ||
+        point.timeSeconds >= result.points[index - 1].timeSeconds));
+      assert.ok(result.durationSeconds >= 0);
+      assert.ok(result.points.at(-1).timeSeconds <= result.durationSeconds + 1e-9);
+      if (sourceTime < item.end) assert.equal(result.points.at(-1).gain, 0);
+    }
+  }
+});
+
 test("Chromium fade verification derives sample windows from actual timeline durations and playback rates", () => {
   assert.match(browserQa, /function parseTimelineClipTiming\(/);
   assert.match(browserQa, /fadeClipStart/);
