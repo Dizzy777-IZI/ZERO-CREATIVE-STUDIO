@@ -120,8 +120,8 @@ test("Router Preview smoke gates current Image hue and Video audio fade assets",
     'id="fadeOut"',
     'setAudioFades(id, fadeIn, fadeOut)',
     'MAX_AUDIO_FADE_SECONDS',
-    'gain.setValueAtTime(values[0], now)',
-    'gain.setValueCurveAtTime(values, curveStart, curveDuration)',
+    'gain.setValueAtTime(points[0].gain, now)',
+    'gain.linearRampToValueAtTime(point.gain, at)',
     'function schedulePreviewAudio(clip, sourceTime = video.currentTime)'
   ]) assert.ok(routerWorkflow.includes(marker), "router Preview smoke must require " + marker);
 });
@@ -132,7 +132,7 @@ test("Browser QA Preview gate follows the active-export fade scheduler", () => {
     'id="fadeIn"',
     'id="fadeOut"',
     'function primeClipAudio(clip)',
-    'activeExportClip = includeAudio ? clip : null',
+    'if (includeAudio) scheduleClipAudio(clip, video.currentTime)',
     'gain.setValueCurveAtTime(values, curveStart, curveDuration)'
   ]) assert.ok(browserWorkflow.includes(marker), "Browser QA Preview gate must require " + marker);
 });
