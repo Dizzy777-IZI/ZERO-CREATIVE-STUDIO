@@ -598,6 +598,7 @@ try {
     window.__zeroAudioParamTrace = [];
     window.__zeroVideoEventTrace = [];
     window.__zeroRecorderTrace = [];
+    window.__zeroAudioContextTrace = [];
     const recorderPrototype = MediaRecorder.prototype;
     if (!recorderPrototype.__zeroRecorderTracePatched) {
       for (const method of ["start", "pause", "resume", "stop"]) {
@@ -611,6 +612,27 @@ try {
         };
       }
       Object.defineProperty(recorderPrototype, "__zeroRecorderTracePatched", { value: true });
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass?.prototype) {
+      for (const method of ["suspend", "resume"]) {
+        const original = AudioContextClass.prototype[method];
+        if (typeof original !== "function" || original.__zeroClockTracePatched) continue;
+        const wrapped = function (...args) {
+          const before = Number(this.currentTime.toFixed(5));
+          const startedAt = performance.now();
+          return Promise.resolve(original.apply(this, args)).then(result => {
+            window.__zeroAudioContextTrace.push({
+              method, before, after: Number(this.currentTime.toFixed(5)), state: this.state,
+              performanceTime: Number(performance.now().toFixed(2)),
+              elapsedMs: Number((performance.now() - startedAt).toFixed(2))
+            });
+            return result;
+          });
+        };
+        Object.defineProperty(wrapped, "__zeroClockTracePatched", { value: true });
+        AudioContextClass.prototype[method] = wrapped;
+      }
     }
     if (typeof AudioParam !== "undefined") {
       for (const method of ["cancelScheduledValues", "setValueAtTime", "setTargetAtTime", "linearRampToValueAtTime"]) {
@@ -1125,6 +1147,7 @@ try {
     window.__zeroAudioParamTrace = [];
     window.__zeroVideoEventTrace = [];
     window.__zeroRecorderTrace = [];
+    window.__zeroAudioContextTrace = [];
   });
   const audioDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
   await videoPage.locator("#export").click();
@@ -1139,12 +1162,28 @@ try {
   const schedulerTrace = await videoPage.evaluate(() => ({
     audioParams: (window.__zeroAudioParamTrace || []).slice(-100),
     mediaEvents: (window.__zeroVideoEventTrace || []).slice(-80),
-    recorderEvents: (window.__zeroRecorderTrace || []).slice(-40)
+    recorderEvents: (window.__zeroRecorderTrace || []).slice(-40),
+    audioContextTransitions: (window.__zeroAudioContextTrace || []).slice(-20)
   }));
   console.log(JSON.stringify({ check: "video-audio-scheduler-trace", ...schedulerTrace }));
   const recorderTransitions = schedulerTrace.recorderEvents.map(event => event.method);
   assert.deepEqual(recorderTransitions, ["start", "pause", "resume", "pause", "resume", "stop"],
     "MediaRecorder must start on the first playing event and pause/resume only across clip transitions");
+  const audioContextTransitions = schedulerTrace.audioContextTransitions;
+  assert.deepEqual(audioContextTransitions.map(event => event.method), ["suspend", "resume", "suspend", "resume"],
+    "the Web Audio clock must stop and restart around both recorder gaps");
+  for (let index = 0; index < 2; index += 1) {
+    const suspended = audioContextTransitions[index * 2];
+    const resumed = audioContextTransitions[index * 2 + 1];
+    assert.equal(suspended.state, "suspended", "AudioContext must be suspended between clips");
+    assert.equal(resumed.state, "running", "AudioContext must be running before the next clip");
+    assert.ok(Math.abs(resumed.before - suspended.after) <= 0.02,
+      "AudioContext currentTime must remain frozen while MediaRecorder is paused: " +
+      JSON.stringify({ suspended, resumed }));
+    assert.ok(suspended.performanceTime >= schedulerTrace.recorderEvents[index * 2 + 1].performanceTime);
+    assert.ok(resumed.performanceTime <= schedulerTrace.recorderEvents[index * 2 + 2].performanceTime + 5,
+      "AudioContext must resume before MediaRecorder resumes on the next playing event");
+  }
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
   const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration,time_base", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
   console.log(JSON.stringify({
