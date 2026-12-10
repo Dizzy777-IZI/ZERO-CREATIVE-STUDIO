@@ -45,7 +45,7 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
   assert.match(editor, /function primeClipAudio\(clip\)/);
   assert.match(editor, /for \(const clip of clips\) \{\s*activeExportClip = clip;[\s\S]*?await video\.play\(\)/,
     "export binds the clip before playback so the playing event can schedule its fade");
-  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, activeExportClip\.start\)/,
+  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, video\.currentTime\)/,
     "export schedules the exact clip-start envelope when media actually starts playing");
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
   const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
@@ -396,7 +396,7 @@ test("preview fades use presented-frame timestamps and export fades use the exac
   assert.match(editor, /const initialTime = video\.currentTime/);
   assert.match(editor, /performance\.now\(\) \+ 500/);
   assert.match(editor, /requestAnimationFrame\(poll\)/, "older browsers use a bounded currentTime-advance fallback");
-  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, activeExportClip\.start\)/,
+  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleClipAudio\(activeExportClip, video\.currentTime\)/,
     "export fades start at the exact clip boundary when media is actually playing");
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
   const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
@@ -405,6 +405,19 @@ test("preview fades use presented-frame timestamps and export fades use the exac
     "the early play event must not schedule export automation before media is ready");
   assert.doesNotMatch(editor, /await video\.play\(\);[\s\S]{0,180}scheduleClipAudio\(clip, video\.currentTime\)/,
     "export must not overwrite its clip-start envelope after playback has advanced");
+});
+
+test("export aligns canvas capture after AudioContext resume and anchors fades to live media time", () => {
+  const resumeIndex = editor.indexOf("await audioContext.resume()");
+  const captureIndex = editor.indexOf("videoStream = canvas.captureStream(30)");
+  assert.ok(resumeIndex >= 0 && captureIndex > resumeIndex,
+    "canvas capture must begin after the optional AudioContext resume so audio/video tracks share the export start");
+  const playingStart = editor.indexOf('video.addEventListener("playing"');
+  const pauseStart = editor.indexOf('video.addEventListener("pause"', playingStart);
+  assert.ok(playingStart >= 0 && pauseStart > playingStart);
+  assert.match(editor.slice(playingStart, pauseStart),
+    /scheduleClipAudio\(activeExportClip, video\.currentTime\)/,
+    "export fade automation must use the media clock at the actual playing event");
 });
 
 test("audio export locks its option before asynchronous AudioContext resume", () => {
