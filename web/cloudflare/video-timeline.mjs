@@ -410,6 +410,9 @@ async function exportTimeline() {
       activeExportClip = includeAudio ? clip : null;
       if (includeAudio) primeClipAudio(clip);
       await video.play();
+      // The play() promise resolves when playback has started. Anchor the export
+      // envelope to the actual media clock as well as the playing-event resume hook.
+      if (includeAudio && activeExportClip === clip) scheduleClipAudio(clip, video.currentTime);
       await Promise.race([new Promise((resolve, reject) => {
         const timer = setTimeout(() => finish(new Error(`Render ${clip.name} timeout.`)), Math.max(30000, (clip.end - clip.start) * 1000 / (clip.playbackRate ?? 1) + 15000));
         const finish = error => { clearTimeout(timer); video.removeEventListener("timeupdate", tick); video.removeEventListener("ended", ended); video.removeEventListener("error", failed); video.pause(); error ? reject(error) : resolve(); };
