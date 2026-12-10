@@ -81,7 +81,7 @@
 <button id="reset" class="button" type="button">Reset</button>
 <label class="editor-export-label" for="exportFormat">Format</label><select id="exportFormat" class="editor-select"><option value="image/png">PNG · kualitas lossless</option><option value="image/jpeg">JPEG · ukuran lebih kecil</option><option value="image/webp">WebP · ukuran efisien</option></select><label class="editor-export-label" for="exportSize">Ukuran ekspor</label><select id="exportSize" class="editor-select"><option value="original">Resolusi asli</option><option value="2048">Maks. 2048 px</option><option value="1080">Maks. 1080 px</option><option value="720">Maks. 720 px</option><option value="custom">Kustom · Sisi terpanjang</option></select><div class="editor-field" id="customExportSizeField" hidden><label for="customExportEdge">Sisi terpanjang <span class="editor-value" id="customExportEdgeValue">2048 px</span></label><input id="customExportEdge" class="editor-select" type="number" min="320" max="8000" step="1" value="2048" aria-invalid="false"><p class="editor-hint">Pilih 320–8.000 px. Rasio tetap dijaga dan foto kecil tidak diperbesar.</p></div><p class="editor-hint">Sisi terpanjang dibatasi tanpa memperbesar foto; hasil ekspor maksimal 40 megapiksel untuk menjaga memori. Ukuran hasil: <span id="exportDimensions" aria-live="polite">—</span></p><div class="editor-field" id="exportQualityField" hidden><label for="exportQuality">Kualitas <span class="editor-value" id="exportQualityValue">90%</span></label><input id="exportQuality" type="range" min="50" max="100" value="90"></div><div class="editor-field" id="jpegBackgroundField" hidden><label for="jpegBackground">Latar JPEG</label><input id="jpegBackground" class="editor-select" type="color" value="#ffffff"><p class="editor-hint">Warna ini mengisi area transparan saat ekspor JPEG.</p></div><button id="download" class="button primary" type="button">Ekspor gambar</button>
 </div>
-<p class="editor-hint">Pintasan: Ctrl/Cmd+Z untuk urungkan, Ctrl/Cmd+Shift+Z atau Ctrl/Cmd+Y untuk ulangi. Ekspor membuat salinan baru; file asli tidak berubah. JPEG memakai warna latar yang dapat dipilih saat ekspor (standar putih).</p>
+<p class="editor-hint">Pintasan: tahan tombol Backslash untuk melihat foto asli; lepas untuk kembali ke hasil edit. Ctrl/Cmd+Z untuk urungkan, Ctrl/Cmd+Shift+Z atau Ctrl/Cmd+Y untuk ulangi. Ekspor membuat salinan baru; file asli tidak berubah. JPEG memakai warna latar yang dapat dipilih saat ekspor (standar putih).</p>
 </div>
 </div>
 </aside>
@@ -96,7 +96,7 @@
   const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000,MAX_EXPORT_PIXELS=40_000_000,MAX_PREVIEW_EDGE=2048;
   const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation","hue","warmth"],compareButton=document.getElementById("compareOriginal"),undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo"),cropPositionControls=document.getElementById("cropPositionControls"),cropXInput=document.getElementById("cropX"),cropYInput=document.getElementById("cropY"),cropXValue=document.getElementById("cropXValue"),cropYValue=document.getElementById("cropYValue");
   const HISTORY_LIMIT=40;
-  let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,straightenAngle=0,flipX=false,flipY=false,cropRatio="original",cropMode="original",customCropWidth=1,customCropHeight=1,cropX=50,cropY=50,loadSequence=0,editHistory=[],historyIndex=-1,renderedGeometry=null;
+  let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,straightenAngle=0,flipX=false,flipY=false,cropRatio="original",cropMode="original",customCropWidth=1,customCropHeight=1,cropX=50,cropY=50,loadSequence=0,editHistory=[],historyIndex=-1,renderedGeometry=null,compareKeyActive=false,compareWasPressedBeforeKey=false;
   const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
   const filterSupport=document.getElementById("filterSupport");
   filterSupport.hidden=supportsCanvasFilter;
@@ -316,12 +316,35 @@
   });
   undoButton.addEventListener("click",()=>{if(undo())announce("Perubahan terakhir dibatalkan.")});
   redoButton.addEventListener("click",()=>{if(redo())announce("Perubahan terakhir diterapkan kembali.")});
+  function isTextEntryTarget(target){
+    const tag=String(target?.tagName||"").toLowerCase();
+    return ["input","select","textarea"].includes(tag)||target?.isContentEditable===true;
+  }
+  function releaseCompareShortcut(){
+    if(!compareKeyActive)return;
+    compareKeyActive=false;
+    if(!compareWasPressedBeforeKey&&compareButton.getAttribute("aria-pressed")==="true")compareButton.click();
+    compareWasPressedBeforeKey=false;
+  }
   window.addEventListener("keydown",event=>{
-    if(!sourceImage||event.isComposing||event.target?.id==="photo"||!(event.ctrlKey||event.metaKey)||event.altKey)return;
+    if(!sourceImage||event.isComposing||event.altKey)return;
+    if(event.code==="Backslash"){
+      if(event.repeat||isTextEntryTarget(event.target))return;
+      event.preventDefault();
+      if(!compareKeyActive){
+        compareKeyActive=true;
+        compareWasPressedBeforeKey=compareButton.getAttribute("aria-pressed")==="true";
+        if(!compareWasPressedBeforeKey)compareButton.click();
+      }
+      return;
+    }
+    if(event.target?.id==="photo"||!(event.ctrlKey||event.metaKey)||event.altKey)return;
     const key=event.key.toLowerCase();
     if(key==="z"){event.preventDefault();const changed=event.shiftKey?redo():undo();if(changed)announce(event.shiftKey?"Perubahan diterapkan kembali.":"Perubahan terakhir dibatalkan.")}
     else if(key==="y"){event.preventDefault();if(redo())announce("Perubahan terakhir diterapkan kembali.")}
   });
+  window.addEventListener("keyup",event=>{if(event.code==="Backslash")releaseCompareShortcut()});
+  window.addEventListener("blur",releaseCompareShortcut);
   const exportFormat=document.getElementById("exportFormat"),exportSize=document.getElementById("exportSize"),exportDimensions=document.getElementById("exportDimensions"),exportQuality=document.getElementById("exportQuality"),exportQualityField=document.getElementById("exportQualityField"),exportQualityValue=document.getElementById("exportQualityValue"),jpegBackground=document.getElementById("jpegBackground"),jpegBackgroundField=document.getElementById("jpegBackgroundField"),customExportSizeField=document.getElementById("customExportSizeField"),customExportEdge=document.getElementById("customExportEdge"),customExportEdgeValue=document.getElementById("customExportEdgeValue");
   let lastValidCustomExportEdge=2048;
   function getExportDimensions(){
