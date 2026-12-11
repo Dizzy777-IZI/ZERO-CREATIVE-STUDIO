@@ -48,6 +48,7 @@ test("Video Studio exposes a local multi-clip timeline and accessible controls",
     "export schedules every exact fade boundary inside the observed frame interval");
   assert.match(editor, /const sourceStep = Math.min\(remainingSource, Math.max\(0, observedSourceStep\)\)/,
     "sparse frame intervals must not be truncated and leave unscheduled audio gaps");
+  assert.match(editor, /Number\.isFinite\(video\.currentTime\)[\s\S]*?video\.currentTime[\s\S]*?metadata\?\.mediaTime/, "export fade scheduling must prefer the media playback clock over frame presentation timestamps");
   assert.match(editor, /applyExportAudioAtMediaTime\(activeExportClip, mediaTime\)/,
     "export applies gain from the presented video frame timestamp");
   assert.match(editor, /gain\.linearRampToValueAtTime\(point\.gain, now \+ point\.timeSeconds\)/,
