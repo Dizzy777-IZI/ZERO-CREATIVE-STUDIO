@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
 import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomationWindow, buildAudioFadeAutomation, buildAudioFadeCurve, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
@@ -32,6 +33,40 @@ function fakeProbeVideo(duration = 2) {
     load() { this.loadCalls += 1; }
   };
 }
+
+
+test("encoded WebM audio bounds use packet timestamps when stream duration is unavailable", () => {
+  const bounds = getEncodedAudioBounds({
+    streams: [{ codec_type: "audio", start_time: "N/A", duration: "N/A" }],
+    format: { start_time: "0.000000", duration: "0.500000" },
+    packets: [
+      { pts_time: "0.000000", duration_time: "0.020000" },
+      { pts_time: "0.020000", duration_time: "0.020000" },
+      { pts_time: "0.480000", duration_time: "0.020000" }
+    ]
+  });
+  assert.deepEqual(bounds, { start: 0, end: 0.5, duration: 0.5 });
+});
+
+test("encoded WebM audio bounds fall back to stream or container duration when packets are absent", () => {
+  assert.deepEqual(getEncodedAudioBounds({
+    streams: [{ codec_type: "audio", start_time: "0.025000", duration: "0.475000" }],
+    format: { duration: "0.500000" }
+  }), { start: 0.025, end: 0.5, duration: 0.475 });
+  assert.deepEqual(getEncodedAudioBounds({
+    streams: [{ codec_type: "audio", start_time: "N/A", duration: "N/A" }],
+    format: { start_time: "0.000000", duration: "0.500000" }
+  }), { start: 0, end: 0.5, duration: 0.5 });
+});
+
+test("encoded audio bounds reject missing audio streams and unusable timing", () => {
+  assert.throws(() => getEncodedAudioBounds({ streams: [], format: { duration: "0.5" } }), TypeError);
+  assert.throws(() => getEncodedAudioBounds({
+    streams: [{ codec_type: "audio", start_time: "N/A", duration: "N/A" }],
+    format: { start_time: "N/A", duration: "N/A" },
+    packets: [{ pts_time: "N/A", duration_time: "N/A" }]
+  }), RangeError);
+});
 
 test("Video Studio exposes a local multi-clip timeline and accessible controls", () => {
   for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "splitAtPlayhead", "clipVolume", "clipVolumeValue", "fadeIn", "fadeInValue", "fadeOut", "fadeOutValue", "playbackRate", "export"]) {
