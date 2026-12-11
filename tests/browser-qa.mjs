@@ -5,6 +5,7 @@ import { mkdtemp, readFile, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
 
 const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
 const failures = [];
@@ -770,17 +771,17 @@ try {
     "single-clip fade-out export must create a real WebM file");
   const isolatedFfprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
   const isolatedMediaInfo = JSON.parse(execFileSync(isolatedFfprobePath, [
-    "-v", "error", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration",
+    "-v", "error", "-show_packets", "-select_streams", "a:0",
+    "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration:packet=pts_time,dts_time,duration_time",
     "-of", "json", isolatedFadePath
   ], { encoding: "utf8" }));
-  const isolatedAudioStream = isolatedMediaInfo.streams?.find(stream => stream.codec_type === "audio");
-  assert.ok(isolatedAudioStream, "single-clip fade-out export must contain an audio stream");
-  const isolatedAudioStart = Number(isolatedAudioStream.start_time || 0);
-  const isolatedAudioDuration = Number(isolatedAudioStream.duration);
+  const isolatedAudioBounds = getEncodedAudioBounds(isolatedMediaInfo);
+  const isolatedAudioStart = isolatedAudioBounds.start;
+  const isolatedAudioDuration = isolatedAudioBounds.duration;
   assert.ok(Number.isFinite(isolatedAudioDuration) && isolatedAudioDuration > 0.35,
-    "single-clip audio stream must expose its actual encoded duration");
+    "single-clip encoded audio packets must expose their actual duration: " + JSON.stringify(isolatedMediaInfo));
   const isolatedMiddleStart = isolatedAudioStart + 0.2;
-  const isolatedTailStart = isolatedAudioStart + isolatedAudioDuration - 0.05;
+  const isolatedTailStart = isolatedAudioBounds.end - 0.05;
   const isolatedMiddleDb = meanVolumeDb(ffmpegPath, isolatedFadePath, isolatedMiddleStart, 0.06);
   const isolatedTailDb = meanVolumeDb(ffmpegPath, isolatedFadePath, isolatedTailStart, 0.035);
   console.log(JSON.stringify({
@@ -789,6 +790,7 @@ try {
     recorderTransitions: "single clip; no inter-clip pause/resume path",
     audioStart: isolatedAudioStart,
     audioDuration: isolatedAudioDuration,
+    audioEnd: isolatedAudioBounds.end,
     formatDuration: Number(isolatedMediaInfo.format?.duration),
     middleWindow: { start: isolatedMiddleStart, duration: 0.06, meanDb: isolatedMiddleDb },
     tailWindow: { start: isolatedTailStart, duration: 0.035, meanDb: isolatedTailDb },
