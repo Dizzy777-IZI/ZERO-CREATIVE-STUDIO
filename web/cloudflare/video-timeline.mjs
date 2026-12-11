@@ -541,7 +541,13 @@ async function exportTimeline() {
         const ended = () => finish(); const failed = () => finish(new Error(`Render ${clip.name} gagal.`));
         const checkFrame = (_, metadata) => {
           videoFrameCallbackId = 0;
-          const mediaTime = Number.isFinite(metadata?.mediaTime) ? metadata.mediaTime : video.currentTime;
+          // The audio clock follows the media element playback position, not the
+          // decoded frame presentation timestamp. Chromium can report a frame
+          // mediaTime that jumps ahead of currentTime, causing gain ramps to be
+          // scheduled farther into the future than the audio clock actually runs.
+          const mediaTime = Number.isFinite(video.currentTime)
+            ? video.currentTime
+            : Number.isFinite(metadata?.mediaTime) ? metadata.mediaTime : clip.start;
           if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
             applyExportAudioAtMediaTime(activeExportClip, mediaTime);
           }
