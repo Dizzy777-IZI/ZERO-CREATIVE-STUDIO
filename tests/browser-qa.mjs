@@ -599,6 +599,29 @@ try {
     window.__zeroVideoEventTrace = [];
     window.__zeroRecorderTrace = [];
     window.__zeroAudioContextTrace = [];
+    window.__zeroPresentedFrameTrace = [];
+    const frameCallbackPrototype = HTMLVideoElement.prototype;
+    const originalRequestVideoFrameCallback = frameCallbackPrototype.requestVideoFrameCallback;
+    if (typeof originalRequestVideoFrameCallback === "function" && !originalRequestVideoFrameCallback.__zeroFrameTracePatched) {
+      const wrappedRequestVideoFrameCallback = function (callback) {
+        return originalRequestVideoFrameCallback.call(this, (now, metadata) => {
+          if (window.__zeroPresentedFrameTrace.length < 240) {
+            const contexts = window.__zeroAudioContexts || [];
+            window.__zeroPresentedFrameTrace.push({
+              metadataMediaTime: Number.isFinite(metadata?.mediaTime) ? Number(metadata.mediaTime.toFixed(5)) : null,
+              currentTime: Number(this.currentTime.toFixed(5)),
+              playbackRate: Number(this.playbackRate.toFixed(4)),
+              audioCurrentTime: contexts[0] ? Number(contexts[0].currentTime.toFixed(5)) : null,
+              performanceTime: Number(performance.now().toFixed(2))
+            });
+          }
+          callback.call(this, now, metadata);
+        });
+      };
+      Object.defineProperty(wrappedRequestVideoFrameCallback, "__zeroFrameTracePatched", { value: true });
+      frameCallbackPrototype.requestVideoFrameCallback = wrappedRequestVideoFrameCallback;
+    }
+    window.__zeroAudioContexts = [];
     const recorderPrototype = MediaRecorder.prototype;
     if (!recorderPrototype.__zeroRecorderTracePatched) {
       for (const method of ["start", "pause", "resume", "stop"]) {
@@ -621,6 +644,7 @@ try {
         AudioContextClass.prototype.createGain = function (...args) {
           const node = originalCreateGain.apply(this, args);
           audioParamContexts.set(node.gain, this);
+          if (!window.__zeroAudioContexts.includes(this)) window.__zeroAudioContexts.push(this);
           return node;
         };
       }
@@ -1175,6 +1199,7 @@ try {
   const audioIncludedPath = await audioIncludedDownload.path();
   const schedulerTrace = await videoPage.evaluate(() => ({
     audioParams: (window.__zeroAudioParamTrace || []).slice(-100),
+    presentedFrames: (window.__zeroPresentedFrameTrace || []).slice(-100),
     mediaEvents: (window.__zeroVideoEventTrace || []).slice(-80),
     recorderEvents: (window.__zeroRecorderTrace || []).slice(-40),
     audioContextTransitions: (window.__zeroAudioContextTrace || []).slice(-20)
