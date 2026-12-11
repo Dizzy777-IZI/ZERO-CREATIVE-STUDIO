@@ -730,6 +730,75 @@ try {
     "-cpu-used", "8", "-b:v", "160k", "-c:a", "libopus", "-b:a", "48k", audioWebmPath
   ], { stdio: "pipe" });
   assert.ok((await stat(audioWebmPath)).size > 0, "synthetic audio-video WebM fixture must be generated");
+  // Isolate the encoded fade-out from multi-clip pause/resume transitions.
+  // This page has exactly one audio/video source, so exportTimeline never pauses
+  // or resumes MediaRecorder between clips.
+  const isolatedFadePage = await desktop.newPage();
+  watch(isolatedFadePage, "desktop-video-single-clip-fade-out");
+  const isolatedFadeResponse = await isolatedFadePage.goto(base + "/video-editor.html", {
+    waitUntil: "domcontentloaded", timeout: 45000
+  });
+  assert.equal(isolatedFadeResponse?.status(), 200);
+  await isolatedFadePage.locator("#videoFile").setInputFiles({
+    name: "zero-isolated-fade-out.webm",
+    mimeType: "video/webm",
+    buffer: await readFile(audioWebmPath)
+  });
+  await isolatedFadePage.waitForFunction(() => {
+    const preview = document.querySelector("#preview");
+    return preview && !preview.hidden && preview.readyState >= 1 &&
+      Number.isFinite(preview.duration) && preview.duration >= 1;
+  }, null, { timeout: 30000 });
+  assert.equal(await isolatedFadePage.locator("#clipList li").count(), 1,
+    "isolated fade-out fixture must contain exactly one clip");
+  for (const [id, value] of [["startExact", "0.05"], ["endExact", "0.55"], ["fadeIn", "0"], ["fadeOut", "0.15"]]) {
+    await isolatedFadePage.locator("#" + id).evaluate((input, next) => {
+      input.value = next;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, value);
+    assert.equal(await isolatedFadePage.locator("#" + id).inputValue(), value,
+      "isolated single-clip fixture must apply " + id);
+  }
+  assert.equal(await isolatedFadePage.locator("#includeAudio").isChecked(), true);
+  const [isolatedFadeDownload] = await Promise.all([
+    isolatedFadePage.waitForEvent("download", { timeout: 45000 }),
+    isolatedFadePage.locator("#export").click()
+  ]);
+  const isolatedFadePath = await isolatedFadeDownload.path();
+  assert.ok(isolatedFadePath && (await stat(isolatedFadePath)).size > 0,
+    "single-clip fade-out export must create a real WebM file");
+  const isolatedFfprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
+  const isolatedMediaInfo = JSON.parse(execFileSync(isolatedFfprobePath, [
+    "-v", "error", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration",
+    "-of", "json", isolatedFadePath
+  ], { encoding: "utf8" }));
+  const isolatedAudioStream = isolatedMediaInfo.streams?.find(stream => stream.codec_type === "audio");
+  assert.ok(isolatedAudioStream, "single-clip fade-out export must contain an audio stream");
+  const isolatedAudioStart = Number(isolatedAudioStream.start_time || 0);
+  const isolatedAudioDuration = Number(isolatedAudioStream.duration);
+  assert.ok(Number.isFinite(isolatedAudioDuration) && isolatedAudioDuration > 0.35,
+    "single-clip audio stream must expose its actual encoded duration");
+  const isolatedMiddleStart = isolatedAudioStart + 0.2;
+  const isolatedTailStart = isolatedAudioStart + isolatedAudioDuration - 0.05;
+  const isolatedMiddleDb = meanVolumeDb(ffmpegPath, isolatedFadePath, isolatedMiddleStart, 0.06);
+  const isolatedTailDb = meanVolumeDb(ffmpegPath, isolatedFadePath, isolatedTailStart, 0.035);
+  console.log(JSON.stringify({
+    check: "video-single-clip-fade-out-isolation",
+    clipCount: 1,
+    recorderTransitions: "single clip; no inter-clip pause/resume path",
+    audioStart: isolatedAudioStart,
+    audioDuration: isolatedAudioDuration,
+    formatDuration: Number(isolatedMediaInfo.format?.duration),
+    middleWindow: { start: isolatedMiddleStart, duration: 0.06, meanDb: isolatedMiddleDb },
+    tailWindow: { start: isolatedTailStart, duration: 0.035, meanDb: isolatedTailDb },
+    attenuationDb: Number((isolatedMiddleDb - isolatedTailDb).toFixed(2))
+  }));
+  assert.ok(isolatedTailDb < isolatedMiddleDb - 6,
+    "single-clip encoded fade-out must reduce the final audio window by at least 6 dB: " +
+    isolatedTailDb + " vs " + isolatedMiddleDb);
+  await isolatedFadePage.close();
+
   const rssBeforeVideo = chromiumRssMiB();
   const pssBeforeVideo = chromiumPssMiB();
   let videoPeakRss = rssBeforeVideo ?? 0;
