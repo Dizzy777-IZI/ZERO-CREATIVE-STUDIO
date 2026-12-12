@@ -77,25 +77,6 @@ export function buildAudioFadeAutomation(clip, sourceTime = clip?.start) {
   return { points, durationSeconds: remaining / playbackRate, sourceStart, playbackRate, volume };
 }
 
-export function buildAudioFadeAutomationWindow(clip, sourceTime, nextSourceTime) {
-  const current = buildAudioFadeAutomation(clip, sourceTime);
-  const next = Number.isFinite(nextSourceTime)
-    ? Math.min(clip.end, Math.max(current.sourceStart, nextSourceTime))
-    : current.sourceStart;
-  const outputInterval = (next - current.sourceStart) / current.playbackRate;
-  const nextGain = buildAudioFadeAutomation(clip, next).points[0]?.gain ?? 0;
-  const points = current.points
-    .filter(point => point.timeSeconds <= outputInterval + 1e-9)
-    .map(point => ({ timeSeconds: point.timeSeconds, gain: point.gain }));
-  const last = points.at(-1);
-  if (outputInterval > 0) {
-    if (last && Math.abs(last.timeSeconds - outputInterval) <= 1e-9) last.gain = nextGain;
-    else points.push({ timeSeconds: outputInterval, gain: nextGain });
-  }
-  return { points, durationSeconds: outputInterval, sourceStart: current.sourceStart, nextSourceTime: next,
-    playbackRate: current.playbackRate, volume: current.volume };
-}
-
 export function validateVideoFile(file, maxBytes = MAX_VIDEO_BYTES) {
   if (!file || typeof file !== "object") throw new TypeError("Pilih satu file video.");
   if (!ACCEPTED_VIDEO_TYPES.has(file.type)) throw new TypeError("Format tidak didukung. Pilih MP4, WebM, atau MOV.");
@@ -214,6 +195,15 @@ export class VideoTimeline {
     };
     this.clips.push(item);
     return item;
+  }
+
+  duplicate(id) {
+    const index = this.clips.findIndex(item => item.id === id);
+    if (index < 0) throw new RangeError("Klip tidak ditemukan.");
+    const source = this.clips[index];
+    const duplicate = { ...source, id: `clip-${++this.sequence}`, name: `${source.name} (salinan)` };
+    this.clips.splice(index + 1, 0, duplicate);
+    return duplicate;
   }
 
   replace(id, clip) {

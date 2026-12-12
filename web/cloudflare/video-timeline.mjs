@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomationWindow, buildAudioFadeAutomation, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs"
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -28,7 +28,6 @@ let audioFrameRequestId = 0;
 let audioFrameRequestType = "";
 let audioFrameSequence = 0;
 let activeExportClip = null;
-let lastExportAudioFrame = null;
 let exportAudioEnabled = false;
 let sourceObjectUrls = new Set();
 
@@ -90,35 +89,10 @@ function scheduleClipAudio(clip, sourceTime = video.currentTime) {
   return true;
 }
 
-function applyExportAudioAtMediaTime(clip, sourceTime) {
-  if (!clip || !gainNode || !audioContext || audioContext.state !== "running") return false;
-  const mediaTime = Number.isFinite(sourceTime)
-    ? Math.min(clip.end, Math.max(clip.start, sourceTime))
-    : clip.start;
-  const playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
-  const remainingSource = Math.max(0, clip.end - mediaTime);
-  const previous = lastExportAudioFrame?.clipId === clip.id ? lastExportAudioFrame : null;
-  const observedSourceStep = previous && mediaTime > previous.sourceTime
-    ? mediaTime - previous.sourceTime
-    : 0.05 * playbackRate;
-  // Presented video frames can be sparse (e.g. low-frame-rate sources). Do not
-  // cap this interval: doing so leaves unscheduled gaps in the audio envelope.
-  const sourceStep = Math.min(remainingSource, Math.max(0, observedSourceStep));
-  const nextSourceTime = Math.min(clip.end, mediaTime + sourceStep);
-  const { points, durationSeconds: outputInterval } =
-    buildAudioFadeAutomationWindow(clip, mediaTime, nextSourceTime);
-  const now = audioContext.currentTime;
-  const gain = gainNode.gain;
-  gain.cancelScheduledValues(now);
-  const initialGain = points[0]?.gain ?? 0;
-  gain.setValueAtTime(initialGain, now);
-  for (const point of points.slice(1)) {
-    if (point.timeSeconds > 0) {
-      gain.linearRampToValueAtTime(point.gain, now + point.timeSeconds);
-    }
-  }
-  lastExportAudioFrame = { clipId: clip.id, sourceTime: mediaTime };
-  return outputInterval >= 0;
+function scheduleExportAudioOnPlaying(clip) {
+  if (!clip || (!(clip.fadeIn > 0) && !(clip.fadeOut > 0))) return false;
+  // Schedule one complete envelope against the running media clock.
+  return scheduleClipAudio(clip, video.currentTime);
 }
 
 function cancelPendingAudioFrame() {
@@ -214,10 +188,14 @@ function renderTimeline() {
     const down = document.createElement("button");
     down.type = "button"; down.textContent = "↓"; down.setAttribute("aria-label", `Turunkan ${clip.name}`); down.disabled = index === timeline.clips.length - 1 || recording;
     down.addEventListener("click", () => { timeline.move(clip.id, 1); renderTimeline(); updateDuration(); });
+    const duplicate = document.createElement("button");
+    duplicate.type = "button"; duplicate.textContent = "Duplikat";
+    duplicate.setAttribute("aria-label", `Duplikat ${clip.name}`); duplicate.disabled = recording;
+    duplicate.addEventListener("click", () => duplicateTimelineClip(clip.id));
     const remove = document.createElement("button");
     remove.type = "button"; remove.textContent = "Hapus"; remove.setAttribute("aria-label", `Hapus ${clip.name}`); remove.disabled = recording;
     remove.addEventListener("click", () => removeClip(clip.id));
-    row.append(select, up, down, remove);
+    row.append(select, up, down, duplicate, remove);
     clipList.append(row);
   });
   $("timeline").hidden = timeline.clips.length === 0;
@@ -229,6 +207,22 @@ function renderTimeline() {
   const splitButton = $("splitAtPlayhead");
   if (splitButton) splitButton.disabled = recording || !selectedClip();
   updateDuration();
+}
+
+function duplicateTimelineClip(clipId) {
+  if (recording) return null;
+  const source = timeline.clips.find(clip => clip.id === clipId);
+  if (!source) return null;
+  const duplicate = timeline.duplicate(clipId);
+  playingTimeline = false;
+  transitionInProgress = false;
+  playbackSequence++;
+  selectedId = duplicate.id;
+  syncTrimFields(duplicate);
+  renderTimeline();
+  loadClip(duplicate, { time: duplicate.start });
+  say(`Klip ${source.name} diduplikasi. Sumber media lokal digunakan bersama.`);
+  return duplicate;
 }
 
 function syncTrimFields(clip) {
@@ -548,17 +542,11 @@ async function exportTimeline() {
           const mediaTime = Number.isFinite(video.currentTime)
             ? video.currentTime
             : Number.isFinite(metadata?.mediaTime) ? metadata.mediaTime : clip.start;
-          if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
-            applyExportAudioAtMediaTime(activeExportClip, mediaTime);
-          }
           if (mediaTime >= clip.end - 0.015) finish();
           else videoFrameCallbackId = video.requestVideoFrameCallback(checkFrame);
         };
         const pollFrame = () => {
           animationFrameId = 0;
-          if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
-            applyExportAudioAtMediaTime(activeExportClip, video.currentTime);
-          }
           if (video.currentTime >= clip.end - 0.015) finish();
           else animationFrameId = requestAnimationFrame(pollFrame);
         };
@@ -703,9 +691,7 @@ video.addEventListener("playing", () => {
         activeRecorderSegmentStartedAt = performance.now();
       }
     } catch (error) { activeRecorderFailure?.(error); }
-    if (exportAudioEnabled && activeExportClip && (activeExportClip.fadeIn > 0 || activeExportClip.fadeOut > 0)) {
-      applyExportAudioAtMediaTime(activeExportClip, video.currentTime);
-    }
+    if (exportAudioEnabled && activeExportClip) scheduleExportAudioOnPlaying(activeExportClip);
     return;
   }
   const clip = selectedClip();

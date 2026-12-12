@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
-import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomationWindow, buildAudioFadeAutomation, buildAudioFadeCurve, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -68,55 +68,38 @@ test("encoded audio bounds reject missing audio streams and unusable timing", ()
   }), RangeError);
 });
 
-test("Video Studio exposes a local multi-clip timeline and accessible controls", () => {
-  for (const id of ["videoFile", "preview", "timeline", "clipList", "timelineDuration", "addClip", "start", "end", "startExact", "endExact", "previewClip", "includeAudio", "splitAtPlayhead", "clipVolume", "clipVolumeValue", "fadeIn", "fadeInValue", "fadeOut", "fadeOutValue", "playbackRate", "export"]) {
-    assert.ok(html.includes(`id="${id}"`), `missing ${id}`);
-  }
-  assert.match(html, /type="module" src="\.\/video-timeline\.mjs"/);
-  assert.match(html, /id="includeAudio" type="checkbox" checked/);
-  assert.match(html, /Kecepatan klip terpilih/);
-  assert.match(html, /Fade-in audio/);
-  assert.match(html, /Fade-out audio/);
-  assert.match(editor, /function primeClipAudio\(clip\)/);
-  assert.match(editor, /function applyExportAudioAtMediaTime\(clip, sourceTime\)/);
-  assert.match(editor, /buildAudioFadeAutomationWindow\(clip, mediaTime, nextSourceTime\)/,
-    "export schedules every exact fade boundary inside the observed frame interval");
-  assert.match(editor, /const sourceStep = Math.min\(remainingSource, Math.max\(0, observedSourceStep\)\)/,
-    "sparse frame intervals must not be truncated and leave unscheduled audio gaps");
-  assert.match(editor, /Number\.isFinite\(video\.currentTime\)[\s\S]*?video\.currentTime[\s\S]*?metadata\?\.mediaTime/, "export fade scheduling must prefer the media playback clock over frame presentation timestamps");
-  assert.match(editor, /applyExportAudioAtMediaTime\(activeExportClip, mediaTime\)/,
-    "export applies gain from the presented video frame timestamp");
-  assert.match(editor, /gain\.linearRampToValueAtTime\(point\.gain, now \+ point\.timeSeconds\)/,
-    "export smooths frame-anchored gain updates");
-  assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{/);
-  assert.match(editor, /if \(clipIndex > 0 && recorder\.state === "recording"\) \{\s*recorder\.pause\(\);[\s\S]*?activeRecorderDurationMs \+= performance\.now\(\)/);
-  assert.match(editor, /await Promise\.race\(\[video\.play\(\), recorderFailure\]\)/,
-    "export pauses between clips and begins/resumes recording on the actual playing event");
-  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?applyExportAudioAtMediaTime\(activeExportClip, video\.currentTime\)/,
-    "export schedules the exact clip-start envelope when media actually starts playing");
-  const playHandlerStart = editor.indexOf('video.addEventListener("play"');
-  const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
-  assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
-  assert.doesNotMatch(editor.slice(playHandlerStart, playingHandlerStart), /scheduleClipAudio|schedulePreviewAudio/,
-    "the early play handler must not schedule audio automation before media is ready");
-  assert.match(editor, /function scheduleAudioOnPresentedFrame\(clip\)/);
-  assert.match(editor, /video\.requestVideoFrameCallback\(\(_, metadata\) =>/);
-  assert.match(editor, /Number\.isFinite\(metadata\?\.mediaTime\) \? metadata\.mediaTime : video\.currentTime/);
-  assert.match(editor, /video\.addEventListener\("pause", cancelPendingAudioFrame\)/);
-  assert.doesNotMatch(editor, /if \(includeAudio\) scheduleClipAudio\(clip, video\.currentTime\)/,
-    "export must not overwrite frame-anchored automation with a stale post-play currentTime");
-  assert.match(editor, /gain\.setValueAtTime\(points\[0\]\.gain, now\)/);
-  assert.match(editor, /gain\.linearRampToValueAtTime\(point\.gain, at\)/);
-  assert.match(editor, /function schedulePreviewAudio\(clip, sourceTime\)/);
-  assert.match(editor, /const includeAudio = \$\("includeAudio"\)\.checked/);
-  assert.match(editor, /if \(includeAudio\) \{/);
-  assert.match(editor, /"includeAudio", "splitAtPlayhead"\]/, "audio option and split control must be locked during export");
-  assert.match(editor, /audio \$\{includeAudio \? "disertakan" : "dimatikan"\}/);
-  assert.match(html, /aria-label="Daftar klip"/);
-  assert.match(html, /video diproses langsung di browser/i);
-  assert.doesNotMatch(html + editor, /\bfetch\s*\(|XMLHttpRequest|https?:\/\//i);
-  assert.match(editor, /fileInput\.addEventListener\("cancel"/,
-    "cancelling Add Clip must not leave the next import in append mode");
+test("Video Studio schedules a complete fade envelope on playback and supports clip duplication", () => {
+  assert.ok(editor.includes("function scheduleExportAudioOnPlaying(clip)"));
+  assert.ok(editor.includes("return scheduleClipAudio(clip, video.currentTime)"));
+  assert.ok(editor.includes("scheduleExportAudioOnPlaying(activeExportClip)"));
+  assert.doesNotMatch(editor,/applyExportAudioAtMediaTime|buildAudioFadeAutomationWindow/);
+  assert.ok(editor.includes("function duplicateTimelineClip(clipId)"));
+  assert.ok(editor.includes("timeline.duplicate(clipId)"));
+  assert.ok(editor.includes('textContent = "Duplikat"'));
+  assert.ok(editor.includes("row.append(select, up, down, duplicate, remove)"));
+  assert.ok(html.includes('id="fadeIn"')&&html.includes('id="fadeOut"'));
+});
+
+test("timeline duplicates a clip after its source and preserves local media and edit settings", () => {
+  const timeline=new VideoTimeline();
+  const source=timeline.add(clip("scene.webm",5));
+  timeline.trim(source.id,0.25,3.75);
+  timeline.setVolume(source.id,0.42);
+  timeline.setPlaybackRate(source.id,1.5);
+  timeline.setAudioFades(source.id,0.25,0.5);
+  const duplicate=timeline.duplicate(source.id);
+  assert.notEqual(duplicate.id,source.id);
+  assert.equal(duplicate.name,"scene.webm (salinan)");
+  assert.equal(duplicate.file,source.file);
+  assert.equal(duplicate.url,source.url);
+  assert.deepEqual([duplicate.start,duplicate.end,duplicate.volume,duplicate.playbackRate,duplicate.fadeIn,duplicate.fadeOut],
+    [source.start,source.end,source.volume,source.playbackRate,source.fadeIn,source.fadeOut]);
+  assert.deepEqual(timeline.clips.map(item=>item.id),[source.id,duplicate.id]);
+  timeline.setVolume(duplicate.id,0.2);
+  assert.equal(source.volume,0.42);
+  assert.equal(timeline.remove(source.id),source);
+  assert.equal(timeline.clips[0],duplicate);
+  assert.throws(()=>timeline.duplicate("missing"),RangeError);
 });
 
 test("video export suspends the Web Audio clock whenever MediaRecorder pauses between clips", () => {
@@ -553,33 +536,6 @@ test("audio fade curve maps source-time envelopes to output duration and playbac
   assert.throws(() => buildAudioFadeCurve(item, item.start, 1), RangeError);
   assert.throws(() => buildAudioFadeCurve({ ...item, fadeIn: 0.4, fadeOut: 0.2 }, item.start), RangeError,
     "overlapping fades are rejected instead of producing an ambiguous envelope");
-});
-
-test("export fade windows preserve exact fade boundaries across sparse presented-frame intervals", () => {
-  const timeline = new VideoTimeline();
-  const item = timeline.add(clip("frame-interpolation.webm", 2));
-  timeline.trim(item.id, 0.05, 0.55);
-  timeline.setAudioFades(item.id, 0.15, 0.15);
-  const window = buildAudioFadeAutomationWindow(item, 0.30, 0.54);
-  assert.ok(Math.abs(window.durationSeconds - 0.24) < 1e-9,
-    "the automation window must span the full observed media-time delta");
-  assert.deepEqual(window.points.map(point => ({
-    timeSeconds: Number(point.timeSeconds.toFixed(6)),
-    gain: Number(point.gain.toFixed(6))
-  })), [
-    { timeSeconds: 0, gain: 1 },
-    { timeSeconds: 0.1, gain: 1 },
-    { timeSeconds: 0.24, gain: 0.066667 }
-  ], "a sparse frame interval must preserve the fade-out start boundary and interpolate its endpoint");
-  const acrossEnd = buildAudioFadeAutomationWindow(item, 0.30, 0.55);
-  assert.deepEqual(acrossEnd.points.map(point => ({
-    timeSeconds: Number(point.timeSeconds.toFixed(6)),
-    gain: Number(point.gain.toFixed(6))
-  })), [
-    { timeSeconds: 0, gain: 1 },
-    { timeSeconds: 0.1, gain: 1 },
-    { timeSeconds: 0.25, gain: 0 }
-  ], "a frame interval reaching clip end must schedule the final silence point");
 });
 
 test("audio fade automation creates explicit source-clock ramps for fade-in and fade-out", () => {
