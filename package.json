@@ -2,15 +2,20 @@
   "name": "zero-creative-studio",
   "private": true,
   "version": "0.1.0",
-  "description": "ZERO Creative Studio static workspace and Cloudflare Worker control plane",
+  "description": "ZIRO Creative Studio static workspace and Cloudflare Worker control plane",
   "scripts": {
     "deploy": "wrangler deploy",
-    "preview": "wrangler preview"
+    "preview": "wrangler preview",
+    "build": "wrangler deploy --dry-run",
+    "test": "node --test"
   },
   "devDependencies": {
-    "wrangler": "^4.135.0"
+    "wrangler": "4.170.0"
+  },
+  "overrides": {
+    "ws": "^8.22.3"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   }
 }

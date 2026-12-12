@@ -1,9 +1,20 @@
 """Validated, dependency-light job request schema for ZERO."""
 
+import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
 from .policy import Classification, Engine, JobRequest, Operation
+
+
+_ALLOWED_FIELDS = frozenset({
+    "schema_version", "job_id", "operation", "classification",
+    "cloud_consent", "requested_engine", "input_media", "output_format",
+})
+_JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_FORMAT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_-]*(?:/[A-Za-z0-9][A-Za-z0-9.+_-]*)?$")
+_MAX_MEDIA_ITEMS = 16
+_MAX_MEDIA_ID_LENGTH = 512
 
 
 @dataclass(frozen=True)
@@ -42,12 +53,19 @@ class JobManifest:
     def from_dict(cls, payload: Mapping[str, Any]) -> "JobManifest":
         if not isinstance(payload, Mapping):
             raise ValueError("Job manifest must be an object.")
-        if payload.get("schema_version") != 1:
-            raise ValueError("Unsupported or missing job schema_version; expected 1.")
+
+        unknown_fields = set(payload) - _ALLOWED_FIELDS
+        if unknown_fields:
+            names = ", ".join(sorted(str(name) for name in unknown_fields))
+            raise ValueError(f"Unknown job manifest field(s): {names}.")
+
+        version = payload.get("schema_version")
+        if type(version) is not int or version != 1:
+            raise ValueError("Unsupported or missing job schema_version; expected integer 1.")
 
         job_id = payload.get("job_id")
-        if not isinstance(job_id, str) or not job_id.strip():
-            raise ValueError("job_id must be a non-empty string.")
+        if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
+            raise ValueError("job_id must be 1-128 safe ASCII identifier characters.")
 
         try:
             operation = Operation(payload.get("operation"))
@@ -62,15 +80,27 @@ class JobManifest:
             raise ValueError("cloud_consent must be a boolean.")
 
         media = payload.get("input_media", [])
-        if not isinstance(media, list) or any(not isinstance(item, str) or not item.strip() for item in media):
-            raise ValueError("input_media must be a list of non-empty path or asset identifiers.")
+        if not isinstance(media, list) or len(media) > _MAX_MEDIA_ITEMS:
+            raise ValueError(f"input_media must be a list containing at most {_MAX_MEDIA_ITEMS} identifiers.")
+        if any(
+            not isinstance(item, str)
+            or not item.strip()
+            or len(item) > _MAX_MEDIA_ID_LENGTH
+            or any(ord(character) < 32 or ord(character) == 127 for character in item)
+            for item in media
+        ):
+            raise ValueError("input_media entries must be non-empty identifiers of at most 512 characters without control characters.")
+        if len(set(media)) != len(media):
+            raise ValueError("input_media must not contain duplicate identifiers.")
 
         output_format = payload.get("output_format")
-        if output_format is not None and (not isinstance(output_format, str) or not output_format.strip()):
-            raise ValueError("output_format must be a non-empty string when provided.")
+        if output_format is not None and (
+            not isinstance(output_format, str) or not _FORMAT.fullmatch(output_format)
+        ):
+            raise ValueError("output_format must be a safe format or MIME-type token when provided.")
 
         return cls(
-            job_id=job_id.strip(),
+            job_id=job_id,
             operation=operation,
             classification=classification,
             cloud_consent=consent,

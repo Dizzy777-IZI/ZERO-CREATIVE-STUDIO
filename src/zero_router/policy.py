@@ -67,6 +67,9 @@ def choose_engine(
     cloud: EngineCapabilities,
 ) -> RouteDecision:
     """Choose an engine without ever silently sending private media to cloud."""
+    if job.requested_engine is Engine.NONE:
+        return RouteDecision(False, Engine.NONE, "No inference engine was requested; execution is disabled.")
+
     local_ok = private_local.supports(job.operation)
     cloud_ok = cloud.supports(job.operation)
     cloud_permitted = (

@@ -1,93 +1,628 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Script, runInNewContext } from "node:vm";
+import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
-const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
+const browserQa = readFileSync(new URL("./browser-qa.mjs", import.meta.url), "utf8");
 
-test("video editor keeps media local and enforces input size", () => {
-  assert.match(html, /diproses langsung di browser/i);
-  assert.match(html, /200\s*\*\s*1024\s*\*\s*1024/);
-  assert.match(html, /URL\.createObjectURL/);
-  assert.doesNotMatch(html, /fetch\s*\(|XMLHttpRequest|https?:\/\//i);
+function clip(name, duration = 4) {
+  const file = { name };
+  return { file, name, url: `blob:https://ziro.test/${encodeURIComponent(name)}`, duration };
+}
+
+function fakeProbeVideo(duration = 2) {
+  const listeners = new Map();
+  return {
+    duration,
+    preload: "",
+    muted: false,
+    src: "",
+    loadCalls: 0,
+    addEventListener(type, callback) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(callback);
+    },
+    removeEventListener(type, callback) { listeners.get(type)?.delete(callback); },
+    dispatch(type) { for (const callback of [...(listeners.get(type) || [])]) callback({ type }); },
+    listenerCount(type) { return listeners.get(type)?.size || 0; },
+    pause() { this.paused = true; },
+    removeAttribute(name) { if (name === "src") this.src = ""; },
+    load() { this.loadCalls += 1; }
+  };
+}
+
+
+test("encoded WebM audio bounds use packet timestamps when stream duration is unavailable", () => {
+  const bounds = getEncodedAudioBounds({
+    streams: [{ codec_type: "audio", start_time: "N/A", duration: "N/A" }],
+    format: { start_time: "0.000000", duration: "0.500000" },
+    packets: [
+      { pts_time: "0.000000", duration_time: "0.020000" },
+      { pts_time: "0.020000", duration_time: "0.020000" },
+      { pts_time: "0.480000", duration_time: "0.020000" }
+    ]
+  });
+  assert.deepEqual(bounds, { start: 0, end: 0.5, duration: 0.5 });
 });
 
-test("video editor trim sliders preserve decimal steps and export controls exist", () => {
-  assert.match(html, /id="start" type="range" min="0" max="1" step="0\.1"/);
-  assert.match(html, /id="end" type="range" min="0" max="1" step="0\.1"/);
-  for (const id of ["videoFile", "preview", "start", "end", "previewClip", "reset", "export"]) {
-    assert.match(html, new RegExp('id="' + id + '"'));
+test("encoded WebM audio bounds fall back to stream or container duration when packets are absent", () => {
+  assert.deepEqual(getEncodedAudioBounds({
+    streams: [{ codec_type: "audio", start_time: "0.025000", duration: "0.475000" }],
+    format: { duration: "0.500000" }
+  }), { start: 0.025, end: 0.5, duration: 0.475 });
+  assert.deepEqual(getEncodedAudioBounds({
+    streams: [{ codec_type: "audio", start_time: "N/A", duration: "N/A" }],
+    format: { start_time: "0.000000", duration: "0.500000" }
+  }), { start: 0, end: 0.5, duration: 0.5 });
+});
+
+test("encoded audio bounds reject missing audio streams and unusable timing", () => {
+  assert.throws(() => getEncodedAudioBounds({ streams: [], format: { duration: "0.5" } }), TypeError);
+  assert.throws(() => getEncodedAudioBounds({
+    streams: [{ codec_type: "audio", start_time: "N/A", duration: "N/A" }],
+    format: { start_time: "N/A", duration: "N/A" },
+    packets: [{ pts_time: "N/A", duration_time: "N/A" }]
+  }), RangeError);
+});
+
+test("Video Studio schedules a complete fade envelope on playback and supports clip duplication", () => {
+  assert.ok(editor.includes("function scheduleExportAudioOnPlaying(clip)"));
+  assert.ok(editor.includes("return scheduleClipAudio(clip, video.currentTime)"));
+  assert.ok(editor.includes("scheduleExportAudioOnPlaying(activeExportClip)"));
+  assert.doesNotMatch(editor,/applyExportAudioAtMediaTime|buildAudioFadeAutomationWindow/);
+  assert.ok(editor.includes("function duplicateTimelineClip(clipId)"));
+  assert.ok(editor.includes("timeline.duplicate(clipId)"));
+  assert.ok(editor.includes('textContent = "Duplikat"'));
+  assert.ok(editor.includes("row.append(select, up, down, duplicate, remove)"));
+  assert.ok(html.includes('id="fadeIn"')&&html.includes('id="fadeOut"'));
+});
+
+test("timeline duplicates a clip after its source and preserves local media and edit settings", () => {
+  const timeline=new VideoTimeline();
+  const source=timeline.add(clip("scene.webm",5));
+  timeline.trim(source.id,0.25,3.75);
+  timeline.setVolume(source.id,0.42);
+  timeline.setPlaybackRate(source.id,1.5);
+  timeline.setAudioFades(source.id,0.25,0.5);
+  const duplicate=timeline.duplicate(source.id);
+  assert.notEqual(duplicate.id,source.id);
+  assert.equal(duplicate.name,"scene.webm (salinan)");
+  assert.equal(duplicate.file,source.file);
+  assert.equal(duplicate.url,source.url);
+  assert.deepEqual([duplicate.start,duplicate.end,duplicate.volume,duplicate.playbackRate,duplicate.fadeIn,duplicate.fadeOut],
+    [source.start,source.end,source.volume,source.playbackRate,source.fadeIn,source.fadeOut]);
+  assert.deepEqual(timeline.clips.map(item=>item.id),[source.id,duplicate.id]);
+  timeline.setVolume(duplicate.id,0.2);
+  assert.equal(source.volume,0.42);
+  assert.equal(timeline.remove(source.id),source);
+  assert.equal(timeline.clips[0],duplicate);
+  assert.throws(()=>timeline.duplicate("missing"),RangeError);
+});
+
+test("video export suspends the Web Audio clock whenever MediaRecorder pauses between clips", () => {
+  const recorderPause = editor.indexOf('recorder.pause();');
+  const audioSuspend = editor.indexOf('await audioContext.suspend()', recorderPause);
+  const metadata = editor.indexOf('await waitForMetadata(clip)', audioSuspend);
+  const seek = editor.indexOf('await seekVideo(clip.start)', metadata);
+  const audioResume = editor.indexOf('await audioContext.resume()', seek);
+  const prime = editor.indexOf('if (includeAudio) primeClipAudio(clip)', audioResume);
+  const play = editor.indexOf('await Promise.race([video.play(), recorderFailure])', prime);
+  assert.ok(recorderPause >= 0 && audioSuspend > recorderPause,
+    "the AudioContext clock must suspend after the recorder pauses");
+  assert.ok(metadata > audioSuspend && seek > metadata && audioResume > seek && prime > audioResume && play > prime,
+    "the AudioContext must resume after media preparation and before the next clip starts");
+  assert.match(editor, /if \(includeAudio && audioContext\?\.state === "running"\) await audioContext\.suspend\(\)/);
+  assert.match(editor, /if \(includeAudio && audioContext\?\.state === "suspended"\) await audioContext\.resume\(\)/);
+});
+
+test("timeline rejects non-local or non-Blob media URLs before storing a clip", () => {
+  const timeline = new VideoTimeline();
+  for (const url of ["https://example.com/video.mp4", "javascript:alert(1)", "data:video/mp4;base64,AAAA", "", null, 7]) {
+    assert.throws(() => timeline.add({ ...clip("unsafe.webm"), url }), TypeError, String(url));
   }
-  assert.match(html, /MediaRecorder/);
-  assert.match(html, /zero-video-clip\.webm/);
+  assert.equal(timeline.clips.length, 0, "rejected sources must not mutate the timeline");
+  assert.equal(timeline.add(clip("local.webm")).url, "blob:https://ziro.test/local.webm");
 });
 
-test("video editor JavaScript parses", () => {
-  assert.ok(script, "inline editor script exists");
-  assert.doesNotThrow(() => new Script(script));
+test("timeline adds clips in order and reports the sum of their trimmed durations", () => {
+  const timeline = new VideoTimeline();
+  const first = timeline.add(clip("intro.webm", 4));
+  const second = timeline.add(clip("scene.webm", 7));
+  timeline.trim(first.id, 0.25, 1.75);
+  timeline.trim(second.id, 2, 5.5);
+  assert.deepEqual(timeline.snapshot().map(item => item.name), ["intro.webm", "scene.webm"]);
+  assert.equal(timeline.totalDuration(), 5);
+  assert.equal(timeline.totalDuration(0, 2), 2.5);
 });
 
-test("seek listener handles no-op, timeout and failed seek", () => {
-  assert.match(script, /function waitForSeek\(target\)/);
-  assert.match(script, /Math\.abs\(video\.currentTime-target\)<0\.02/);
-  assert.ok(script.indexOf('video.addEventListener("seeked",onSeeked') < script.indexOf("video.currentTime=target"));
-  assert.match(script, /Seek timeout/);
-  assert.match(script, /Video gagal melakukan seek/);
+test("playback rate is stored per clip, affects timeline duration, and survives split", () => {
+  const timeline = new VideoTimeline();
+  const first = timeline.add(clip("slow-scene.webm", 4));
+  const second = timeline.add(clip("fast-scene.webm", 6));
+  timeline.trim(first.id, 0, 2);
+  timeline.trim(second.id, 0, 3);
+  assert.equal(first.playbackRate, 1);
+  assert.equal(second.playbackRate, 1);
+  timeline.setPlaybackRate(first.id, 2);
+  timeline.setPlaybackRate(second.id, 0.5);
+  assert.equal(timeline.totalDuration(), 7, "each clip contributes its own speed-adjusted duration");
+  assert.equal(timeline.totalDuration(0, 2), 2.5, "the explicit legacy override remains supported");
+  const split = timeline.split(first.id, 1);
+  assert.equal(split.first.playbackRate, 2);
+  assert.equal(split.second.playbackRate, 2, "split segments inherit their source clip speed");
+  assert.equal(timeline.totalDuration(), 7, "splitting preserves effective timeline duration");
+  const snapshot = timeline.snapshot();
+  snapshot[0].playbackRate = 1;
+  assert.equal(split.first.playbackRate, 2, "snapshot edits cannot mutate clip speed");
+  for (const invalid of [0, 0.25, 1.1, 2.5, NaN, Infinity, "1.5"]) {
+    assert.throws(() => timeline.setPlaybackRate(first.id, invalid), RangeError);
+  }
+  assert.throws(() => timeline.setPlaybackRate("missing", 1), RangeError);
+  const replacement = timeline.replace(second.id, clip("replacement-speed.webm")).replacement;
+  assert.equal(replacement.playbackRate, 1, "replacing a clip resets playback speed to normal");
 });
 
-test("recorder error does not unlock the editor before recorder stop", () => {
-  const errorStart = script.indexOf("recorder.onerror=");
-  const stopStart = script.indexOf("recorder.onstop=", errorStart);
-  assert.ok(errorStart >= 0 && stopStart > errorStart);
-  const errorHandler = script.slice(errorStart, stopStart);
-  assert.match(errorHandler, /recorder\.stop\(\)/);
-  assert.doesNotMatch(errorHandler, /catch\{\}cleanupExport\(\)/);
-  assert.match(script, /let awaitingStop=false;[\s\S]*?if\(!awaitingStop\)cleanupExport\(\)/);
-  assert.match(script, /function cleanupExport\(\)/);
-  assert.match(script, /activeStream\.getTracks\(\)\.forEach/);
-  assert.match(script, /chunks\.some\(chunk=>chunk\.size>0\)/);
-  assert.match(script, /if\(!blob\.size\)/);
+test("timeline supports reorder, remove, and replacement while preserving stable clip identity", () => {
+  const timeline = new VideoTimeline();
+  const first = timeline.add(clip("first.webm"));
+  const second = timeline.add(clip("second.webm"));
+  const third = timeline.add(clip("third.webm"));
+  assert.equal(timeline.move(third.id, -1), true);
+  assert.deepEqual(timeline.snapshot().map(item => item.name), ["first.webm", "third.webm", "second.webm"]);
+  assert.equal(timeline.move(first.id, -1), false);
+  const { previous, replacement } = timeline.replace(third.id, clip("replacement.webm", 8));
+  assert.equal(previous.url, "blob:https://ziro.test/third.webm");
+  assert.equal(replacement.id, third.id);
+  assert.deepEqual(timeline.snapshot().map(item => item.name), ["first.webm", "replacement.webm", "second.webm"]);
+  assert.equal(timeline.remove(first.id).name, "first.webm");
+  assert.equal(timeline.remove("missing"), null);
 });
 
-test("WebM duration helper inserts seekable metadata using the stream timecode scale", async () => {
-  const match = script.match(/async function addWebmDuration\(blob, durationMs\) \{[\s\S]*?\n\}/);
-  assert.ok(match, "WebM duration helper exists");
-  const sandbox = { Blob, Uint8Array, DataView, Number, Math };
-  runInNewContext(match[0] + "\nglobalThis.addWebmDuration = addWebmDuration;", sandbox);
+test("trim boundaries reject empty, reversed, non-finite, and out-of-source ranges", () => {
+  const timeline = new VideoTimeline();
+  const item = timeline.add(clip("trim.webm", 3.5));
+  for (const range of [[0, 0], [2, 1], [-0.1, 1], [-0.004, 1], [0, 3.51], [0, 3.504], [NaN, 1], [0, Infinity]]) {
+    assert.throws(() => timeline.trim(item.id, ...range), RangeError);
+  }
+  assert.equal(timeline.trim(item.id, 0.01, 3.5).end, 3.5);
+  assert.throws(() => timeline.add(clip("tiny.webm", 0.009)), TypeError);
+});
 
-  // Minimal EBML Segment + Info containing TimecodeScale = 2,000,000 ns.
-  const sample = new Blob([Uint8Array.from([
-    0x18,0x53,0x80,0x67, 0x01,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
-    0x15,0x49,0xa9,0x66, 0x87,
-    0x2a,0xd7,0xb1, 0x83, 0x1e,0x84,0x80
-  ])], { type: "video/webm" });
-  const output = await sandbox.addWebmDuration(sample, 1500);
-  const bytes = new Uint8Array(await output.arrayBuffer());
-  let durationIndex = -1;
-  for (let i = 0; i <= bytes.length - 11; i++) {
-    if (bytes[i] === 0x44 && bytes[i + 1] === 0x89 && bytes[i + 2] === 0x88) {
-      durationIndex = i;
-      break;
+
+test("local media URLs must be browser-generated blob URLs bound to the expected origin", () => {
+  assert.equal(isLocalBlobUrl("blob:https://ziro.test/asset", "https://ziro.test"), true);
+  assert.equal(isLocalBlobUrl("blob:https://attacker.test/asset", "https://ziro.test"), false);
+  assert.equal(isLocalBlobUrl("blob:null/opaque", "https://ziro.test"), false);
+  assert.equal(isLocalBlobUrl("javascript:alert(1)", "https://ziro.test"), false);
+  assert.equal(isLocalBlobUrl("data:video/mp4;base64,AAAA", "https://ziro.test"), false);
+  assert.equal(isLocalBlobUrl(null, "https://ziro.test"), false);
+});
+
+test("metadata probing rejects a blob URL from another origin before assigning video.src", async () => {
+  const revoked = [];
+  const video = fakeProbeVideo(2);
+  await assert.rejects(probeVideoMetadata({ name: "foreign.webm" }, {
+    createObjectURL: () => "blob:https://attacker.test/foreign",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => video,
+    expectedOrigin: "https://ziro.test"
+  }), /origin yang valid/);
+  assert.equal(video.src, "", "foreign-origin blob URLs must never reach the media element");
+  assert.deepEqual(revoked, ["blob:https://attacker.test/foreign"]);
+});
+
+test("video metadata probing resolves valid local metadata and releases the temporary probe element", async () => {
+  const video = fakeProbeVideo(2.75);
+  const revoked = [];
+  const cleared = [];
+  const pending = probeVideoMetadata({ name: "local.webm" }, {
+    createObjectURL: () => "blob:https://ziro.test/metadata-success",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => {
+      queueMicrotask(() => video.dispatch("loadedmetadata"));
+      return video;
+    },
+    setTimeoutFn: callback => { video.timeoutCallback = callback; return "probe-timer"; },
+    clearTimeoutFn: timer => cleared.push(timer)
+  });
+  const result = await pending;
+  assert.deepEqual(result, { url: "blob:https://ziro.test/metadata-success", duration: 2.75 });
+  assert.equal(video.preload, "metadata");
+  assert.equal(video.muted, true);
+  assert.equal(video.src, "", "the probe element must release its temporary source");
+  assert.equal(video.loadCalls, 1, "load resets the probe element after metadata is captured");
+  assert.equal(video.listenerCount("loadedmetadata"), 0);
+  assert.equal(video.listenerCount("error"), 0);
+  assert.deepEqual(cleared, ["probe-timer"]);
+  assert.deepEqual(revoked, [], "the successful URL remains owned by the timeline");
+});
+
+test("video metadata probing rejects non-blob URLs before assigning a media source", async () => {
+  const revoked = [];
+  await assert.rejects(probeVideoMetadata({ name: "untrusted.webm" }, {
+    createObjectURL: () => "javascript:alert(1)",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => fakeProbeVideo(2)
+  }), /URL blob lokal/);
+  assert.deepEqual(revoked, ["javascript:alert(1)"]);
+});
+
+test("video metadata probing rejects media errors and revokes their local object URL", async () => {
+  const video = fakeProbeVideo(2);
+  const revoked = [];
+  const pending = probeVideoMetadata({ name: "unsupported.webm" }, {
+    createObjectURL: () => "blob:https://ziro.test/metadata-error",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => {
+      queueMicrotask(() => video.dispatch("error"));
+      return video;
+    },
+    setTimeoutFn: () => 1,
+    clearTimeoutFn() {}
+  });
+  await assert.rejects(pending, /codec tidak didukung/);
+  assert.deepEqual(revoked, ["blob:https://ziro.test/metadata-error"]);
+  assert.equal(video.listenerCount("loadedmetadata"), 0);
+  assert.equal(video.listenerCount("error"), 0);
+});
+
+test("video metadata probing has a bounded timeout and ignores late events", async () => {
+  const video = fakeProbeVideo(4);
+  const revoked = [];
+  let timeoutCallback;
+  const pending = probeVideoMetadata({ name: "stalled.webm" }, {
+    createObjectURL: () => "blob:https://ziro.test/metadata-timeout",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => video,
+    timeoutMs: 250,
+    setTimeoutFn: callback => { timeoutCallback = callback; return 9; },
+    clearTimeoutFn() {}
+  });
+  assert.equal(typeof timeoutCallback, "function");
+  timeoutCallback();
+  await assert.rejects(pending, /Timeout saat membaca metadata video/);
+  video.dispatch("loadedmetadata");
+  assert.deepEqual(revoked, ["blob:https://ziro.test/metadata-timeout"], "a late metadata event must not settle or revoke twice");
+  assert.equal(video.listenerCount("loadedmetadata"), 0);
+  assert.equal(video.listenerCount("error"), 0);
+});
+
+test("video metadata probing rejects unusable durations and releases URLs when setup throws", async () => {
+  const shortVideo = fakeProbeVideo(0.005);
+  const revoked = [];
+  const shortPending = probeVideoMetadata({ name: "too-short.webm" }, {
+    createObjectURL: () => "blob:https://ziro.test/short",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => {
+      queueMicrotask(() => shortVideo.dispatch("loadedmetadata"));
+      return shortVideo;
+    },
+    setTimeoutFn: () => 1,
+    clearTimeoutFn() {}
+  });
+  await assert.rejects(shortPending, /Durasi video minimal 0,01 detik/);
+  await assert.rejects(probeVideoMetadata({ name: "broken.webm" }, {
+    createObjectURL: () => "blob:https://ziro.test/setup-failure",
+    revokeObjectURL: url => revoked.push(url),
+    createVideo: () => { throw new Error("video element unavailable"); },
+    setTimeoutFn: () => 1,
+    clearTimeoutFn() {}
+  }), /video element unavailable/);
+  assert.deepEqual(revoked, ["blob:https://ziro.test/short", "blob:https://ziro.test/setup-failure"]);
+});
+
+test("video import validates supported MIME types, non-empty content, and the 200 MB ceiling", () => {
+  assert.deepEqual([...ACCEPTED_VIDEO_TYPES].sort(), ["video/mp4", "video/quicktime", "video/webm"]);
+  assert.equal(MAX_VIDEO_BYTES, 200 * 1024 * 1024);
+  assert.equal(validateVideoFile({ type: "video/webm", size: MAX_VIDEO_BYTES }), true);
+  assert.throws(() => validateVideoFile({ type: "application/octet-stream", size: 20 }), /Format tidak didukung/);
+  assert.throws(() => validateVideoFile({ type: "video/mp4", size: 0 }), /kosong/);
+  assert.throws(() => validateVideoFile({ type: "video/mp4", size: MAX_VIDEO_BYTES + 1 }), /200 MB/);
+  assert.throws(() => validateVideoFile({ type: "video/mp4", size: 1.5 }), /Ukuran file tidak valid/);
+});
+
+test("timeline splits a trimmed clip at the source playhead while preserving volume, identity, and duration", () => {
+  const timeline = new VideoTimeline();
+  const original = timeline.add(clip("scene.webm", 4));
+  timeline.trim(original.id, 0.5, 3.5);
+  timeline.setVolume(original.id, 0.4);
+  const result = timeline.split(original.id, 2.234);
+  assert.equal(result.first, original);
+  assert.equal(result.first.id, original.id, "the first segment keeps the original stable identity");
+  assert.equal(result.first.start, 0.5);
+  assert.equal(result.first.end, 2.23);
+  assert.equal(result.second.start, 2.23);
+  assert.equal(result.second.end, 3.5);
+  assert.equal(result.second.name, "scene.webm (bagian 2)");
+  assert.notEqual(result.second.id, result.first.id);
+  assert.equal(result.second.url, result.first.url, "both segments share one local source URL");
+  assert.equal(result.second.file, result.first.file);
+  assert.equal(result.second.volume, 0.4, "per-clip audio level is copied to the second segment");
+  assert.deepEqual(timeline.snapshot().map(item => item.id), [result.first.id, result.second.id]);
+  assert.equal(timeline.totalDuration(), 3, "splitting does not change total timeline duration");
+  const snapshot = timeline.snapshot();
+  snapshot[1].start = 0;
+  assert.equal(result.second.start, 2.23, "snapshot edits cannot mutate the timeline");
+});
+
+test("timeline split rejects boundaries that leave less than one frame step and keeps the source unchanged", () => {
+  const timeline = new VideoTimeline();
+  const clipItem = timeline.add(clip("guard.webm", 2));
+  timeline.trim(clipItem.id, 0.5, 1.5);
+  const before = timeline.snapshot();
+  for (const position of [NaN, Infinity, 0.5, 0.509, 1.491, 1.5]) {
+    assert.throws(() => timeline.split(clipItem.id, position), RangeError);
+  }
+  assert.deepEqual(timeline.snapshot(), before);
+  assert.equal(timeline.split(clipItem.id, 1.234).second.start, 1.23);
+});
+
+test("split controls are wired and shared source URLs are revoked only after the final segment is removed", () => {
+  assert.match(html, /id="splitAtPlayhead"/);
+  assert.match(editor, /function splitSelectedAtPlayhead\(\)/);
+  assert.match(editor, /timeline\.split\(clip\.id, playhead\)/);
+  assert.match(editor, /function releaseSourceUrl\(url\)[\s\S]*timeline\.clips\.some\(clip => clip\.url === url\)/);
+  assert.match(editor, /releaseSourceUrl\(removed\.url\)/);
+  assert.match(editor, /"splitAtPlayhead"\]/);
+});
+
+test("per-clip volume defaults to full, validates its range, and is isolated in snapshots", () => {
+  const timeline = new VideoTimeline();
+  const first = timeline.add(clip("quiet.webm"));
+  assert.equal(first.volume, 1);
+  timeline.setVolume(first.id, 0);
+  assert.equal(first.volume, 0);
+  timeline.setVolume(first.id, 0.35);
+  assert.equal(first.volume, 0.35);
+  const snapshot = timeline.snapshot();
+  snapshot[0].volume = 1;
+  assert.equal(first.volume, 0.35, "snapshot edits must not mutate the timeline");
+  for (const invalid of [-0.01, 1.01, NaN, Infinity, "0.5"]) {
+    assert.throws(() => timeline.setVolume(first.id, invalid), RangeError);
+  }
+  assert.throws(() => timeline.setVolume("missing", 0.5), RangeError);
+  const replacement = timeline.replace(first.id, clip("replacement.webm")).replacement;
+  assert.equal(replacement.volume, 1, "replacing a source resets its volume to the default");
+});
+
+test("per-clip volume uses native preview volume and a smoothed GainNode for preview/export", () => {
+  assert.match(html, /id="clipVolume" type="range" min="0" max="100" step="1" value="100"/);
+  assert.match(editor, /function applyClipVolume\(clip\)/);
+  assert.match(editor, /video\.volume = volume/);
+  assert.match(editor, /if \(volume === 0\) gainNode\.gain\.setValueAtTime\(0, now\)/);
+  assert.match(editor, /else gainNode\.gain\.setTargetAtTime\(volume, now, 0\.02\)/);
+  assert.match(editor, /gainNode\.connect\(audioContext\.destination\)/);
+  assert.match(editor, /gainNode\.connect\(audioDestination\)/);
+  assert.match(editor, /timeline\.setVolume\(clip\.id, percent \/ 100\)/);
+  assert.match(editor, /const clipVolumeControl = \$\("clipVolume"\);/);
+  assert.match(editor, /if \(control\) control\.disabled = value/,
+    "mixed Preview asset versions must not crash when an optional inspector control is absent");
+  assert.match(editor, /if \(clipVolumeControl\) \{/,
+    "volume event handlers must only bind when the inspector control exists");
+  assert.match(editor, /for \(let clipIndex = 0; clipIndex < clips.length; clipIndex \+= 1\) \{[\s\S]*?activeExportClip = clip;\s*applyClipVolume\(clip\)/);
+});
+
+test("timeline snapshots are isolated and invalid reorder requests leave ordering untouched", () => {
+  const timeline = new VideoTimeline();
+  const first = timeline.add(clip("a.webm"));
+  const second = timeline.add(clip("b.webm"));
+  const snapshot = timeline.snapshot();
+  snapshot[0].start = 2;
+  assert.equal(timeline.clips[0].start, 0);
+  for (const offset of [0, 1.5, NaN, Infinity]) assert.equal(timeline.move(first.id, offset), false);
+  assert.deepEqual(timeline.snapshot().map(item => item.id), [first.id, second.id]);
+  assert.throws(() => timeline.totalDuration(0, 0), RangeError);
+  assert.throws(() => timeline.totalDuration(0, -1), RangeError);
+});
+
+test("preview and export traverse the same ordered trim snapshot and export real canvas media", () => {
+  assert.match(editor, /timeline\.snapshot\(\)/, "export freezes the ordered edit decision before rendering");
+  assert.match(editor, /function nextTimelineClip/);
+  assert.match(editor, /video\.addEventListener\("play"/);
+  assert.match(editor, /video\.addEventListener\("pause", cancelPendingAudioFrame\)/);
+  assert.match(editor, /setTrimFromPlayhead/);
+  assert.match(editor, /video\.currentTime >= clip\.end/);
+  assert.match(editor, /await waitForMetadata\(clip\)[\s\S]*?await seekVideo\(clip\.start\)[\s\S]*?await Promise\.race\(\[video\.play\(\), recorderFailure\]\)/);
+  assert.match(editor, /canvas\.captureStream\(30\)/);
+  assert.match(editor, /new MediaRecorder\(videoStream, \{ mimeType: mime \}\)/);
+  assert.match(editor, /ziro-video-timeline\.webm/);
+  assert.match(editor, /drawImage\(video/);
+  assert.match(editor, /gainNode\.connect\(audioDestination\)/);
+  assert.match(editor, /Ekspor gagal dan berkas tidak dibuat/);
+});
+
+test("preview fades use presented frames and export schedules a complete envelope on playing", () => {
+  assert.match(editor, /function scheduleAudioOnPresentedFrame\(clip\)/);
+  assert.match(editor, /video\.requestVideoFrameCallback\(\(_, metadata\) =>/);
+  assert.match(editor, /Number\.isFinite\(metadata\?\.mediaTime\) \? metadata\.mediaTime : video\.currentTime/);
+  assert.match(editor, /scheduleClipAudio\(clip, sourceTime\)/);
+  assert.match(editor, /const initialTime = video\.currentTime/);
+  assert.match(editor, /performance\.now\(\) \+ 500/);
+  assert.match(editor, /requestAnimationFrame\(poll\)/, "older browsers use a bounded currentTime-advance fallback");
+  assert.match(editor, /function scheduleExportAudioOnPlaying\(clip\)/);
+  assert.match(editor, /return scheduleClipAudio\(clip, video\.currentTime\)/);
+  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleExportAudioOnPlaying\(activeExportClip\)/,
+    "export schedules one complete fade envelope from the live media clock when playback is ready");
+  assert.doesNotMatch(editor, /applyExportAudioAtMediaTime|buildAudioFadeAutomationWindow/);
+  const playHandlerStart = editor.indexOf('video.addEventListener("play"');
+  const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
+  assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
+  assert.doesNotMatch(editor.slice(playHandlerStart, playingHandlerStart), /scheduleClipAudio|schedulePreviewAudio/,
+    "the early play event must not schedule export automation before media is ready");
+  assert.doesNotMatch(editor, /await video\.play\(\);[\s\S]{0,180}scheduleClipAudio\(clip, video\.currentTime\)/,
+    "export must not overwrite its clip-start envelope after playback has advanced");
+});
+
+test("WebM duration metadata uses active recorder time and excludes paused transitions", () => {
+  assert.match(editor, /activeRecorderDurationMs \+= performance\.now\(\) - activeRecorderSegmentStartedAt/);
+  assert.match(editor, /activeRecorderSegmentStartedAt = performance\.now\(\)/);
+  assert.match(editor, /addWebmDuration\(blob, activeRecorderDurationMs \|\| performance\.now\(\) - startedAt\)/);
+  assert.doesNotMatch(editor, /durationMs \+= \(clip\.end - clip\.start\)/,
+    "theoretical trim duration must not overwrite the actual recorded stream duration");
+});
+
+test("video export records only active clips and stops at presented-frame boundaries", () => {
+  assert.match(editor, /if \(activeRecorder\?\.state === "inactive"\) \{\s*activeRecorder\.start\(250\);[\s\S]*?activeRecorderSegmentStartedAt = performance\.now\(\);/);
+  assert.match(editor, /else if \(activeRecorder\?\.state === "paused"\) \{\s*activeRecorder\.resume\(\);[\s\S]*?activeRecorderSegmentStartedAt = performance\.now\(\);/);
+  assert.match(editor, /if \(clipIndex > 0 && recorder\.state === "recording"\) \{\s*recorder\.pause\(\);/);
+  assert.match(editor, /video\.requestVideoFrameCallback\(checkFrame\)/);
+  assert.match(editor, /video\.cancelVideoFrameCallback\?\.\(videoFrameCallbackId\)/);
+  assert.match(editor, /else animationFrameId = requestAnimationFrame\(pollFrame\)/,
+    "older browsers retain a frame-by-frame export boundary fallback");
+});
+
+test("export aligns canvas capture after AudioContext resume and anchors fades to live media time", () => {
+  const resumeIndex = editor.indexOf("await audioContext.resume()");
+  const captureIndex = editor.indexOf("videoStream = canvas.captureStream(30)");
+  assert.ok(resumeIndex >= 0 && captureIndex > resumeIndex,
+    "canvas capture must begin after the optional AudioContext resume so audio/video tracks share the export start");
+  const playingStart = editor.indexOf('video.addEventListener("playing"');
+  const pauseStart = editor.indexOf('video.addEventListener("pause"', playingStart);
+  assert.ok(playingStart >= 0 && pauseStart > playingStart);
+  assert.match(editor.slice(playingStart, pauseStart),
+    /scheduleExportAudioOnPlaying\(activeExportClip\)/,
+    "export fade automation must schedule the full envelope at the actual playing event");
+});
+
+test("audio export locks its option before asynchronous AudioContext resume", () => {
+  const lockIndex = editor.indexOf("setLocked(true)", editor.indexOf('const includeAudio = $("includeAudio").checked'));
+  const resumeIndex = editor.indexOf("await audioContext.resume()", editor.indexOf('const includeAudio = $("includeAudio").checked'));
+  assert.ok(lockIndex >= 0 && resumeIndex > lockIndex,
+    "duplicate exports and audio-option changes must be blocked before awaiting AudioContext resume");
+  assert.match(editor, /video\.controls = true; setLocked\(false\)/,
+    "audio setup failure must restore editor controls");
+});
+
+test("export locks edits, releases capture resources, and never uploads media", () => {
+  assert.match(editor, /setLocked\(true\)/);
+  assert.match(editor, /setLocked\(false\)/);
+  assert.match(editor, /exportStream\.getTracks\(\)\.forEach/);
+  assert.match(editor, /requestAnimationFrame\(pump\)/);
+  assert.match(editor, /URL\.revokeObjectURL\(url\)/);
+  assert.doesNotMatch(editor, /\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/);
+});
+
+test("audio fade curve maps source-time envelopes to output duration and playback speed", () => {
+  const timeline = new VideoTimeline();
+  const item = timeline.add(clip("fade-curve.webm", 2));
+  timeline.trim(item.id, 0.05, 0.55);
+  timeline.setAudioFades(item.id, 0.15, 0.15);
+
+  const normal = buildAudioFadeCurve(item, item.start, 65);
+  assert.equal(normal.durationSeconds, 0.5);
+  assert.equal(normal.hasFade, true);
+  assert.equal(normal.values.length, 65);
+  assert.equal(normal.values[0], 0, "fade-in begins at silence");
+  assert.ok(normal.values[8] < normal.values[32], "fade-in rises toward the plateau");
+  assert.equal(normal.values[32], 1, "the middle of the clip reaches the selected volume");
+  assert.ok(normal.values[56] < normal.values[32], "fade-out descends before the clip ends");
+  assert.equal(normal.values.at(-1), 0, "fade-out ends at silence");
+
+  const resumed = buildAudioFadeCurve(item, 0.2, 65);
+  assert.ok(resumed.values[0] > 0, "resuming inside a fade starts at the correct source-time gain");
+  assert.equal(resumed.values[0], 1, "the sample after the fade-in reaches full gain");
+  assert.ok(Math.abs(resumed.durationSeconds - 0.35) < 1e-9, "remaining output duration is derived from the source-time seek position");
+
+  timeline.setPlaybackRate(item.id, 2);
+  const fast = buildAudioFadeCurve(item, item.start, 65);
+  assert.equal(fast.durationSeconds, 0.25, "playback speed scales output duration, not source fade positions");
+  assert.deepEqual([...fast.values], [...normal.values], "the same source-time envelope is preserved at a different playback speed");
+
+  timeline.setVolume(item.id, 0.4);
+  const quieter = buildAudioFadeCurve(item, item.start, 65);
+  assert.ok(Math.abs(quieter.values[32] - 0.4) < 1e-6, "per-clip volume multiplies the fade envelope");
+  assert.equal(buildAudioFadeCurve(item, item.end).durationSeconds, 0, "a completed clip produces no remaining output interval");
+  assert.ok([...buildAudioFadeCurve(item, item.end).values].every(value => value === 0));
+  assert.throws(() => buildAudioFadeCurve(item, item.start, 1), RangeError);
+  assert.throws(() => buildAudioFadeCurve({ ...item, fadeIn: 0.4, fadeOut: 0.2 }, item.start), RangeError,
+    "overlapping fades are rejected instead of producing an ambiguous envelope");
+});
+
+test("audio fade automation creates explicit source-clock ramps for fade-in and fade-out", () => {
+  const timeline = new VideoTimeline();
+  const item = timeline.add(clip("fade-automation.webm", 2));
+  timeline.trim(item.id, 0.05, 0.55);
+  timeline.setAudioFades(item.id, 0.15, 0.15);
+  const full = buildAudioFadeAutomation(item, item.start);
+  assert.deepEqual(full.points.map(point => ({ timeSeconds: Number(point.timeSeconds.toFixed(6)), gain: point.gain })), [
+    { timeSeconds: 0, gain: 0 },
+    { timeSeconds: 0.15, gain: 1 },
+    { timeSeconds: 0.35, gain: 1 },
+    { timeSeconds: 0.5, gain: 0 }
+  ]);
+  const resumed = buildAudioFadeAutomation(item, 0.45);
+  assert.deepEqual(resumed.points.map(point => ({ timeSeconds: Number(point.timeSeconds.toFixed(6)), gain: Number(point.gain.toFixed(6)) })), [
+    { timeSeconds: 0, gain: 0.666667 },
+    { timeSeconds: 0.1, gain: 0 }
+  ], "resuming inside fade-out must ramp from the current attenuation to silence");
+  timeline.setPlaybackRate(item.id, 2);
+  const fast = buildAudioFadeAutomation(item, item.start);
+  assert.deepEqual(fast.points.map(point => Number(point.timeSeconds.toFixed(6))), [0, 0.075, 0.175, 0.25],
+    "automation times follow playback-rate-adjusted output time");
+  timeline.setVolume(item.id, 0.4);
+  const quiet = buildAudioFadeAutomation(item, item.start);
+  assert.deepEqual(quiet.points.map(point => point.gain), [0, 0.4, 0.4, 0]);
+});
+
+test("audio fade automation remains bounded and monotonic across supported playback rates and resume points", () => {
+  const timeline = new VideoTimeline();
+  const item = timeline.add(clip("fade-boundaries.webm", 3));
+  timeline.trim(item.id, 0.2, 1.2);
+  timeline.setAudioFades(item.id, 0.2, 0.3);
+  for (const rate of [0.5, 0.75, 1, 1.25, 1.5, 2]) {
+    timeline.setPlaybackRate(item.id, rate);
+    for (const sourceTime of [0.2, 0.3, 0.6, 0.9, 1.0, 1.2]) {
+      const result = buildAudioFadeAutomation(item, sourceTime);
+      assert.ok(result.points.length >= 1);
+      assert.equal(result.points[0].timeSeconds, 0);
+      assert.ok(result.points.every(point => Number.isFinite(point.timeSeconds) &&
+        Number.isFinite(point.gain) && point.timeSeconds >= 0 && point.gain >= 0 && point.gain <= 1));
+      assert.ok(result.points.every((point, index) => index === 0 ||
+        point.timeSeconds >= result.points[index - 1].timeSeconds));
+      assert.ok(result.durationSeconds >= 0);
+      assert.ok(result.points.at(-1).timeSeconds <= result.durationSeconds + 1e-9);
+      if (sourceTime < item.end) assert.equal(result.points.at(-1).gain, 0);
     }
   }
-  assert.ok(durationIndex >= 0, "Duration EBML element was added");
-  assert.equal(new DataView(bytes.buffer).getFloat64(durationIndex + 3, false), 750);
-  assert.equal(bytes[16], 0x92, "Info size was increased to include Duration");
 });
 
-test("WebM helper leaves unrecognized blobs unchanged", async () => {
-  const match = script.match(/async function addWebmDuration\(blob, durationMs\) \{[\s\S]*?\n\}/);
-  const sandbox = { Blob, Uint8Array, DataView, Number, Math };
-  runInNewContext(match[0] + "\nglobalThis.addWebmDuration = addWebmDuration;", sandbox);
-  const source = new Blob([Uint8Array.from([1,2,3,4])], { type: "video/webm" });
-  const output = await sandbox.addWebmDuration(source, 1200);
-  assert.equal(output, source);
+test("Chromium fade verification derives sample windows from actual timeline durations and playback rates", () => {
+  assert.match(browserQa, /function parseTimelineClipTiming\(/);
+  assert.match(browserQa, /fadeClipStart/);
+  assert.match(browserQa, /fadeHeadStart/);
+  assert.match(browserQa, /fadeMiddleStart/);
+  assert.match(browserQa, /fadeTailStart/);
+  assert.match(browserQa, /meanVolumeDb\(ffmpegPath, audioIncludedPath, fadeHeadStart, fadeHeadDuration\)/);
+  assert.doesNotMatch(browserQa, /meanVolumeDb\(ffmpegPath, audioIncludedPath, 1\.02, 0\.06\)/,
+    "audio regression checks must not use stale absolute timeline offsets");
 });
 
-test("export cleanup revokes the recording stream and does not claim empty output succeeded", () => {
-  assert.match(script, /activeStream=null/);
-  assert.match(script, /track\.stop\(\)/);
-  assert.match(script, /Ekspor gagal: browser tidak menghasilkan data video/);
-  assert.match(script, /Ekspor selesai\. Durasi dan seek WebM sudah diperbarui/);
+test("per-clip audio fades validate, clamp on trim, split at the correct edge, and stay isolated", () => {
+  const timeline = new VideoTimeline();
+  const item = timeline.add(clip("fade-scene.webm", 4));
+  assert.deepEqual([item.fadeIn, item.fadeOut], [0, 0], "new clips start without fades");
+  timeline.setAudioFades(item.id, 1, 1);
+  assert.deepEqual([item.fadeIn, item.fadeOut], [1, 1]);
+  timeline.trim(item.id, 0, 1.5);
+  assert.deepEqual([item.fadeIn, item.fadeOut], [1, 0.5],
+    "shorter trims preserve fade-in first and clamp fade-out to the remaining duration");
+  const split = timeline.split(item.id, 0.8);
+  assert.deepEqual([split.first.fadeIn, split.first.fadeOut], [0.8, 0],
+    "the first segment keeps only the incoming fade, clamped to its duration");
+  assert.deepEqual([split.second.fadeIn, split.second.fadeOut], [0, 0.5],
+    "the second segment keeps only the outgoing fade");
+  const snapshot = timeline.snapshot();
+  assert.deepEqual([snapshot[0].fadeIn, snapshot[0].fadeOut], [0.8, 0], "snapshot preserves the per-clip fade envelope");
+  snapshot[0].fadeIn = 0;
+  assert.equal(split.first.fadeIn, 0.8, "snapshot changes cannot mutate fade settings");
+  for (const values of [[-0.01, 0], [0, -0.01], [10.01, 0], [0, 10.01], [NaN, 0], [0, Infinity], [0.6, 1]]) {
+    assert.throws(() => timeline.setAudioFades(split.first.id, ...values), RangeError);
+  }
+  assert.throws(() => timeline.setAudioFades("missing", 0, 0), RangeError);
+  const replacement = timeline.replace(split.second.id, clip("replacement-fades.webm")).replacement;
+  assert.deepEqual([replacement.fadeIn, replacement.fadeOut], [0, 0],
+    "replacing a source resets its fade settings");
 });
