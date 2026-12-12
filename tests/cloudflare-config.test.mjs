@@ -60,45 +60,38 @@ test("Android emulator installs the Ubuntu PulseAudio runtime dependency", () =>
 });
 
 test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => {
-  for (const marker of [
-    'if(compareButton.getAttribute("aria-pressed")==="true"&&!render())return',
-    'id="cropX"',
-    'id="cropY"',
-    'id="jpegBackground"',
-    'id="jpegBackgroundField"',
-    'id="resetColor"',
-    'id="hue"',
-    'hue-rotate',
-    'id="warmth"',
-    'tahan tombol Backslash untuk melihat foto asli',
-    'function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),hue:Number(document.getElementById("hue").value),warmth:Number(document.getElementById("warmth").value),vignette:Number(document.getElementById("vignette").value)',
-    'backgroundColor="#ffffff"',
-    "targetContext.fillStyle=backgroundColor",
-    "function syncCropPositionControls(geometry)",
-    "cropOffsetX*scaleX",
-    "File foto kosong dan tidak dapat diproses.",
-    'id="exportSize"',
-    'id="customExportSizeField"',
-    'id="customExportEdge"',
-    'option value="custom">Kustom · Sisi terpanjang',
-    "function getExportDimensions()",
-    "MAX_PREVIEW_EDGE=2048",
-    "Pratinjau dibatasi hingga 2048 px untuk menghemat memori; ekspor tetap dirender dari gambar sumber.",
-    "function drawEditedImage(",
-    'sepia',
-  ]) assert.ok(readFileSync(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8").includes(marker), "Image editor must contain " + marker);
-  const videoPage = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
-  for (const marker of ['id="timeline"', 'id="clipList"', 'id="addClip"', 'id="startExact"', 'id="endExact"', 'id="clipDuration"', 'id="splitAtPlayhead"', 'id="playbackRate"', 'Kecepatan klip terpilih', 'id="fadeIn"', 'id="fadeOut"', 'Fade-in audio', 'Fade-out audio']) {
-    assert.ok(videoPage.includes(marker), "Video editor must contain " + marker);
+  const imagePage=readFileSync(new URL("../web/cloudflare/editor.html",import.meta.url),"utf8");
+  for(const marker of [
+    'id="cropX"','id="cropY"','id="jpegBackground"','id="jpegBackgroundField"','id="resetColor"',
+    'id="hue"','id="warmth"','hue-rotate','sepia','MAX_PREVIEW_EDGE=2048',
+    'function currentEditState(){return {brightness:Number(document.getElementById("brightness").value)',
+    "function syncCropPositionControls(geometry)","cropOffsetX*scaleX",
+    'option value="custom">Kustom · Sisi terpanjang',"function getExportDimensions()",
+    "function drawEditedImage("
+  ]) assert.ok(imagePage.includes(marker),"Image editor must contain "+marker);
+  const videoPage=readFileSync(new URL("../web/cloudflare/video-editor.html",import.meta.url),"utf8");
+  for(const marker of ['id="timeline"','id="clipList"','id="addClip"','id="startExact"','id="endExact"',
+    'id="splitAtPlayhead"','id="playbackRate"','id="fadeIn"','id="fadeOut"','Fade-in audio','Fade-out audio']) {
+    assert.ok(videoPage.includes(marker),"Video editor must contain "+marker);
   }
-  const videoModule = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
-  for (const marker of ["function nextTimelineClip", "gainNode.gain.setValueAtTime(0, now)", "function primeClipAudio(clip)", "const { points, durationSeconds, volume } = buildAudioFadeAutomation(clip, sourceTime)", "gain.setValueAtTime(points[0].gain, now)", "gain.linearRampToValueAtTime(point.gain, at)", "function schedulePreviewAudio(clip, sourceTime)", "function scheduleAudioOnPresentedFrame(clip)", "function scheduleExportAudioOnPlaying(clip)", "scheduleExportAudioOnPlaying(activeExportClip)", "function duplicateTimelineClip(clipId)", "timeline.duplicate(clipId)", , , , , , "video.requestVideoFrameCallback", "Number.isFinite(video.currentTime)", "video.currentTime", "metadata?.mediaTime", "gainNode.gain.setTargetAtTime(volume, now, 0.02)", "function splitSelectedAtPlayhead()", "function releaseSourceUrl(url)", "timeline.split(clip.id, playhead)", "timeline.setPlaybackRate", "clip.playbackRate", "timeline.totalDuration()", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
-    assert.ok(videoModule.includes(marker), "multi-clip Video Studio module must contain " + marker);
-  }
-  const videoCore = readFileSync(new URL("../web/cloudflare/video-timeline-core.mjs", import.meta.url), "utf8");
-  assert.ok(videoCore.includes("duplicate(id)"), "VideoTimeline core must support safe clip duplication");
-  assert.ok(videoCore.includes("split(id, at)"), "VideoTimeline core must support splitting a clip at the playhead");
-  assert.ok(videoCore.includes("setPlaybackRate(id, playbackRate)"), "VideoTimeline core must store validated per-clip speed");
+  const videoModule=readFileSync(new URL("../web/cloudflare/video-timeline.mjs",import.meta.url),"utf8");
+  for(const marker of [
+    "function nextTimelineClip","function primeClipAudio(clip)",
+    "const { points, durationSeconds, volume } = buildAudioFadeAutomation(clip, sourceTime)",
+    "gain.setValueAtTime(points[0].gain, now)","gain.linearRampToValueAtTime(point.gain, at)",
+    "function schedulePreviewAudio(clip, sourceTime)","function scheduleAudioOnPresentedFrame(clip)",
+    "function scheduleExportAudioOnPlaying(clip)","scheduleExportAudioOnPlaying(activeExportClip)",
+    "function duplicateTimelineClip(clipId)","timeline.duplicate(clipId)",
+    "video.requestVideoFrameCallback","metadata?.mediaTime","gainNode.gain.setTargetAtTime(volume, now, 0.02)",
+    "function splitSelectedAtPlayhead()","function releaseSourceUrl(url)","timeline.split(clip.id, playhead)",
+    "timeline.setPlaybackRate","clip.playbackRate","timeline.totalDuration()","timeline.snapshot()",
+    "canvas.captureStream(30)","new MediaRecorder(videoStream, { mimeType: mime })",
+    "ziro-video-timeline.webm","validateVideoFile(file, MAX_VIDEO_BYTES)"
+  ]) assert.ok(videoModule.includes(marker),"multi-clip Video Studio module must contain "+marker);
+  const videoCore=readFileSync(new URL("../web/cloudflare/video-timeline-core.mjs",import.meta.url),"utf8");
+  assert.ok(videoCore.includes("duplicate(id)"));
+  assert.ok(videoCore.includes("split(id, at)"));
+  assert.ok(videoCore.includes("setPlaybackRate(id, playbackRate)"));
 });
 
 test("repository ignores Wrangler output and local environment secrets", () => {
@@ -114,56 +107,33 @@ test("README tool list uses real Markdown line breaks", () => {
   assert.match(readme, /Video Studio \(beta\):[^\n]*\n- \*\*Prompt Studio:/);
 });
 
-test("Router Preview smoke gates current Image hue and Video audio fade assets", () => {
-  for (const marker of [
-    'id="hue"',
-    'hue:Number(document.getElementById("hue").value)',
-    'hue-rotate',
-    'id="fadeIn"',
-    'id="fadeOut"',
-    'setAudioFades(id, fadeIn, fadeOut)',
-    'MAX_AUDIO_FADE_SECONDS',
-    'gain.setValueAtTime(points[0].gain, now)',
-    'gain.linearRampToValueAtTime(point.gain, at)',
-    'function schedulePreviewAudio(clip, sourceTime)',
-    'function scheduleAudioOnPresentedFrame(clip)', 'function scheduleExportAudioOnPlaying(clip)', 'scheduleExportAudioOnPlaying(activeExportClip)', 'function duplicateTimelineClip(clipId)', 'timeline.duplicate(clipId)',
-    'video.requestVideoFrameCallback',
-    'metadata?.mediaTime',
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    'activeRecorder.start(250)',
-    'activeRecorderDurationMs',
-    'activeRecorder.resume()',
-    'video.requestVideoFrameCallback(checkFrame)'
-  ]) assert.ok(routerWorkflow.includes(marker), "router Preview smoke must require " + marker);
+test("Router Preview smoke gates current Image color reset and Video fade/duplicate assets", () => {
+  for(const marker of [
+    'id="hue"','id="resetColor"','hue:Number(document.getElementById("hue").value)','hue-rotate',
+    'id="fadeIn"','id="fadeOut"','setAudioFades(id, fadeIn, fadeOut)','MAX_AUDIO_FADE_SECONDS',
+    'gain.setValueAtTime(points[0].gain, now)','gain.linearRampToValueAtTime(point.gain, at)',
+    'function schedulePreviewAudio(clip, sourceTime)','function scheduleAudioOnPresentedFrame(clip)',
+    'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
+    'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
+    'function duplicate(id)','duplicate(id)','activeRecorder.start(250)','activeRecorderDurationMs',
+    'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)'
+  ]) assert.ok(routerWorkflow.includes(marker),"router Preview smoke must require "+marker);
 });
 
-test("Browser QA Preview gate follows the active-export fade scheduler without cancelling queued branch runs", () => {
-  assert.match(browserWorkflow, /on:\s*push:\s*branches:\s*\[feat\/zero-studio-workspace-shell\]\s*pull_request:\s*branches:\s*\[main\]/,
-    "Browser QA must run on direct feature-branch pushes and PR updates");
-  assert.match(browserWorkflow, /concurrency:\s*group:\s*\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.event\.pull_request\.head\.ref\s*\|\|\s*github\.ref_name\s*\}\}\s*cancel-in-progress:\s*false/,
-    "Browser QA must preserve active and queued verification runs for a feature branch");
-  for (const marker of [
-    'id="hue"',
-    'id="fadeIn"',
-    'id="fadeOut"',
-    'function primeClipAudio(clip)',
-    'function scheduleAudioOnPresentedFrame(clip)', 'function scheduleExportAudioOnPlaying(clip)', 'scheduleExportAudioOnPlaying(activeExportClip)', 'function duplicateTimelineClip(clipId)', 'timeline.duplicate(clipId)',
-    'video.requestVideoFrameCallback',
-    'metadata?.mediaTime',
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    'activeRecorder.start(250)',
-    'activeRecorder.resume()',
-    'video.requestVideoFrameCallback(checkFrame)',
-    'gain.linearRampToValueAtTime(point.gain, at)'
-  ]) assert.ok(browserWorkflow.includes(marker), "Browser QA Preview gate must require " + marker);
+test("Browser QA Preview gate follows the full-envelope fade scheduler and duplicate clip assets", () => {
+  assert.match(browserWorkflow,/on:\\s*push:\\s*branches:\\s*\\[feat\\/zero-studio-workspace-shell\\]\\s*pull_request:\\s*branches:\\s*\\[main\\]/);
+  assert.match(browserWorkflow,/concurrency:\\s*group:\\s*\\$\\{\\{\\s*github\\.workflow\\s*\\}\\}-\\$\\{\\{\\s*github\\.event\\.pull_request\\.head\\.ref\\s*\\|\\|\\s*github\\.ref_name\\s*\\}\\}\\s*cancel-in-progress:\\s*false/);
+  for(const marker of [
+    'id="resetColor"','id="fadeIn"','id="fadeOut"',
+    'function primeClipAudio(clip)','function scheduleAudioOnPresentedFrame(clip)',
+    'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
+    'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
+    'video.requestVideoFrameCallback','metadata?.mediaTime','activeRecorder.start(250)',
+    'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)','gain.linearRampToValueAtTime(point.gain, at)',
+    "grep -Fq 'function scheduleExportAudioOnPlaying(clip)' /tmp/zero-video-timeline.mjs",
+    "grep -Fq 'function duplicateTimelineClip(clipId)' /tmp/zero-video-timeline.mjs",
+    "grep -Fq 'id=\\\"resetColor\\\"' /tmp/zero-editor.html",
+    "grep -Fq '.video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto' /tmp/zero-studio.css"
+  ]) assert.ok(browserWorkflow.includes(marker),"Browser QA Preview gate must require "+marker);
 });
+

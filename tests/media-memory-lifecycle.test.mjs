@@ -51,12 +51,13 @@ test("video source replacement and deletion release shared Blob URLs only after 
 });
 
 test("duplicated timeline clips keep their shared Blob URL alive until the final reference is removed", () => {
-  assert.match(videoModule,/function duplicateTimelineClip\\(clipId\\)/);
-  assert.match(videoModule,/timeline\\.duplicate\\(clipId\\)/);
+  assert.ok(videoModule.includes("function duplicateTimelineClip(clipId)"));
+  assert.ok(videoModule.includes("timeline.duplicate(clipId)"));
   const release=functionBody(videoModule,"releaseSourceUrl");
-  assert.match(release,/timeline\\.clips\\.some\\(clip => clip\\.url === url\\)/);
-  assert.match(release,/sourceObjectUrls\\.delete\\(url\\)/);
-  assert.match(videoModule,/URL\\.revokeObjectURL\\(url\\)/);
+  assert.ok(release.includes("timeline.clips.some(clip => clip.url === url)"),
+    "a shared local source is not revoked while another clip references it");
+  assert.ok(release.includes("sourceObjectUrls.delete(url)"));
+  assert.ok(videoModule.includes("URL.revokeObjectURL(url)"));
 });
 
 test("export Blob URLs are revoked after download handoff", () => {

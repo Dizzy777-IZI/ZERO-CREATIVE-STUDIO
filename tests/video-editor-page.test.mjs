@@ -434,7 +434,7 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /Ekspor gagal dan berkas tidak dibuat/);
 });
 
-test("preview and export fades use presented-frame timestamps and live media time", () => {
+test("preview fades use presented frames and export schedules a complete envelope on playing", () => {
   assert.match(editor, /function scheduleAudioOnPresentedFrame\(clip\)/);
   assert.match(editor, /video\.requestVideoFrameCallback\(\(_, metadata\) =>/);
   assert.match(editor, /Number\.isFinite\(metadata\?\.mediaTime\) \? metadata\.mediaTime : video\.currentTime/);
@@ -442,8 +442,11 @@ test("preview and export fades use presented-frame timestamps and live media tim
   assert.match(editor, /const initialTime = video\.currentTime/);
   assert.match(editor, /performance\.now\(\) \+ 500/);
   assert.match(editor, /requestAnimationFrame\(poll\)/, "older browsers use a bounded currentTime-advance fallback");
-  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?applyExportAudioAtMediaTime\(activeExportClip, video\.currentTime\)/,
-    "export fades start from the live media time when playback is actually ready");
+  assert.match(editor, /function scheduleExportAudioOnPlaying\(clip\)/);
+  assert.match(editor, /return scheduleClipAudio\(clip, video\.currentTime\)/);
+  assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleExportAudioOnPlaying\(activeExportClip\)/,
+    "export schedules one complete fade envelope from the live media clock when playback is ready");
+  assert.doesNotMatch(editor, /applyExportAudioAtMediaTime|buildAudioFadeAutomationWindow/);
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
   const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
   assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
@@ -480,8 +483,8 @@ test("export aligns canvas capture after AudioContext resume and anchors fades t
   const pauseStart = editor.indexOf('video.addEventListener("pause"', playingStart);
   assert.ok(playingStart >= 0 && pauseStart > playingStart);
   assert.match(editor.slice(playingStart, pauseStart),
-    /applyExportAudioAtMediaTime\(activeExportClip, video\.currentTime\)/,
-    "export fade automation must use the media clock at the actual playing event");
+    /scheduleExportAudioOnPlaying\(activeExportClip\)/,
+    "export fade automation must schedule the full envelope at the actual playing event");
 });
 
 test("audio export locks its option before asynchronous AudioContext resume", () => {
