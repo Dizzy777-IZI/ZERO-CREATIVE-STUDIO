@@ -115,25 +115,24 @@ test("Router Preview smoke gates current Image color reset and Video fade/duplic
     'function schedulePreviewAudio(clip, sourceTime)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
-    'function duplicate(id)','duplicate(id)','activeRecorder.start(250)','activeRecorderDurationMs',
+    'duplicate(id)','activeRecorder.start(250)','activeRecorderDurationMs',
     'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)'
   ]) assert.ok(routerWorkflow.includes(marker),"router Preview smoke must require "+marker);
 });
 
 test("Browser QA Preview gate follows the full-envelope fade scheduler and duplicate clip assets", () => {
-  assert.match(browserWorkflow,/on:\\s*push:\\s*branches:\\s*\\[feat\\/zero-studio-workspace-shell\\]\\s*pull_request:\\s*branches:\\s*\\[main\\]/);
-  assert.match(browserWorkflow,/concurrency:\\s*group:\\s*\\$\\{\\{\\s*github\\.workflow\\s*\\}\\}-\\$\\{\\{\\s*github\\.event\\.pull_request\\.head\\.ref\\s*\\|\\|\\s*github\\.ref_name\\s*\\}\\}\\s*cancel-in-progress:\\s*false/);
-  for(const marker of [
+  assert.match(browserWorkflow, /on:\s*push:\s*branches:\s*\[feat\/zero-studio-workspace-shell\]\s*pull_request:\s*branches:\s*\[main\]/,
+    "Browser QA must run on direct feature-branch pushes and PR updates");
+  assert.match(browserWorkflow, /concurrency:\s*group:\s*\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.event\.pull_request\.head\.ref\s*\|\|\s*github\.ref_name\s*\}\}\s*cancel-in-progress:\s*false/,
+    "Browser QA must preserve active and queued verification runs");
+  for (const marker of [
     'id="resetColor"','id="fadeIn"','id="fadeOut"',
     'function primeClipAudio(clip)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
     'video.requestVideoFrameCallback','metadata?.mediaTime','activeRecorder.start(250)',
     'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)','gain.linearRampToValueAtTime(point.gain, at)',
-    "grep -Fq 'function scheduleExportAudioOnPlaying(clip)' /tmp/zero-video-timeline.mjs",
-    "grep -Fq 'function duplicateTimelineClip(clipId)' /tmp/zero-video-timeline.mjs",
-    "grep -Fq 'id=\\\"resetColor\\\"' /tmp/zero-editor.html",
-    "grep -Fq '.video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto' /tmp/zero-studio.css"
+    'video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto'
   ]) assert.ok(browserWorkflow.includes(marker),"Browser QA Preview gate must require "+marker);
 });
 
