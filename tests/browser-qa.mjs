@@ -864,7 +864,7 @@ try {
   const isolatedRows=isolatedFadePage.locator("#clipList li");
   await isolatedRows.nth(0).getByRole("button",{name:/Duplikat/}).click();
   assert.equal(await isolatedFadePage.locator("#clipList li").count(),2);
-  assert.match(await isolatedRows.nth(1).locator(".video-clip-select").textContent()||"",/\\(salinan\\)/);
+  assert.match(await isolatedRows.nth(1).locator(".video-clip-select").textContent()||"",/\(salinan\)/);
   assert.equal(await isolatedFadePage.locator("#preview").evaluate(preview=>preview.currentSrc),sourceUrlBeforeDuplicate);
   await isolatedRows.nth(0).getByRole("button",{name:/Hapus/}).click();
   assert.equal(await isolatedFadePage.locator("#clipList li").count(),1);
