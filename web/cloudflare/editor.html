@@ -67,6 +67,7 @@
 <div class="editor-section">
 <h3>Efek</h3>
 <div class="editor-field"><label for="vignette">Vignette <span class="editor-value" id="vignetteValue">0%</span></label><input id="vignette" type="range" min="0" max="100" step="1" value="0"><p class="editor-hint">Gelapkan tepi foto untuk menonjolkan subjek. Efek diterapkan pada pratinjau dan ekspor.</p></div>
+<div class="editor-field"><button id="resetColor" class="button" type="button">Reset warna</button><p class="editor-hint">Kembalikan koreksi warna dan vignette ke netral tanpa mengubah crop, rotasi, atau pembalikan.</p></div>
 </div>
 <div class="editor-section">
 <h3>Riwayat & Ekspor</h3>
@@ -227,6 +228,15 @@
   const vignetteInput=document.getElementById("vignette");
   vignetteInput.addEventListener("input",render);
   vignetteInput.addEventListener("change",()=>{if(recordHistory())announce("Vignette diperbarui. Perubahan dapat dibatalkan.")});
+  document.getElementById("resetColor").addEventListener("click",()=>{
+    if(!sourceImage)return;
+    const previous=currentEditState();
+    sliders.forEach(name=>{document.getElementById(name).value=name==="warmth"||name==="hue"?"0":"100"});
+    vignetteInput.value="0";
+    if(!render()){applyEditState(previous);render();return}
+    if(recordHistory())announce("Koreksi warna dan vignette dikembalikan ke netral. Crop dan orientasi tetap dipertahankan.");
+    else announce("Koreksi warna dan vignette sudah netral.");
+  });
   compareButton.addEventListener("click",()=>{
     if(!sourceImage)return;
     const showOriginal=compareButton.getAttribute("aria-pressed")!=="true";

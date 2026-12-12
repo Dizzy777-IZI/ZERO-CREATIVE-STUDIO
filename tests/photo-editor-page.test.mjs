@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "download"
+    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -833,6 +833,34 @@ test("photo editor history stores bounded edit settings rather than pixel snapsh
   assert.match(html, /a\.cropX===b\.cropX&&a\.cropY===b\.cropY/);
   assert.doesNotMatch(html, /getImageData\s*\(|putImageData\s*\(/);
   assert.match(html, /a\.hue===b\.hue/);
+});
+
+test("photo editor resets color and vignette independently while preserving geometry and history", () => {
+  const { elements, rotations } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  elements.warmth.value="40"; elements.warmth.listeners.input(); elements.warmth.listeners.change();
+  elements.hue.value="90"; elements.hue.listeners.input(); elements.hue.listeners.change();
+  elements.vignette.value="75"; elements.vignette.listeners.input(); elements.vignette.listeners.change();
+  elements.cropRatio.value="0.8"; elements.cropRatio.listeners.change({target:elements.cropRatio});
+  elements.rotateRight.click();
+  const geometryBeforeReset={width:elements.preview.width,height:elements.preview.height};
+  const rotationBeforeReset=rotations.at(-1);
+  elements.resetColor.click();
+  for(const [id,expected] of [["brightness","100"],["contrast","100"],["saturation","100"],["hue","0"],["warmth","0"],["vignette","0"]]) {
+    assert.equal(elements[id].value,expected,id+" returns to neutral");
+  }
+  assert.equal(elements.cropRatio.value,"0.8");
+  assert.deepEqual({width:elements.preview.width,height:elements.preview.height},geometryBeforeReset);
+  assert.equal(rotations.at(-1),rotationBeforeReset,"color reset preserves orientation");
+  elements.undo.click();
+  assert.equal(elements.warmth.value,"40");
+  assert.equal(elements.hue.value,"90");
+  assert.equal(elements.vignette.value,"75");
+  assert.equal(elements.cropRatio.value,"0.8");
+  elements.redo.click();
+  assert.equal(elements.warmth.value,"0");
+  assert.equal(elements.vignette.value,"0");
 });
 
 test("photo editor uses the shared workspace shell and an accessible canvas", () => {

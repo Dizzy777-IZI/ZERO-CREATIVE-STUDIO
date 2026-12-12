@@ -32,7 +32,7 @@
 .video-timeline-heading h3{margin:0}
 .video-timeline-heading span{font-size:10px;color:var(--muted)}
 .video-clip-list{display:grid;gap:7px;list-style:none;padding:0;margin:10px 0}
-.video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto;gap:5px;align-items:center;padding:5px;border:1px solid var(--line);border-radius:8px;background:#14171d}
+.video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto;gap:5px;align-items:center;padding:5px;border:1px solid var(--line);border-radius:8px;background:#14171d}
 .video-clip-row.is-selected{border-color:var(--accent);background:#1a2118}
 .video-clip-row button{min-height:32px;border:1px solid #414752;border-radius:6px;background:#1b1f26;color:var(--text);font:inherit;font-size:11px;padding:4px 7px;cursor:pointer}
 .video-clip-row button:disabled{opacity:.45;cursor:default}
