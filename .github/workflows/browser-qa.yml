@@ -78,24 +78,25 @@ jobs:
                 grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gain.setValueAtTime(points[0].gain, now)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gain.linearRampToValueAtTime(point.gain, at)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'function scheduleExportAudioOnPlaying(clip)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'scheduleExportAudioOnPlaying(activeExportClip)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'function duplicateTimelineClip(clipId)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'timeline.duplicate(clipId)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'id="resetColor"' /tmp/zero-editor.html &&
                 grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'video.requestVideoFrameCallback' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'Number.isFinite(video.currentTime)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'video.currentTime' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'metadata?.mediaTime' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'function applyExportAudioAtMediaTime(clip, sourceTime)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'applyExportAudioAtMediaTime(activeExportClip, mediaTime)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'applyExportAudioAtMediaTime(activeExportClip, video.currentTime)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'buildAudioFadeAutomationWindow(clip, mediaTime, nextSourceTime)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'gain.linearRampToValueAtTime(point.gain, now + point.timeSeconds)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'const sourceStep = Math.min(remainingSource, Math.max(0, observedSourceStep))' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'activeRecorder.start(250)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'activeRecorderDurationMs' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'activeRecorder.resume()' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'video.requestVideoFrameCallback(checkFrame)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gainNode.gain.setTargetAtTime(volume, now, 0.02)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'export class VideoTimeline' /tmp/zero-video-timeline-core.mjs &&
-                grep -Fq 'setVolume(id, volume)' /tmp/zero-video-timeline-core.mjs; then
+                grep -Fq 'setVolume(id, volume)' /tmp/zero-video-timeline-core.mjs &&
+                grep -Fq 'duplicate(id)' /tmp/zero-video-timeline-core.mjs &&
+                grep -Fq '.video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto' /tmp/zero-studio.css; then
                 ready=1
                 break
               fi

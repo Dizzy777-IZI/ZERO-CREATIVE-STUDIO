@@ -66,6 +66,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     'id="cropY"',
     'id="jpegBackground"',
     'id="jpegBackgroundField"',
+    'id="resetColor"',
     'id="hue"',
     'hue-rotate',
     'id="warmth"',
@@ -91,10 +92,11 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     assert.ok(videoPage.includes(marker), "Video editor must contain " + marker);
   }
   const videoModule = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
-  for (const marker of ["function nextTimelineClip", "gainNode.gain.setValueAtTime(0, now)", "function primeClipAudio(clip)", "const { points, durationSeconds, volume } = buildAudioFadeAutomation(clip, sourceTime)", "gain.setValueAtTime(points[0].gain, now)", "gain.linearRampToValueAtTime(point.gain, at)", "function schedulePreviewAudio(clip, sourceTime)", "function scheduleAudioOnPresentedFrame(clip)", "function applyExportAudioAtMediaTime(clip, sourceTime)", "applyExportAudioAtMediaTime(activeExportClip, mediaTime)", "buildAudioFadeAutomationWindow(clip, mediaTime, nextSourceTime)", "gain.linearRampToValueAtTime(point.gain, now + point.timeSeconds)", "const sourceStep = Math.min(remainingSource, Math.max(0, observedSourceStep))", "video.requestVideoFrameCallback", "Number.isFinite(video.currentTime)", "video.currentTime", "metadata?.mediaTime", "gainNode.gain.setTargetAtTime(volume, now, 0.02)", "function splitSelectedAtPlayhead()", "function releaseSourceUrl(url)", "timeline.split(clip.id, playhead)", "timeline.setPlaybackRate", "clip.playbackRate", "timeline.totalDuration()", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
+  for (const marker of ["function nextTimelineClip", "gainNode.gain.setValueAtTime(0, now)", "function primeClipAudio(clip)", "const { points, durationSeconds, volume } = buildAudioFadeAutomation(clip, sourceTime)", "gain.setValueAtTime(points[0].gain, now)", "gain.linearRampToValueAtTime(point.gain, at)", "function schedulePreviewAudio(clip, sourceTime)", "function scheduleAudioOnPresentedFrame(clip)", "function scheduleExportAudioOnPlaying(clip)", "scheduleExportAudioOnPlaying(activeExportClip)", "function duplicateTimelineClip(clipId)", "timeline.duplicate(clipId)", , , , , , "video.requestVideoFrameCallback", "Number.isFinite(video.currentTime)", "video.currentTime", "metadata?.mediaTime", "gainNode.gain.setTargetAtTime(volume, now, 0.02)", "function splitSelectedAtPlayhead()", "function releaseSourceUrl(url)", "timeline.split(clip.id, playhead)", "timeline.setPlaybackRate", "clip.playbackRate", "timeline.totalDuration()", "timeline.snapshot()", "canvas.captureStream(30)", "new MediaRecorder(videoStream, { mimeType: mime })", "ziro-video-timeline.webm", "validateVideoFile(file, MAX_VIDEO_BYTES)"]) {
     assert.ok(videoModule.includes(marker), "multi-clip Video Studio module must contain " + marker);
   }
   const videoCore = readFileSync(new URL("../web/cloudflare/video-timeline-core.mjs", import.meta.url), "utf8");
+  assert.ok(videoCore.includes("duplicate(id)"), "VideoTimeline core must support safe clip duplication");
   assert.ok(videoCore.includes("split(id, at)"), "VideoTimeline core must support splitting a clip at the playhead");
   assert.ok(videoCore.includes("setPlaybackRate(id, playbackRate)"), "VideoTimeline core must store validated per-clip speed");
 });
@@ -124,15 +126,15 @@ test("Router Preview smoke gates current Image hue and Video audio fade assets",
     'gain.setValueAtTime(points[0].gain, now)',
     'gain.linearRampToValueAtTime(point.gain, at)',
     'function schedulePreviewAudio(clip, sourceTime)',
-    'function scheduleAudioOnPresentedFrame(clip)',
+    'function scheduleAudioOnPresentedFrame(clip)', 'function scheduleExportAudioOnPlaying(clip)', 'scheduleExportAudioOnPlaying(activeExportClip)', 'function duplicateTimelineClip(clipId)', 'timeline.duplicate(clipId)',
     'video.requestVideoFrameCallback',
     'metadata?.mediaTime',
-    'function applyExportAudioAtMediaTime(clip, sourceTime)',
-    'applyExportAudioAtMediaTime(activeExportClip, mediaTime)',
-    'applyExportAudioAtMediaTime(activeExportClip, video.currentTime)',
-    'buildAudioFadeAutomationWindow(clip, mediaTime, nextSourceTime)',
-    'gain.linearRampToValueAtTime(point.gain, now + point.timeSeconds)',
-    'const sourceStep = Math.min(remainingSource, Math.max(0, observedSourceStep))',
+    ,
+    ,
+    ,
+    ,
+    ,
+    ,
     'activeRecorder.start(250)',
     'activeRecorderDurationMs',
     'activeRecorder.resume()',
@@ -150,15 +152,15 @@ test("Browser QA Preview gate follows the active-export fade scheduler without c
     'id="fadeIn"',
     'id="fadeOut"',
     'function primeClipAudio(clip)',
-    'function scheduleAudioOnPresentedFrame(clip)',
+    'function scheduleAudioOnPresentedFrame(clip)', 'function scheduleExportAudioOnPlaying(clip)', 'scheduleExportAudioOnPlaying(activeExportClip)', 'function duplicateTimelineClip(clipId)', 'timeline.duplicate(clipId)',
     'video.requestVideoFrameCallback',
     'metadata?.mediaTime',
-    'function applyExportAudioAtMediaTime(clip, sourceTime)',
-    'applyExportAudioAtMediaTime(activeExportClip, mediaTime)',
-    'applyExportAudioAtMediaTime(activeExportClip, video.currentTime)',
-    'buildAudioFadeAutomationWindow(clip, mediaTime, nextSourceTime)',
-    'gain.linearRampToValueAtTime(point.gain, now + point.timeSeconds)',
-    'const sourceStep = Math.min(remainingSource, Math.max(0, observedSourceStep))',
+    ,
+    ,
+    ,
+    ,
+    ,
+    ,
     'activeRecorder.start(250)',
     'activeRecorder.resume()',
     'video.requestVideoFrameCallback(checkFrame)',

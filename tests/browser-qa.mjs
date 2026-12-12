@@ -735,6 +735,58 @@ try {
   // This page has exactly one audio/video source, so exportTimeline never pauses
   // or resumes MediaRecorder between clips.
   const isolatedFadePage = await desktop.newPage();
+  await isolatedFadePage.addInitScript(() => {
+    window.__zeroAudioParamTrace=[];
+    window.__zeroVideoEventTrace=[];
+    window.__zeroRecorderTrace=[];
+    const audioParamContexts=new WeakMap();
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    if(AudioContextClass?.prototype&&typeof AudioContextClass.prototype.createGain==="function") {
+      const createGain=AudioContextClass.prototype.createGain;
+      AudioContextClass.prototype.createGain=function(...args) {
+        const node=createGain.apply(this,args);
+        audioParamContexts.set(node.gain,this);
+        return node;
+      };
+    }
+    if(typeof AudioParam!=="undefined") {
+      for(const method of ["cancelScheduledValues","setValueAtTime","setTargetAtTime","linearRampToValueAtTime"]) {
+        const original=AudioParam.prototype[method];
+        if(typeof original!=="function")continue;
+        AudioParam.prototype[method]=function(...args) {
+          const context=audioParamContexts.get(this);
+          const preview=document.querySelector("#preview");
+          window.__zeroAudioParamTrace.push({
+            method,args:args.map(value=>typeof value==="number"?Number(value.toFixed(5)):String(value)),
+            audioCurrentTime:context?Number(context.currentTime.toFixed(5)):null,
+            mediaTime:preview&&Number.isFinite(preview.currentTime)?Number(preview.currentTime.toFixed(5)):null,
+            performanceTime:Number(performance.now().toFixed(2))
+          });
+          return original.apply(this,args);
+        };
+      }
+    }
+    if(typeof MediaRecorder!=="undefined") {
+      for(const method of ["start","pause","resume","stop"]) {
+        const original=MediaRecorder.prototype[method];
+        if(typeof original!=="function")continue;
+        MediaRecorder.prototype[method]=function(...args) {
+          window.__zeroRecorderTrace.push({method,state:this.state,performanceTime:Number(performance.now().toFixed(2))});
+          return original.apply(this,args);
+        };
+      }
+    }
+    document.addEventListener("DOMContentLoaded",()=>{
+      const preview=document.querySelector("#preview");
+      if(!preview)return;
+      for(const type of ["play","playing","waiting","stalled","timeupdate","pause","ended"]) {
+        preview.addEventListener(type,()=>window.__zeroVideoEventTrace.push({
+          type,currentTime:Number(preview.currentTime.toFixed(5)),paused:preview.paused,
+          performanceTime:Number(performance.now().toFixed(2))
+        }));
+      }
+    },{once:true});
+  });
   watch(isolatedFadePage, "desktop-video-single-clip-fade-out");
   const isolatedFadeResponse = await isolatedFadePage.goto(base + "/video-editor.html", {
     waitUntil: "domcontentloaded", timeout: 45000
@@ -752,7 +804,7 @@ try {
   }, null, { timeout: 30000 });
   assert.equal(await isolatedFadePage.locator("#clipList li").count(), 1,
     "isolated fade-out fixture must contain exactly one clip");
-  for (const [id, value] of [["startExact", "0.05"], ["endExact", "0.55"], ["fadeIn", "0"], ["fadeOut", "0.15"]]) {
+  for (const [id, value] of [["startExact", "0.05"], ["endExact", "0.55"], ["fadeIn", "0.15"], ["fadeOut", "0.15"]]) {
     await isolatedFadePage.locator("#" + id).evaluate((input, next) => {
       input.value = next;
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -780,25 +832,49 @@ try {
   const isolatedAudioDuration = isolatedAudioBounds.duration;
   assert.ok(Number.isFinite(isolatedAudioDuration) && isolatedAudioDuration > 0.35,
     "single-clip encoded audio packets must expose their actual duration: " + JSON.stringify(isolatedMediaInfo));
-  const isolatedMiddleStart = isolatedAudioStart + 0.2;
-  const isolatedTailStart = isolatedAudioBounds.end - 0.05;
-  const isolatedMiddleDb = meanVolumeDb(ffmpegPath, isolatedFadePath, isolatedMiddleStart, 0.06);
-  const isolatedTailDb = meanVolumeDb(ffmpegPath, isolatedFadePath, isolatedTailStart, 0.035);
-  console.log(JSON.stringify({
-    check: "video-single-clip-fade-out-isolation",
-    clipCount: 1,
-    recorderTransitions: "single clip; no inter-clip pause/resume path",
-    audioStart: isolatedAudioStart,
-    audioDuration: isolatedAudioDuration,
-    audioEnd: isolatedAudioBounds.end,
-    formatDuration: Number(isolatedMediaInfo.format?.duration),
-    middleWindow: { start: isolatedMiddleStart, duration: 0.06, meanDb: isolatedMiddleDb },
-    tailWindow: { start: isolatedTailStart, duration: 0.035, meanDb: isolatedTailDb },
-    attenuationDb: Number((isolatedMiddleDb - isolatedTailDb).toFixed(2))
+  const isolatedHeadStart=isolatedAudioStart+0.01;
+  const isolatedMiddleStart=isolatedAudioStart+0.2;
+  const isolatedTailStart=isolatedAudioBounds.end-0.05;
+  const isolatedHeadDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedHeadStart,0.04);
+  const isolatedMiddleDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedMiddleStart,0.06);
+  const isolatedTailDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedTailStart,0.035);
+  const schedulerTrace=await isolatedFadePage.evaluate(()=>({
+    audioParams:window.__zeroAudioParamTrace.slice(-40),
+    videoEvents:window.__zeroVideoEventTrace,
+    recorder:window.__zeroRecorderTrace
   }));
-  assert.ok(isolatedTailDb < isolatedMiddleDb - 6,
-    "single-clip encoded fade-out must reduce the final audio window by at least 6 dB: " +
-    isolatedTailDb + " vs " + isolatedMiddleDb);
+  const fadeInRampScheduled=schedulerTrace.audioParams.some(entry=>entry.method==="linearRampToValueAtTime"&&Number(entry.args[0])===1);
+  const fadeOutRampScheduled=schedulerTrace.audioParams.some(entry=>entry.method==="linearRampToValueAtTime"&&Number(entry.args[0])===0);
+  console.log(JSON.stringify({
+    check:"video-single-clip-encoded-audio-fades",clipCount:1,
+    audioStart:isolatedAudioStart,audioDuration:isolatedAudioDuration,audioEnd:isolatedAudioBounds.end,
+    formatDuration:Number(isolatedMediaInfo.format?.duration),
+    headWindow:{start:isolatedHeadStart,duration:0.04,meanDb:isolatedHeadDb},
+    middleWindow:{start:isolatedMiddleStart,duration:0.06,meanDb:isolatedMiddleDb},
+    tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
+    fadeInAttenuationDb:Number((isolatedMiddleDb-isolatedHeadDb).toFixed(2)),
+    fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
+    fadeInRampScheduled,fadeOutRampScheduled,schedulerTrace
+  }));
+  assert.ok(fadeInRampScheduled&&fadeOutRampScheduled,"playing must schedule both endpoints of the full AudioParam envelope");
+  assert.ok(isolatedHeadDb<isolatedMiddleDb-6,"encoded fade-in must attenuate by at least 6 dB: "+isolatedHeadDb+" vs "+isolatedMiddleDb);
+  assert.ok(isolatedTailDb<isolatedMiddleDb-6,"encoded fade-out must attenuate by at least 6 dB: "+isolatedTailDb+" vs "+isolatedMiddleDb);
+
+  const sourceUrlBeforeDuplicate=await isolatedFadePage.locator("#preview").evaluate(preview=>preview.currentSrc);
+  const isolatedRows=isolatedFadePage.locator("#clipList li");
+  await isolatedRows.nth(0).getByRole("button",{name:/Duplikat/}).click();
+  assert.equal(await isolatedFadePage.locator("#clipList li").count(),2);
+  assert.match(await isolatedRows.nth(1).locator(".video-clip-select").textContent()||"",/\\(salinan\\)/);
+  assert.equal(await isolatedFadePage.locator("#preview").evaluate(preview=>preview.currentSrc),sourceUrlBeforeDuplicate);
+  await isolatedRows.nth(0).getByRole("button",{name:/Hapus/}).click();
+  assert.equal(await isolatedFadePage.locator("#clipList li").count(),1);
+  const remainingSource=await isolatedFadePage.locator("#preview").evaluate(preview=>({source:preview.currentSrc,duration:preview.duration,readyState:preview.readyState}));
+  assert.equal(remainingSource.source,sourceUrlBeforeDuplicate);
+  assert.ok(Number.isFinite(remainingSource.duration)&&remainingSource.readyState>=1,"shared Blob URL remains valid while duplicate references it");
+  await isolatedRows.nth(0).getByRole("button",{name:/Hapus/}).click();
+  assert.equal(await isolatedFadePage.locator("#clipList li").count(),0);
+  await isolatedFadePage.waitForFunction(()=>document.querySelector("#preview")?.currentSrc==="");
+  console.log(JSON.stringify({check:"video-duplicate-shared-blob-lifecycle",originalSource:sourceUrlBeforeDuplicate,remainingClipCount:0,finalSource:""}));
   await isolatedFadePage.close();
 
   const rssBeforeVideo = chromiumRssMiB();
