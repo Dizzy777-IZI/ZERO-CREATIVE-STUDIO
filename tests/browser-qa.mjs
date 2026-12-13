@@ -919,7 +919,7 @@ try {
     destinationSamples:window.__zeroDestinationSamples.slice(-100),
     destinationMonitorError:window.__zeroDestinationMonitorError||null,
     destinationTracks:window.__zeroDestinationMonitors.map(({stream})=>stream.getAudioTracks().map(track=>({
-      readyState:track.readyState,muted:track.muted,enabled:track.enabled,settings:track.getSettings()
+      id:track.id,readyState:track.readyState,muted:track.muted,enabled:track.enabled,settings:track.getSettings()
     })))
   }));
   const primeValueIndex=isolatedSchedulerTrace.audioParams.findIndex(entry=>entry.method==="setValueAtTime"&&Number(entry.args[0])===0);
@@ -960,6 +960,10 @@ try {
     check:"video-single-clip-encoded-audio-fades",clipCount:1,
     audioStart:isolatedAudioStart,audioDuration:isolatedAudioDuration,audioEnd:isolatedAudioBounds.end,
     formatDuration:isolatedFormatDuration,
+    encodedStreams:isolatedMediaInfo.streams.map(stream=>({
+      index:stream.index,codecType:stream.codec_type,codecName:stream.codec_name,
+      startTime:stream.start_time,duration:stream.duration
+    })),
     headWindow:{start:isolatedHeadStart,duration:0.04,meanDb:isolatedHeadDb},
     middleWindow:{start:isolatedMiddleStart,duration:0.06,meanDb:isolatedMiddleDb},
     tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
