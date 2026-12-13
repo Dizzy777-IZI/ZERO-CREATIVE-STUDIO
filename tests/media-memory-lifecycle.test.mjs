@@ -73,7 +73,10 @@ test("ImageBitmap and VideoFrame are not allocated by the current browser editor
 
 
 test("video metadata probing validates a same-origin Blob URL before assigning it to the media element", () => {
-  const probe = functionBody(videoCore, "probeVideoMetadata");
+  const start = videoCore.indexOf("export function probeVideoMetadata(file, options = {}) {");
+  const end = videoCore.indexOf("export class VideoTimeline", start);
+  assert.ok(start >= 0 && end > start, "the metadata probe function must be present");
+  const probe = videoCore.slice(start, end);
   const validation = probe.indexOf("isLocalBlobUrl(url, expectedOrigin)");
   const assignment = probe.indexOf("video.src = url");
   assert.ok(validation >= 0 && assignment > validation,
