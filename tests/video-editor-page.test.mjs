@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
-import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -46,6 +46,15 @@ test("encoded WebM audio bounds use packet timestamps when stream duration is un
     ]
   });
   assert.deepEqual(bounds, { start: 0, end: 0.5, duration: 0.5 });
+});
+
+test("encoded audio packet bounds retain the final packet even when the WebM duration is shorter", () => {
+  const bounds = getEncodedAudioBounds({
+    streams: [{ codec_type: "audio", start_time: "0.015000", duration: "N/A" }],
+    format: { start_time: "0.000000", duration: "0.530000" },
+    packets: [{ pts_time: "0.595000", duration_time: "0.020000" }]
+  });
+  assert.deepEqual(bounds, { start: 0.015, end: 0.615, duration: 0.6 });
 });
 
 test("encoded WebM audio bounds fall back to stream or container duration when packets are absent", () => {
@@ -464,18 +473,21 @@ test("preview fades use presented frames and export schedules a complete envelop
     "export must not overwrite its clip-start envelope after playback has advanced");
 });
 
-test("WebM duration metadata uses speed-adjusted clip time and a single bounded audio padding", () => {
+test("WebM duration metadata includes speed-adjusted clip time and one bounded audio encoder tail", () => {
   const clips = [
     { start: 0.05, end: 0.25, playbackRate: 1.5 },
     { start: 0.05, end: 0.25, playbackRate: 0.5 }
   ];
+  assert.equal(AUDIO_CAPTURE_TAIL_PADDING_MS, 120);
   assert.equal(calculateTimelineExportDurationMs(clips), 534,
-    "video-only duration sums each trimmed clip divided by its own speed");
-  assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true }), 564,
-    "audio startup padding is added once, not once per clip");
-  assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: 0.02 }), 574,
-    "audio padding accounts for base latency without multiplying it by clip count");
-  assert.equal(calculateTimelineExportDurationMs([{ start: 0, end: 0.6 }], { includeAudio: true }), 630);
+    "video-only duration sums each trimmed clip divided by its own speed without audio padding");
+  assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true }), 654,
+    "audio export includes one 120 ms capture/encoder tail budget, not one per clip");
+  assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: 0.02 }), 654,
+    "ordinary audio base latency is covered by the bounded encoder tail budget");
+  assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: 0.15 }), 784,
+    "higher device base latency increases the tail budget without multiplying it by clip count");
+  assert.equal(calculateTimelineExportDurationMs([{ start: 0, end: 0.6 }], { includeAudio: true }), 720);
   assert.throws(() => calculateTimelineExportDurationMs([]), TypeError);
   assert.throws(() => calculateTimelineExportDurationMs([{ start: 0, end: 0.2, playbackRate: 1.1 }]), RangeError);
   assert.throws(() => calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: -1 }), RangeError);
