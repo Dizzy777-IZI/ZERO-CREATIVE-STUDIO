@@ -741,6 +741,8 @@ try {
     window.__zeroRecorderTrace=[];
     window.__zeroGainNodes=[];
     window.__zeroGainSamples=[];
+    window.__zeroDestinationMonitors=[];
+    window.__zeroDestinationSamples=[];
     const audioParamContexts=new WeakMap();
     const AudioContextClass=window.AudioContext||window.webkitAudioContext;
     if(AudioContextClass?.prototype&&typeof AudioContextClass.prototype.createGain==="function") {
@@ -758,6 +760,25 @@ try {
         monitorGain.connect(this.destination);
         window.__zeroGainNodes.push({gain:node.gain,context:this,analyser,buffer:new Float32Array(analyser.fftSize)});
         return node;
+      };
+    }
+    if(AudioContextClass?.prototype&&typeof AudioContextClass.prototype.createMediaStreamDestination==="function") {
+      const createMediaStreamDestination=AudioContextClass.prototype.createMediaStreamDestination;
+      AudioContextClass.prototype.createMediaStreamDestination=function(...args) {
+        const destination=createMediaStreamDestination.apply(this,args);
+        try {
+          const source=this.createMediaStreamSource(destination.stream);
+          const analyser=this.createAnalyser();
+          analyser.fftSize=256;
+          analyser.smoothingTimeConstant=0;
+          source.connect(analyser);
+          window.__zeroDestinationMonitors.push({
+            stream:destination.stream,analyser,buffer:new Float32Array(analyser.fftSize),context:this
+          });
+        } catch (error) {
+          window.__zeroDestinationMonitorError=String(error?.message||error);
+        }
+        return destination;
       };
     }
     if(typeof AudioParam!=="undefined") {
@@ -813,6 +834,20 @@ try {
           });
         }
         if (window.__zeroGainSamples.length > 1000) window.__zeroGainSamples.splice(0,window.__zeroGainSamples.length-1000);
+        for (const {stream,analyser,buffer,context} of window.__zeroDestinationMonitors) {
+          analyser.getFloatTimeDomainData(buffer);
+          let sumSquares=0;
+          for (const sample of buffer) sumSquares+=sample*sample;
+          const rms=Math.sqrt(sumSquares/buffer.length);
+          const db=rms>0?Number((20*Math.log10(rms)).toFixed(2)):-120;
+          window.__zeroDestinationSamples.push({
+            mediaTime:Number(preview.currentTime.toFixed(5)),
+            audioTime:Number(context.currentTime.toFixed(5)),
+            rms:Number(rms.toFixed(6)),db,
+            tracks:stream.getAudioTracks().map(track=>({readyState:track.readyState,muted:track.muted,enabled:track.enabled}))
+          });
+        }
+        if (window.__zeroDestinationSamples.length > 1000) window.__zeroDestinationSamples.splice(0,window.__zeroDestinationSamples.length-1000);
         requestAnimationFrame(sampleGain);
       };
       preview.addEventListener("playing",()=>requestAnimationFrame(sampleGain));
@@ -873,7 +908,12 @@ try {
     audioParams:window.__zeroAudioParamTrace.slice(-40),
     videoEvents:window.__zeroVideoEventTrace,
     recorder:window.__zeroRecorderTrace,
-    gainSamples:window.__zeroGainSamples.slice(-100)
+    gainSamples:window.__zeroGainSamples.slice(-100),
+    destinationSamples:window.__zeroDestinationSamples.slice(-100),
+    destinationMonitorError:window.__zeroDestinationMonitorError||null,
+    destinationTracks:window.__zeroDestinationMonitors.map(({stream})=>stream.getAudioTracks().map(track=>({
+      readyState:track.readyState,muted:track.muted,enabled:track.enabled,settings:track.getSettings()
+    })))
   }));
   const primeValueIndex=isolatedSchedulerTrace.audioParams.findIndex(entry=>entry.method==="setValueAtTime"&&Number(entry.args[0])===0);
   const primeValueEntry=primeValueIndex>=0?isolatedSchedulerTrace.audioParams[primeValueIndex]:null;
@@ -893,6 +933,17 @@ try {
   const finalGainSample=isolatedSchedulerTrace.gainSamples.filter(sample=>sample.mediaTime>=0.53).at(-1)||null;
   const liveFadeInAttenuationDb=liveHeadSample&&liveMiddleSample?Number((liveMiddleSample.db-liveHeadSample.db).toFixed(2)):null;
   const liveFadeOutAttenuationDb=finalGainSample&&liveMiddleSample?Number((liveMiddleSample.db-finalGainSample.db).toFixed(2)):null;
+  const destinationHeadSample=isolatedSchedulerTrace.destinationSamples.filter(sample=>sample.mediaTime>=0.09&&sample.mediaTime<=0.12).at(-1)||null;
+  const destinationMiddleSample=isolatedSchedulerTrace.destinationSamples.filter(sample=>sample.mediaTime>=0.23&&sample.mediaTime<=0.27).at(-1)||null;
+  const destinationTailSample=isolatedSchedulerTrace.destinationSamples.filter(sample=>sample.mediaTime>=0.53).at(-1)||null;
+  const destinationFadeInAttenuationDb=destinationHeadSample&&destinationMiddleSample?
+    Number((destinationMiddleSample.db-destinationHeadSample.db).toFixed(2)):null;
+  const destinationFadeOutAttenuationDb=destinationTailSample&&destinationMiddleSample?
+    Number((destinationMiddleSample.db-destinationTailSample.db).toFixed(2)):null;
+  const recorderStartEntry=isolatedSchedulerTrace.recorder.find(entry=>entry.method==="start");
+  const firstPlayingEntry=isolatedSchedulerTrace.videoEvents.find(entry=>entry.type==="playing");
+  const recorderStartedBeforePlaying=Boolean(recorderStartEntry&&firstPlayingEntry&&
+    recorderStartEntry.performanceTime<=firstPlayingEntry.performanceTime);
   const gainEnvelopeValidated=Number.isFinite(liveFadeInAttenuationDb)&&liveFadeInAttenuationDb>=6&&
     Number.isFinite(liveFadeOutAttenuationDb)&&liveFadeOutAttenuationDb>=6;
   console.log(JSON.stringify({
@@ -905,9 +956,13 @@ try {
     fadeInAttenuationDb:Number((isolatedMiddleDb-isolatedHeadDb).toFixed(2)),
     fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
     fadeEnvelopeScheduled,primedValuePreserved,noTargetAutomationBeforeEnvelope,liveFadeInAttenuationDb,liveFadeOutAttenuationDb,
+    destinationFadeInAttenuationDb,destinationFadeOutAttenuationDb,destinationHeadSample,destinationMiddleSample,destinationTailSample,
+    recorderStartedBeforePlaying,recorderStartEntry,firstPlayingEntry,
     gainEnvelopeValidated,liveHeadSample,liveMiddleSample,finalGainSample,schedulerTrace:isolatedSchedulerTrace
   }));
   assert.ok(fadeEnvelopeScheduled,"playing must schedule explicit linear ramps through the fade-out endpoint");
+  assert.ok(recorderStartedBeforePlaying,
+    "MediaRecorder must be active before the media element emits its first playing event");
   assert.ok(gainEnvelopeValidated,"live GainNode output must attenuate both fade edges by at least 6 dB: "+JSON.stringify({liveHeadSample,liveMiddleSample,finalGainSample,liveFadeInAttenuationDb,liveFadeOutAttenuationDb}));
   assert.ok(isolatedHeadDb<isolatedMiddleDb-6,"encoded fade-in must attenuate by at least 6 dB: "+isolatedHeadDb+" vs "+isolatedMiddleDb);
   assert.ok(isolatedTailDb<isolatedMiddleDb-6,"encoded fade-out must attenuate by at least 6 dB: "+isolatedTailDb+" vs "+isolatedMiddleDb);

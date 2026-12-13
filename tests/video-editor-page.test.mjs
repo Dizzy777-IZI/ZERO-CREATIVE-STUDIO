@@ -448,6 +448,10 @@ test("preview fades use presented frames and export schedules a complete envelop
   assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleExportAudioOnPlaying\(activeExportClip\)/,
     "export schedules one complete fade envelope from the live media clock when playback is ready");
   assert.doesNotMatch(editor, /applyExportAudioAtMediaTime|buildAudioFadeAutomationWindow/);
+  assert.match(browserQa, /createMediaStreamDestination/);
+  assert.match(browserQa, /__zeroDestinationSamples/);
+  assert.match(browserQa, /destinationFadeOutAttenuationDb/);
+  assert.match(browserQa, /recorderStartedBeforePlaying/);
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
   const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
   assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
@@ -465,9 +469,19 @@ test("WebM duration metadata uses active recorder time and excludes paused trans
     "theoretical trim duration must not overwrite the actual recorded stream duration");
 });
 
-test("video export records only active clips and stops at presented-frame boundaries", () => {
-  assert.match(editor, /if \(activeRecorder\?\.state === "inactive"\) \{\s*activeRecorder\.start\(250\);[\s\S]*?activeRecorderSegmentStartedAt = performance\.now\(\);/);
-  assert.match(editor, /else if \(activeRecorder\?\.state === "paused"\) \{\s*activeRecorder\.resume\(\);[\s\S]*?activeRecorderSegmentStartedAt = performance\.now\(\);/);
+test("video export starts or resumes MediaRecorder before each clip begins playback", () => {
+  assert.match(editor, /function startRecorderSegment\(recorder\)/);
+  assert.match(editor, /state === "inactive" \? "start" : state === "paused" \? "resume" : null/);
+  assert.match(editor, /recorder\.addEventListener\(eventName, onReady, \{ once: true \}\)/);
+  const segmentStart = editor.indexOf("await Promise.race([startRecorderSegment(recorder), recorderFailure])");
+  const playbackStart = editor.indexOf("await Promise.race([video.play(), recorderFailure])");
+  assert.ok(segmentStart >= 0 && playbackStart > segmentStart,
+    "the recorder must be active before the media element begins playback");
+  const playingStart = editor.indexOf('video.addEventListener("playing"');
+  const pauseStart = editor.indexOf('video.addEventListener("pause"', playingStart);
+  assert.ok(playingStart >= 0 && pauseStart > playingStart);
+  assert.doesNotMatch(editor.slice(playingStart, pauseStart), /activeRecorder\.(?:start|resume)/,
+    "the playing event only schedules audio; it must not start capture after playback has begun");
   assert.match(editor, /if \(clipIndex > 0 && recorder\.state === "recording"\) \{\s*recorder\.pause\(\);/);
   assert.match(editor, /video\.requestVideoFrameCallback\(checkFrame\)/);
   assert.match(editor, /video\.cancelVideoFrameCallback\?\.\(videoFrameCallbackId\)/);

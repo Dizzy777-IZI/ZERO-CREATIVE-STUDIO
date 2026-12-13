@@ -20,7 +20,6 @@ let audioDestination = null;
 let gainNode = null;
 let exportStream = null;
 let activeRecorder = null;
-let activeRecorderFailure = null;
 let activeRecorderDurationMs = 0;
 let activeRecorderSegmentStartedAt = null;
 let frameRequest = 0;
@@ -434,6 +433,42 @@ function ensureAudioGraph() {
   return audioDestination.stream.getAudioTracks();
 }
 
+function startRecorderSegment(recorder) {
+  const state = recorder.state;
+  const eventName = state === "inactive" ? "start" : state === "paused" ? "resume" : null;
+  if (!eventName) throw new Error("Perekam lokal tidak berada pada status siap untuk memulai segmen.");
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      recorder.removeEventListener(eventName, onReady);
+      recorder.removeEventListener("error", onError);
+    };
+    const finish = error => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (error) reject(error);
+      else {
+        activeRecorderSegmentStartedAt = performance.now();
+        resolve();
+      }
+    };
+    const onReady = () => finish();
+    const onError = event => finish(event.error || new Error("MediaRecorder gagal memulai segmen."));
+    const timer = setTimeout(() => finish(new Error("Timeout saat perekam lokal memulai segmen.")), 5000);
+    recorder.addEventListener(eventName, onReady, { once: true });
+    recorder.addEventListener("error", onError, { once: true });
+    try {
+      if (state === "inactive") recorder.start(250);
+      else recorder.resume();
+    } catch (error) {
+      finish(error);
+    }
+  });
+}
+
 function stopFramePump() { if (frameRequest) cancelAnimationFrame(frameRequest); frameRequest = 0; }
 
 async function exportTimeline() {
@@ -500,7 +535,6 @@ async function exportTimeline() {
       failRecording(event.error || new Error("MediaRecorder gagal."));
       if (recorder.state !== "inactive") { try { recorder.stop(); } catch {} }
     };
-    activeRecorderFailure = failRecording;
     frameRequest = requestAnimationFrame(pump);
     for (let clipIndex = 0; clipIndex < clips.length; clipIndex += 1) {
       if (clipIndex > 0 && recorder.state === "recording") {
@@ -522,6 +556,9 @@ async function exportTimeline() {
       video.playbackRate = Number.isFinite(clip.playbackRate) ? clip.playbackRate : 1;
       if (includeAudio && audioContext?.state === "suspended") await audioContext.resume();
       if (includeAudio) primeClipAudio(clip);
+      // Start/resume capture before playback so MediaRecorder cannot miss the
+      // first media frames or the beginning of a clip's audio envelope.
+      await Promise.race([startRecorderSegment(recorder), recorderFailure]);
       await Promise.race([video.play(), recorderFailure]);
       if (recorder.state !== "recording") throw new Error("Perekam lokal tidak mulai saat video siap diputar.");
       await Promise.race([new Promise((resolve, reject) => {
@@ -580,7 +617,7 @@ async function exportTimeline() {
   } finally {
     stopFramePump(); cancelPendingAudioFrame(); activeExportClip = null; exportAudioEnabled = false; video.pause(); video.controls = true;
     if (exportStream) { exportStream.getTracks().forEach(track => { if (!audioTracks.includes(track)) track.stop(); }); exportStream = null; }
-    activeRecorder = null; activeRecorderFailure = null; activeRecorderSegmentStartedAt = null; activeRecorderDurationMs = 0; setLocked(false);
+    activeRecorder = null; activeRecorderSegmentStartedAt = null; activeRecorderDurationMs = 0; setLocked(false);
     const clip = selectedClip(); if (clip) loadClip(clip, { time: clip.start });
   }
 }
@@ -687,15 +724,6 @@ video.addEventListener("play", () => {
 });
 video.addEventListener("playing", () => {
   if (recording) {
-    try {
-      if (activeRecorder?.state === "inactive") {
-        activeRecorder.start(250);
-        activeRecorderSegmentStartedAt = performance.now();
-      } else if (activeRecorder?.state === "paused") {
-        activeRecorder.resume();
-        activeRecorderSegmentStartedAt = performance.now();
-      }
-    } catch (error) { activeRecorderFailure?.(error); }
     if (exportAudioEnabled && activeExportClip) scheduleExportAudioOnPlaying(activeExportClip);
     return;
   }
