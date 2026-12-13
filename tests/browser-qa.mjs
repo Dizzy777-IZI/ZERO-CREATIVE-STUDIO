@@ -1559,7 +1559,8 @@ try {
       "AudioContext must resume before MediaRecorder resumes on the next playing event");
   }
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
-  const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_packets", "-select_streams", "a:0", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration,time_base:packet=pts_time,dts_time,duration_time", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
+  const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration,time_base", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
+  const audioPacketInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_packets", "-select_streams", "a:0", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration:packet=pts_time,dts_time,duration_time", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
   console.log(JSON.stringify({
     check: "video-export-audio-video-track-timing",
     format: audioVideoTiming.format,
@@ -1588,7 +1589,8 @@ try {
     audioClipTimings.map(item => ({ start: 0, end: item.duration, playbackRate: item.playbackRate })),
     { includeAudio: true, audioBaseLatency: schedulerTrace.audioBaseLatency }
   );
-  const encodedAudioBounds = getEncodedAudioBounds(audioVideoTiming);
+  const encodedAudioBounds = getEncodedAudioBounds(audioPacketInfo);
+  const formatDurationSeconds = Number(audioVideoTiming.format?.duration);
   const expectedTimelineDurationSeconds = audioClipTimings.reduce((sum, item) => sum + item.outputDuration, 0);
   assert.ok(Math.abs(recorderActiveDurationSeconds - expectedTimelineDurationSeconds) < 0.08,
     "active recorder time must follow the speed-adjusted timeline, excluding paused transitions: " +
@@ -1613,7 +1615,6 @@ try {
   const videoStreamStartTime = Number(audioVideoTiming.streams.find(stream => stream.codec_type === "video")?.start_time || 0);
   const audioTrackOffsetSeconds = audioStreamStartTime - videoStreamStartTime;
   const fadeClipStart = recorderPrefixSeconds + audioTrackOffsetSeconds;
-  const formatDurationSeconds = Number(audioVideoTiming.format?.duration);
   const fadeInSeconds = Number(await videoPage.locator("#fadeIn").inputValue());
   const fadeOutSeconds = Number(await videoPage.locator("#fadeOut").inputValue());
   const fadePlateauSeconds = fadeClipTiming.duration - fadeInSeconds - fadeOutSeconds;
