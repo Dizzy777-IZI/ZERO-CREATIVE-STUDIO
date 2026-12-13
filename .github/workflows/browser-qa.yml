@@ -75,7 +75,8 @@ jobs:
                 grep -Fq 'function primeClipAudio(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'const curveStart = now + 0.005' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'gain.setValueCurveAtTime(values, curveStart, durationSeconds)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'gain.setValueAtTime(points[0].gain, curveStart)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'gain.linearRampToValueAtTime(point.gain, time)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'if (!preserveCurrentValue) gain.cancelScheduledValues(now)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function scheduleExportAudioOnPlaying(clip)' /tmp/zero-video-timeline.mjs &&
