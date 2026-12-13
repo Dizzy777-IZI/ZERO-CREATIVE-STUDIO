@@ -838,13 +838,13 @@ try {
   const isolatedHeadDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedHeadStart,0.04);
   const isolatedMiddleDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedMiddleStart,0.06);
   const isolatedTailDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedTailStart,0.035);
-  const schedulerTrace=await isolatedFadePage.evaluate(()=>({
+  const isolatedSchedulerTrace=await isolatedFadePage.evaluate(()=>({
     audioParams:window.__zeroAudioParamTrace.slice(-40),
     videoEvents:window.__zeroVideoEventTrace,
     recorder:window.__zeroRecorderTrace
   }));
-  const fadeInRampScheduled=schedulerTrace.audioParams.some(entry=>entry.method==="linearRampToValueAtTime"&&Number(entry.args[0])===1);
-  const fadeOutRampScheduled=schedulerTrace.audioParams.some(entry=>entry.method==="linearRampToValueAtTime"&&Number(entry.args[0])===0);
+  const fadeInRampScheduled=isolatedSchedulerTrace.audioParams.some(entry=>entry.method==="linearRampToValueAtTime"&&Number(entry.args[0])===1);
+  const fadeOutRampScheduled=isolatedSchedulerTrace.audioParams.some(entry=>entry.method==="linearRampToValueAtTime"&&Number(entry.args[0])===0);
   console.log(JSON.stringify({
     check:"video-single-clip-encoded-audio-fades",clipCount:1,
     audioStart:isolatedAudioStart,audioDuration:isolatedAudioDuration,audioEnd:isolatedAudioBounds.end,
@@ -854,7 +854,7 @@ try {
     tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
     fadeInAttenuationDb:Number((isolatedMiddleDb-isolatedHeadDb).toFixed(2)),
     fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
-    fadeInRampScheduled,fadeOutRampScheduled,schedulerTrace
+    fadeInRampScheduled,fadeOutRampScheduled,schedulerTrace:isolatedSchedulerTrace
   }));
   assert.ok(fadeInRampScheduled&&fadeOutRampScheduled,"playing must schedule both endpoints of the full AudioParam envelope");
   assert.ok(isolatedHeadDb<isolatedMiddleDb-6,"encoded fade-in must attenuate by at least 6 dB: "+isolatedHeadDb+" vs "+isolatedMiddleDb);
