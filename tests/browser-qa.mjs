@@ -748,7 +748,15 @@ try {
       AudioContextClass.prototype.createGain=function(...args) {
         const node=createGain.apply(this,args);
         audioParamContexts.set(node.gain,this);
-        window.__zeroGainNodes.push({gain:node.gain,context:this});
+        const analyser=this.createAnalyser();
+        analyser.fftSize=256;
+        analyser.smoothingTimeConstant=0;
+        const monitorGain=createGain.apply(this,[]);
+        monitorGain.gain.value=0;
+        node.connect(analyser);
+        analyser.connect(monitorGain);
+        monitorGain.connect(this.destination);
+        window.__zeroGainNodes.push({gain:node.gain,context:this,analyser,buffer:new Float32Array(analyser.fftSize)});
         return node;
       };
     }
@@ -790,13 +798,18 @@ try {
       }
       const sampleGain = () => {
         if (preview.paused) return;
-        for (const {gain,context} of window.__zeroGainNodes) {
-          const value = Number(gain.value);
+        for (const {gain,context,analyser,buffer} of window.__zeroGainNodes) {
+          analyser.getFloatTimeDomainData(buffer);
+          let sumSquares=0;
+          for (const sample of buffer) sumSquares+=sample*sample;
+          const rms=Math.sqrt(sumSquares/buffer.length);
+          const db=rms>0?Number((20*Math.log10(rms)).toFixed(2)):-120;
+          const value=Number(gain.value);
           window.__zeroGainSamples.push({
             mediaTime:Number(preview.currentTime.toFixed(5)),
             audioTime:Number(context.currentTime.toFixed(5)),
             gain:Number.isFinite(value)?Number(value.toFixed(5)):null,
-            state:context.state
+            rms:Number(rms.toFixed(6)),db,state:context.state
           });
         }
         if (window.__zeroGainSamples.length > 1000) window.__zeroGainSamples.splice(0,window.__zeroGainSamples.length-1000);
@@ -876,7 +889,7 @@ try {
   const fadeEnvelopeScheduled=primedValuePreserved&&rampEvents.some(entry=>Number(entry.args[0])>0)&&
     rampEvents.some(entry=>Number(entry.args[0])===0&&Number(entry.args[1])>Number(envelopeStartEntry.args[1]));
   const finalGainSample=isolatedSchedulerTrace.gainSamples.filter(sample=>sample.mediaTime>=0.53).at(-1)||null;
-  const gainReachedSilence=Boolean(finalGainSample&&Number.isFinite(finalGainSample.gain)&&finalGainSample.gain<=0.1);
+  const gainReachedSilence=Boolean(finalGainSample&&Number.isFinite(finalGainSample.db)&&finalGainSample.db<=-35);
   console.log(JSON.stringify({
     check:"video-single-clip-encoded-audio-fades",clipCount:1,
     audioStart:isolatedAudioStart,audioDuration:isolatedAudioDuration,audioEnd:isolatedAudioBounds.end,
