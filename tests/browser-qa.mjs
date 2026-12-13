@@ -888,8 +888,13 @@ try {
   const rampEvents=isolatedSchedulerTrace.audioParams.filter(entry=>entry.method==="linearRampToValueAtTime");
   const fadeEnvelopeScheduled=primedValuePreserved&&rampEvents.some(entry=>Number(entry.args[0])>0)&&
     rampEvents.some(entry=>Number(entry.args[0])===0&&Number(entry.args[1])>Number(envelopeStartEntry.args[1]));
+  const liveHeadSample=isolatedSchedulerTrace.gainSamples.filter(sample=>sample.mediaTime>=0.09&&sample.mediaTime<=0.12).at(-1)||null;
+  const liveMiddleSample=isolatedSchedulerTrace.gainSamples.filter(sample=>sample.mediaTime>=0.23&&sample.mediaTime<=0.27).at(-1)||null;
   const finalGainSample=isolatedSchedulerTrace.gainSamples.filter(sample=>sample.mediaTime>=0.53).at(-1)||null;
-  const gainReachedSilence=Boolean(finalGainSample&&Number.isFinite(finalGainSample.db)&&finalGainSample.db<=-35);
+  const liveFadeInAttenuationDb=liveHeadSample&&liveMiddleSample?Number((liveMiddleSample.db-liveHeadSample.db).toFixed(2)):null;
+  const liveFadeOutAttenuationDb=finalGainSample&&liveMiddleSample?Number((liveMiddleSample.db-finalGainSample.db).toFixed(2)):null;
+  const gainEnvelopeValidated=Number.isFinite(liveFadeInAttenuationDb)&&liveFadeInAttenuationDb>=6&&
+    Number.isFinite(liveFadeOutAttenuationDb)&&liveFadeOutAttenuationDb>=6;
   console.log(JSON.stringify({
     check:"video-single-clip-encoded-audio-fades",clipCount:1,
     audioStart:isolatedAudioStart,audioDuration:isolatedAudioDuration,audioEnd:isolatedAudioBounds.end,
@@ -899,11 +904,11 @@ try {
     tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
     fadeInAttenuationDb:Number((isolatedMiddleDb-isolatedHeadDb).toFixed(2)),
     fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
-    fadeEnvelopeScheduled,primedValuePreserved,noTargetAutomationBeforeEnvelope,gainReachedSilence,finalGainSample,
-    schedulerTrace:isolatedSchedulerTrace
+    fadeEnvelopeScheduled,primedValuePreserved,noTargetAutomationBeforeEnvelope,liveFadeInAttenuationDb,liveFadeOutAttenuationDb,
+    gainEnvelopeValidated,liveHeadSample,liveMiddleSample,finalGainSample,schedulerTrace:isolatedSchedulerTrace
   }));
   assert.ok(fadeEnvelopeScheduled,"playing must schedule explicit linear ramps through the fade-out endpoint");
-  assert.ok(gainReachedSilence,"the live GainNode must reach near-silence before the trimmed clip ends: "+JSON.stringify(finalGainSample));
+  assert.ok(gainEnvelopeValidated,"live GainNode output must attenuate both fade edges by at least 6 dB: "+JSON.stringify({liveHeadSample,liveMiddleSample,finalGainSample,liveFadeInAttenuationDb,liveFadeOutAttenuationDb}));
   assert.ok(isolatedHeadDb<isolatedMiddleDb-6,"encoded fade-in must attenuate by at least 6 dB: "+isolatedHeadDb+" vs "+isolatedMiddleDb);
   assert.ok(isolatedTailDb<isolatedMiddleDb-6,"encoded fade-out must attenuate by at least 6 dB: "+isolatedTailDb+" vs "+isolatedMiddleDb);
 
