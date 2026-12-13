@@ -1348,13 +1348,14 @@ try {
     const multiClipBytes = await readFile(multiClipPath);
     assert.deepEqual([...multiClipBytes.subarray(0, 4)], [0x1a, 0x45, 0xdf, 0xa3], "multi-clip export must be a WebM/EBML container");
     const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
-    const mediaInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name", "-of", "json", multiClipPath], { encoding: "utf8" }));
+    const mediaInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,start_time,duration", "-of", "json", multiClipPath], { encoding: "utf8" }));
     const videoStream = mediaInfo.streams?.find(stream => stream.codec_type === "video");
     const renderedDuration = Number(mediaInfo.format?.duration);
     assert.ok(videoStream && /^vp[89]$/.test(videoStream.codec_name), "export must contain a decodable VP8/VP9 video stream");
     const expectedSpeedAdjustedDuration = 0.2 / 1.5 + 0.2 / 0.5;
     assert.ok(Number.isFinite(renderedDuration) && Math.abs(renderedDuration - expectedSpeedAdjustedDuration) <= 0.15,
-      "export duration must honor each clip's independent playback speed within real-time frame tolerance");
+      "export duration must honor each clip's independent playback speed within real-time frame tolerance: " +
+      JSON.stringify({ renderedDuration, expectedSpeedAdjustedDuration, format: mediaInfo.format, streams: mediaInfo.streams }));
     execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-i", multiClipPath, "-f", "null", "-"], { stdio: "pipe" });
     console.log(JSON.stringify({ check: "multi-clip-timeline-preview-and-decodable-export", order: playedSources,
       durationSeconds: renderedDuration, codec: videoStream.codec_name, outputBytes: multiClipBytes.length }));
