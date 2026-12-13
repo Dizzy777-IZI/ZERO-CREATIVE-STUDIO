@@ -843,7 +843,11 @@ try {
     videoEvents:window.__zeroVideoEventTrace,
     recorder:window.__zeroRecorderTrace
   }));
-  const fadeEnvelopeScheduled=isolatedSchedulerTrace.audioParams.some(entry=>entry.method==="setValueCurveAtTime"&&entry.args[0]?.length>=2&&entry.args[0].first===0&&entry.args[0].last===0&&Number(entry.args[1])>0);
+  const envelopeIndex=isolatedSchedulerTrace.audioParams.findIndex(entry=>entry.method==="setValueCurveAtTime");
+  const primeValueIndex=isolatedSchedulerTrace.audioParams.findIndex(entry=>entry.method==="setValueAtTime"&&Number(entry.args[0])===0);
+  const primedValuePreserved=primeValueIndex>=0&&envelopeIndex>primeValueIndex&&
+    !isolatedSchedulerTrace.audioParams.slice(primeValueIndex+1,envelopeIndex).some(entry=>entry.method==="cancelScheduledValues");
+  const fadeEnvelopeScheduled=primedValuePreserved&&isolatedSchedulerTrace.audioParams.some(entry=>entry.method==="setValueCurveAtTime"&&entry.args[0]?.length>=2&&entry.args[0].first===0&&entry.args[0].last===0&&Number(entry.args[1])>0);
   console.log(JSON.stringify({
     check:"video-single-clip-encoded-audio-fades",clipCount:1,
     audioStart:isolatedAudioStart,audioDuration:isolatedAudioDuration,audioEnd:isolatedAudioBounds.end,
@@ -853,7 +857,7 @@ try {
     tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
     fadeInAttenuationDb:Number((isolatedMiddleDb-isolatedHeadDb).toFixed(2)),
     fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
-    fadeEnvelopeScheduled,schedulerTrace:isolatedSchedulerTrace
+    fadeEnvelopeScheduled,primedValuePreserved,schedulerTrace:isolatedSchedulerTrace
   }));
   assert.ok(fadeEnvelopeScheduled,"playing must schedule one complete AudioParam envelope with zero-gain endpoints");
   assert.ok(isolatedHeadDb<isolatedMiddleDb-6,"encoded fade-in must attenuate by at least 6 dB: "+isolatedHeadDb+" vs "+isolatedMiddleDb);
