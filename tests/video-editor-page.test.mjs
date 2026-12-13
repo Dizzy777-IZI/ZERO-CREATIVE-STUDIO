@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
-import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -464,12 +464,24 @@ test("preview fades use presented frames and export schedules a complete envelop
     "export must not overwrite its clip-start envelope after playback has advanced");
 });
 
-test("WebM duration metadata uses active recorder time and excludes paused transitions", () => {
-  assert.match(editor, /activeRecorderDurationMs \+= performance\.now\(\) - activeRecorderSegmentStartedAt/);
-  assert.match(editor, /activeRecorderSegmentStartedAt = performance\.now\(\)/);
-  assert.match(editor, /addWebmDuration\(blob, activeRecorderDurationMs \|\| performance\.now\(\) - startedAt\)/);
-  assert.doesNotMatch(editor, /durationMs \+= \(clip\.end - clip\.start\)/,
-    "theoretical trim duration must not overwrite the actual recorded stream duration");
+test("WebM duration metadata uses speed-adjusted clip time and a single bounded audio padding", () => {
+  const clips = [
+    { start: 0.05, end: 0.25, playbackRate: 1.5 },
+    { start: 0.05, end: 0.25, playbackRate: 0.5 }
+  ];
+  assert.equal(calculateTimelineExportDurationMs(clips), 534,
+    "video-only duration sums each trimmed clip divided by its own speed");
+  assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true }), 564,
+    "audio startup padding is added once, not once per clip");
+  assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: 0.02 }), 574,
+    "audio padding accounts for base latency without multiplying it by clip count");
+  assert.equal(calculateTimelineExportDurationMs([{ start: 0, end: 0.6 }], { includeAudio: true }), 630);
+  assert.throws(() => calculateTimelineExportDurationMs([]), TypeError);
+  assert.throws(() => calculateTimelineExportDurationMs([{ start: 0, end: 0.2, playbackRate: 1.1 }]), RangeError);
+  assert.throws(() => calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: -1 }), RangeError);
+  assert.ok(editor.includes("calculateTimelineExportDurationMs(clips, { includeAudio, audioBaseLatency: audioContext?.baseLatency ?? 0 })"));
+  assert.doesNotMatch(editor, /activeRecorderDurationMs|activeRecorderSegmentStartedAt/,
+    "recorder startup and resume latency must not inflate the edited timeline duration");
 });
 
 test("removing the final clip clears the preview and revokes its shared Blob URL", () => {
@@ -483,10 +495,8 @@ test("video export starts or resumes MediaRecorder before each clip begins playb
   assert.match(editor, /function startRecorderSegment\(recorder\)/);
   assert.match(editor, /state === "inactive" \? "start" : state === "paused" \? "resume" : null/);
   assert.match(editor, /recorder\.addEventListener\(eventName, onReady, \{ once: true \}\)/);
-  const captureClockStart = editor.indexOf("activeRecorderSegmentStartedAt = performance.now();");
-  const recorderStartCall = editor.indexOf("if (state === \"inactive\") recorder.start(250);");
-  assert.ok(captureClockStart >= 0 && recorderStartCall > captureClockStart,
-    "the active-duration clock must include MediaRecorder start-event latency");
+  const recorderStartCall = editor.indexOf('if (state === "inactive") recorder.start(250);');
+  assert.ok(recorderStartCall >= 0, "MediaRecorder must start before the first playback segment");
   const segmentStart = editor.indexOf("await Promise.race([startRecorderSegment(recorder), recorderFailure])");
   const playbackStart = editor.indexOf("await Promise.race([video.play(), recorderFailure])");
   assert.ok(segmentStart >= 0 && playbackStart > segmentStart,

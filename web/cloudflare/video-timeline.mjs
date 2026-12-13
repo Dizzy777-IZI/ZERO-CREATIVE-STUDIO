@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs"
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs"
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -20,8 +20,6 @@ let audioDestination = null;
 let gainNode = null;
 let exportStream = null;
 let activeRecorder = null;
-let activeRecorderDurationMs = 0;
-let activeRecorderSegmentStartedAt = null;
 let frameRequest = 0;
 let audioFrameRequestId = 0;
 let audioFrameRequestType = "";
@@ -450,7 +448,6 @@ function startRecorderSegment(recorder) {
       settled = true;
       cleanup();
       if (error) {
-        activeRecorderSegmentStartedAt = null;
         reject(error);
       } else resolve();
     };
@@ -459,15 +456,12 @@ function startRecorderSegment(recorder) {
     const timer = setTimeout(() => finish(new Error("Timeout saat perekam lokal memulai segmen.")), 5000);
     recorder.addEventListener(eventName, onReady, { once: true });
     recorder.addEventListener("error", onError, { once: true });
-    // MediaRecorder begins gathering data when start()/resume() is invoked;
-    // its event is dispatched later. Include that startup interval in the
-    // WebM duration or the container can truncate the final audio envelope.
-    activeRecorderSegmentStartedAt = performance.now();
+    // Start/resume capture before playback so the first media frames are not
+    // omitted. Container duration is calculated from the edited timeline below.
     try {
       if (state === "inactive") recorder.start(250);
       else recorder.resume();
     } catch (error) {
-      activeRecorderSegmentStartedAt = null;
       finish(error);
     }
   });
@@ -517,8 +511,6 @@ async function exportTimeline() {
   exportStream = videoStream;
   const chunks = [];
   let recorder;
-  activeRecorderDurationMs = 0; activeRecorderSegmentStartedAt = null;
-  const startedAt = performance.now();
   say("Merender seluruh timeline secara lokal. Jangan tutup halaman sampai selesai.");
   const pump = () => {
     if (recording && video.readyState >= 2 && video.videoWidth) {
@@ -543,10 +535,6 @@ async function exportTimeline() {
     for (let clipIndex = 0; clipIndex < clips.length; clipIndex += 1) {
       if (clipIndex > 0 && recorder.state === "recording") {
         recorder.pause();
-        if (activeRecorderSegmentStartedAt !== null) {
-          activeRecorderDurationMs += performance.now() - activeRecorderSegmentStartedAt;
-          activeRecorderSegmentStartedAt = null;
-        }
         // MediaRecorder excludes this transition from the output timeline.
         // Freeze the Web Audio clock too, otherwise scheduled gain automation
         // advances while the recorder is paused and the next clip drifts.
@@ -603,14 +591,14 @@ async function exportTimeline() {
       activeExportClip = null;
     }
     video.pause();
-    if (recorder.state === "recording" && activeRecorderSegmentStartedAt !== null) {
-      activeRecorderDurationMs += performance.now() - activeRecorderSegmentStartedAt;
-      activeRecorderSegmentStartedAt = null;
-    }
     recorder.stop(); await stopped;
     const blob = new Blob(chunks, { type: mime });
     if (!blob.size || !chunks.some(chunk => chunk.size > 0)) throw new Error("Browser tidak menghasilkan data video.");
-    const finalBlob = await addWebmDuration(blob, activeRecorderDurationMs || performance.now() - startedAt);
+    const encodedDurationMs = calculateTimelineExportDurationMs(clips, {
+      includeAudio,
+      audioBaseLatency: audioContext?.baseLatency ?? 0
+    });
+    const finalBlob = await addWebmDuration(blob, encodedDurationMs);
     const url = URL.createObjectURL(finalBlob); sourceObjectUrls.add(url);
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = "ziro-video-timeline.webm"; anchor.click();
     setTimeout(() => { URL.revokeObjectURL(url); sourceObjectUrls.delete(url); }, 30000);
@@ -621,7 +609,7 @@ async function exportTimeline() {
   } finally {
     stopFramePump(); cancelPendingAudioFrame(); activeExportClip = null; exportAudioEnabled = false; video.pause(); video.controls = true;
     if (exportStream) { exportStream.getTracks().forEach(track => { if (!audioTracks.includes(track)) track.stop(); }); exportStream = null; }
-    activeRecorder = null; activeRecorderSegmentStartedAt = null; activeRecorderDurationMs = 0; setLocked(false);
+    activeRecorder = null; setLocked(false);
     const clip = selectedClip(); if (clip) loadClip(clip, { time: clip.start });
   }
 }

@@ -3,6 +3,24 @@ export const ACCEPTED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/q
 export const VIDEO_PLAYBACK_RATES = new Set([0.5, 0.75, 1, 1.25, 1.5, 2]);
 export const MAX_AUDIO_FADE_SECONDS = 10;
 
+export function calculateTimelineExportDurationMs(clips, { includeAudio = false, audioBaseLatency = 0 } = {}) {
+  if (!Array.isArray(clips) || clips.length === 0) throw new TypeError("Timeline ekspor harus berisi setidaknya satu klip.");
+  if (typeof includeAudio !== "boolean") throw new TypeError("Status audio ekspor tidak valid.");
+  if (!Number.isFinite(audioBaseLatency) || audioBaseLatency < 0) throw new RangeError("Latensi audio dasar tidak valid.");
+  const durationSeconds = clips.reduce((total, clip) => {
+    const start = clip?.start;
+    const end = clip?.end;
+    const playbackRate = clip?.playbackRate === undefined ? 1 : clip.playbackRate;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end - start < 0.01 ||
+        !VIDEO_PLAYBACK_RATES.has(playbackRate)) {
+      throw new RangeError("Rentang atau kecepatan klip untuk durasi ekspor tidak valid.");
+    }
+    return total + (end - start) / playbackRate;
+  }, 0);
+  const audioPaddingMs = includeAudio ? Math.max(30, Math.ceil(audioBaseLatency * 1000) + 20) : 0;
+  return Math.ceil(durationSeconds * 1000 + audioPaddingMs);
+}
+
 export function buildAudioFadeCurve(clip, sourceTime = clip?.start, sampleCount = 65) {
   if (!clip || !Number.isFinite(clip.start) || !Number.isFinite(clip.end) ||
       clip.start < 0 || clip.end - clip.start < 0.01) {

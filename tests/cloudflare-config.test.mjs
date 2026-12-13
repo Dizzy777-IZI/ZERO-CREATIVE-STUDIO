@@ -121,7 +121,7 @@ test("Router Preview smoke gates current Image color reset and Video fade/duplic
     'function schedulePreviewAudio(clip, sourceTime)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
-    'duplicate(id)','function startRecorderSegment(recorder)','activeRecorderDurationMs',
+    'duplicate(id)','function startRecorderSegment(recorder)','calculateTimelineExportDurationMs',
     'recorder.resume()','video.requestVideoFrameCallback(checkFrame)'
   ]) assert.ok(routerWorkflow.includes(marker),"router Preview smoke must require "+marker);
 });
