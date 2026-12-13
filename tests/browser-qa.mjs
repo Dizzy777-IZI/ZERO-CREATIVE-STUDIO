@@ -1585,6 +1585,13 @@ try {
   const audioClipTimings = await Promise.all([0, 1, 2].map(async index =>
     parseTimelineClipTiming(await audioRows.nth(index).locator(".video-clip-select").textContent())
   ));
+  const [recorderStartEvent, firstPauseEvent, firstResumeEvent, secondPauseEvent, secondResumeEvent, recorderStopEvent] = schedulerTrace.recorderEvents;
+  const recorderPrefixSeconds = (
+    firstPauseEvent.performanceTime - recorderStartEvent.performanceTime +
+    secondPauseEvent.performanceTime - firstResumeEvent.performanceTime
+  ) / 1000;
+  const fadeClipDuration = (recorderStopEvent.performanceTime - secondResumeEvent.performanceTime) / 1000;
+  const recorderActiveDurationSeconds = recorderPrefixSeconds + fadeClipDuration;
   const expectedExportDurationMs = calculateTimelineExportDurationMs(
     audioClipTimings.map(item => ({ start: 0, end: item.duration, playbackRate: item.playbackRate })),
     { includeAudio: true, audioBaseLatency: schedulerTrace.audioBaseLatency }
@@ -1604,13 +1611,6 @@ try {
     JSON.stringify({ formatDurationSeconds, encodedAudioBounds }));
   const theoreticalFadeClipStart = audioClipTimings.slice(0, 2).reduce((sum, item) => sum + item.outputDuration, 0);
   const fadeClipTiming = audioClipTimings[2];
-  const [recorderStartEvent, firstPauseEvent, firstResumeEvent, secondPauseEvent, secondResumeEvent, recorderStopEvent] = schedulerTrace.recorderEvents;
-  const recorderPrefixSeconds = (
-    firstPauseEvent.performanceTime - recorderStartEvent.performanceTime +
-    secondPauseEvent.performanceTime - firstResumeEvent.performanceTime
-  ) / 1000;
-  const fadeClipDuration = (recorderStopEvent.performanceTime - secondResumeEvent.performanceTime) / 1000;
-  const recorderActiveDurationSeconds = recorderPrefixSeconds + fadeClipDuration;
   const audioStreamStartTime = Number(audioVideoTiming.streams.find(stream => stream.codec_type === "audio")?.start_time || 0);
   const videoStreamStartTime = Number(audioVideoTiming.streams.find(stream => stream.codec_type === "video")?.start_time || 0);
   const audioTrackOffsetSeconds = audioStreamStartTime - videoStreamStartTime;
