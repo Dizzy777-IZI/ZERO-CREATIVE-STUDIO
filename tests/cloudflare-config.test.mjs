@@ -139,7 +139,7 @@ test("Browser QA Preview gate follows the full-envelope fade scheduler and dupli
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
     'video.requestVideoFrameCallback','metadata?.mediaTime','activeRecorder.start(250)',
-    'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)','const curveStart = now + 0.005','gain.setValueCurveAtTime(values, curveStart, durationSeconds)',
+    'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)','const curveStart = now + 0.005','gain.setValueAtTime(points[0].gain, curveStart)','gain.linearRampToValueAtTime(point.gain, time)',
     'if (!preserveCurrentValue) gain.cancelScheduledValues(now)',
     'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })','if (volume === 0 || exportAudioEnabled) gainNode.gain.setValueAtTime(volume, now)',
     'video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto'
