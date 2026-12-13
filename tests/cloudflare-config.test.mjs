@@ -77,6 +77,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
   const videoModule=readFileSync(new URL("../web/cloudflare/video-timeline.mjs",import.meta.url),"utf8");
   for(const marker of [
     "function nextTimelineClip","function primeClipAudio(clip)",
+    "if (volume === 0 || exportAudioEnabled) gainNode.gain.setValueAtTime(volume, now)",
     "function scheduleClipAudio(clip, sourceTime = video.currentTime, { preserveCurrentValue = false } = {})",
     "if (!preserveCurrentValue) gain.cancelScheduledValues(now)",
     "scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })",
