@@ -393,7 +393,7 @@ test("per-clip volume uses native preview volume and a smoothed GainNode for pre
   assert.match(html, /id="clipVolume" type="range" min="0" max="100" step="1" value="100"/);
   assert.match(editor, /function applyClipVolume\(clip\)/);
   assert.match(editor, /video\.volume = volume/);
-  assert.match(editor, /if \(volume === 0\) gainNode\.gain\.setValueAtTime\(0, now\)/);
+  assert.match(editor, /if \(volume === 0 \|\| exportAudioEnabled\) gainNode\.gain\.setValueAtTime\(volume, now\)/);
   assert.match(editor, /else gainNode\.gain\.setTargetAtTime\(volume, now, 0\.02\)/);
   assert.match(editor, /gainNode\.connect\(audioContext\.destination\)/);
   assert.match(editor, /gainNode\.connect\(audioDestination\)/);
@@ -486,6 +486,18 @@ test("export aligns canvas capture after AudioContext resume and anchors fades t
   assert.match(editor.slice(playingStart, pauseStart),
     /scheduleExportAudioOnPlaying\(activeExportClip\)/,
     "export fade automation must schedule the full envelope at the actual playing event");
+});
+
+test("export audio uses explicit linear-ramp breakpoints and preserves the primed value", () => {
+  const start = editor.indexOf("function scheduleClipAudio(");
+  const end = editor.indexOf("function scheduleExportAudioOnPlaying(", start);
+  assert.ok(start >= 0 && end > start, "the export scheduler must remain a bounded, inspectable unit");
+  const scheduler = editor.slice(start, end);
+  assert.match(scheduler, /buildAudioFadeAutomation\(clip, sourceTime\)/);
+  assert.match(scheduler, /gain\.setValueAtTime\(points\[0\]\.gain, curveStart\)/);
+  assert.match(scheduler, /gain\.linearRampToValueAtTime\(point\.gain, time\)/);
+  assert.match(scheduler, /if \(!preserveCurrentValue\) gain\.cancelScheduledValues\(now\)/);
+  assert.doesNotMatch(scheduler, /setValueCurveAtTime/);
 });
 
 test("audio export locks its option before asynchronous AudioContext resume", () => {
