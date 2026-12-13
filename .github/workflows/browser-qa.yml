@@ -84,6 +84,7 @@ jobs:
                 grep -Fq 'function duplicateTimelineClip(clipId)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'timeline.duplicate(clipId)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="resetColor"' /tmp/zero-editor.html &&
+                grep -Fq 'id="centerCrop"' /tmp/zero-editor.html &&
                 grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'video.requestVideoFrameCallback' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'Number.isFinite(video.currentTime)' /tmp/zero-video-timeline.mjs &&
