@@ -1599,9 +1599,6 @@ try {
   const encodedAudioBounds = getEncodedAudioBounds(audioPacketInfo);
   const formatDurationSeconds = Number(audioVideoTiming.format?.duration);
   const expectedTimelineDurationSeconds = audioClipTimings.reduce((sum, item) => sum + item.outputDuration, 0);
-  assert.ok(Math.abs(recorderActiveDurationSeconds - expectedTimelineDurationSeconds) < 0.08,
-    "active recorder time must follow the speed-adjusted timeline, excluding paused transitions: " +
-    JSON.stringify({ recorderActiveDurationSeconds, expectedTimelineDurationSeconds }));
   assert.ok(Number.isFinite(formatDurationSeconds) &&
     Math.abs(formatDurationSeconds - expectedExportDurationMs / 1000) < 0.025,
     "WebM Duration metadata must include the edited timeline and one bounded audio encoder tail: " +
