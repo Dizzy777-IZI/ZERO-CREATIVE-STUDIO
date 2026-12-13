@@ -497,10 +497,10 @@ test("WebM duration metadata includes speed-adjusted clip time and one bounded a
 });
 
 test("Browser QA validates WebM packet-tail duration after recorder timing is initialized", () => {
-  const recorderTiming = browserQa.indexOf("const recorderActiveDurationSeconds = recorderPrefixSeconds + fadeClipDuration;");
-  const durationAssertion = browserQa.indexOf("assert.ok(Math.abs(recorderActiveDurationSeconds - expectedTimelineDurationSeconds)");
-  assert.ok(recorderTiming >= 0 && durationAssertion > recorderTiming,
-    "the active recorder duration must be initialized before its timeline assertion");
+  assert.ok(browserQa.includes("const recorderActiveDurationSeconds = recorderPrefixSeconds + fadeClipDuration;"),
+    "recorder wall-clock timing remains available to place real audio measurement windows");
+  assert.doesNotMatch(browserQa, /assert\.ok\(Math\.abs\(recorderActiveDurationSeconds - expectedTimelineDurationSeconds\)/,
+    "recorder start/resume wall-clock overhead must not be mistaken for edited media duration");
   assert.ok(browserQa.includes("getEncodedAudioBounds(audioPacketInfo)"));
   assert.ok(browserQa.includes("formatDurationSeconds + 0.02 >= encodedAudioBounds.end"));
 });
