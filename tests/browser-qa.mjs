@@ -1533,10 +1533,14 @@ try {
   const recorderTransitions = schedulerTrace.recorderEvents.map(event => event.method);
   assert.deepEqual(recorderTransitions, ["start", "pause", "resume", "pause", "resume", "stop"],
     "MediaRecorder must start on the first playing event and pause/resume only across clip transitions");
-  const frameAnchoredGainUpdates = schedulerTrace.audioParams.filter(event =>
+  const exportEnvelopeRamps = schedulerTrace.audioParams.filter(event =>
     event.method === "linearRampToValueAtTime");
-  assert.ok(frameAnchoredGainUpdates.length >= 5,
-    "export must update gain from multiple presented media frames: " + JSON.stringify(frameAnchoredGainUpdates));
+  assert.ok(exportEnvelopeRamps.length >= 3,
+    "export must schedule explicit fade-in, plateau, and fade-out breakpoints: " + JSON.stringify(exportEnvelopeRamps));
+  assert.ok(exportEnvelopeRamps.some(event => event.args?.[0] === 1),
+    "the export envelope must reach the selected clip volume");
+  assert.equal(exportEnvelopeRamps.at(-1)?.args?.[0], 0,
+    "the final export ramp must end at silence");
   const audioContextTransitions = schedulerTrace.audioContextTransitions;
   assert.deepEqual(audioContextTransitions.map(event => event.method), ["suspend", "resume", "suspend", "resume"],
     "the Web Audio clock must stop and restart around both recorder gaps");
