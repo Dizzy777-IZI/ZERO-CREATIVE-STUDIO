@@ -2,6 +2,7 @@ export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 export const ACCEPTED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 export const VIDEO_PLAYBACK_RATES = new Set([0.5, 0.75, 1, 1.25, 1.5, 2]);
 export const MAX_AUDIO_FADE_SECONDS = 10;
+export const AUDIO_CAPTURE_TAIL_PADDING_MS = 120;
 
 export function calculateTimelineExportDurationMs(clips, { includeAudio = false, audioBaseLatency = 0 } = {}) {
   if (!Array.isArray(clips) || clips.length === 0) throw new TypeError("Timeline ekspor harus berisi setidaknya satu klip.");
@@ -17,7 +18,9 @@ export function calculateTimelineExportDurationMs(clips, { includeAudio = false,
     }
     return total + (end - start) / playbackRate;
   }, 0);
-  const audioPaddingMs = includeAudio ? Math.max(30, Math.ceil(audioBaseLatency * 1000) + 20) : 0;
+  const audioPaddingMs = includeAudio
+    ? Math.max(AUDIO_CAPTURE_TAIL_PADDING_MS, Math.ceil(audioBaseLatency * 1000) + 100)
+    : 0;
   return Math.ceil(durationSeconds * 1000 + audioPaddingMs);
 }
 
