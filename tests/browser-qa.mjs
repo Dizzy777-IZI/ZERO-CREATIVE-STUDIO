@@ -845,8 +845,11 @@ try {
   }));
   const envelopeIndex=isolatedSchedulerTrace.audioParams.findIndex(entry=>entry.method==="setValueCurveAtTime");
   const primeValueIndex=isolatedSchedulerTrace.audioParams.findIndex(entry=>entry.method==="setValueAtTime"&&Number(entry.args[0])===0);
-  const primedValuePreserved=primeValueIndex>=0&&envelopeIndex>primeValueIndex&&
-    !isolatedSchedulerTrace.audioParams.slice(primeValueIndex+1,envelopeIndex).some(entry=>entry.method==="cancelScheduledValues");
+  const primeValueEntry=primeValueIndex>=0?isolatedSchedulerTrace.audioParams[primeValueIndex]:null;
+  const envelopeEntry=envelopeIndex>=0?isolatedSchedulerTrace.audioParams[envelopeIndex]:null;
+  const primedValuePreserved=Boolean(primeValueEntry&&envelopeEntry&&envelopeIndex>primeValueIndex&&
+    Number(envelopeEntry.args[1])>Number(primeValueEntry.args[1])&&
+    !isolatedSchedulerTrace.audioParams.slice(primeValueIndex+1,envelopeIndex).some(entry=>entry.method==="cancelScheduledValues"));
   const fadeEnvelopeScheduled=primedValuePreserved&&isolatedSchedulerTrace.audioParams.some(entry=>entry.method==="setValueCurveAtTime"&&entry.args[0]?.length>=2&&entry.args[0].first===0&&entry.args[0].last===0&&Number(entry.args[1])>0);
   console.log(JSON.stringify({
     check:"video-single-clip-encoded-audio-fades",clipCount:1,
