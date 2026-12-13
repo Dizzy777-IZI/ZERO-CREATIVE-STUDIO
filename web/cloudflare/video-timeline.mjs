@@ -48,7 +48,7 @@ function applyClipVolume(clip) {
   if (gainNode && audioContext && audioContext.state !== "closed") {
     const now = audioContext.currentTime;
     gainNode.gain.cancelScheduledValues(now);
-    if (volume === 0) gainNode.gain.setValueAtTime(0, now);
+    if (volume === 0 || exportAudioEnabled) gainNode.gain.setValueAtTime(volume, now);
     else gainNode.gain.setTargetAtTime(volume, now, 0.02);
     video.volume = 1;
   } else video.volume = volume;
