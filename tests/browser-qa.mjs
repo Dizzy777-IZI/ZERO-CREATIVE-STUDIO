@@ -88,7 +88,11 @@ async function clickClipSelect(locator) {
   const row = locator.locator("xpath=..");
   const moveUpBox = await row.getByRole("button", { name: /Naikkan/ }).boundingBox();
   assert.ok(selectBox && moveUpBox, "timeline selector and move control must have measurable layout boxes");
-  assert.ok(selectBox.x + selectBox.width <= moveUpBox.x + 0.5,
+  const separated = selectBox.y + selectBox.height <= moveUpBox.y + 0.5 ||
+    moveUpBox.y + moveUpBox.height <= selectBox.y + 0.5 ||
+    selectBox.x + selectBox.width <= moveUpBox.x + 0.5 ||
+    moveUpBox.x + moveUpBox.width <= selectBox.x + 0.5;
+  assert.ok(separated,
     "timeline clip selector must not overlap the move-up action: " + JSON.stringify({ selectBox, moveUpBox }));
   await locator.click();
 }

@@ -7,8 +7,11 @@ const css = readFileSync(new URL("../web/cloudflare/studio.css", import.meta.url
 test("video timeline clip selector is constrained to its own grid track", () => {
   const row = css.match(/\.video-clip-row\{([^}]*)\}/)?.[1] || "";
   const selector = css.match(/\.video-clip-select\{([^}]*)\}/)?.[1] || "";
+  assert.match(row, /display:flex/);
+  assert.match(row, /flex-wrap:wrap/);
   assert.match(row, /min-width:0/);
   assert.match(row, /width:100%/);
+  assert.match(selector, /flex:1 1 100%/);
   assert.match(selector, /min-width:0/);
   assert.match(selector, /width:100%/);
   assert.match(selector, /overflow:hidden/);
