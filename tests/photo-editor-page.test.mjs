@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "download"
+    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -901,4 +901,30 @@ test("photo editor applies hue rotation to preview and full-resolution export wi
     "full-resolution export uses the same hue filter as the preview");
   elements.reset.listeners.click();
   assert.equal(Number(elements.hue.value), 0, "reset returns hue to neutral");
+});
+
+
+test("photo editor centers an offset crop without changing its ratio and supports undo/redo", () => {
+  const { elements } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  elements.cropRatio.value = "0.5625";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.cropPositionControls.hidden, false);
+  elements.cropX.value = "90";
+  elements.cropX.listeners.input();
+  elements.cropX.listeners.change();
+  assert.equal(elements.cropXValue.textContent, "90%");
+  const ratio = elements.cropRatio.value;
+
+  elements.centerCrop.click();
+  assert.equal(elements.cropX.value, "50");
+  assert.equal(elements.cropY.value, "50");
+  assert.equal(elements.cropRatio.value, ratio, "centering must preserve the selected crop ratio");
+  assert.equal(elements.undo.disabled, false);
+
+  elements.undo.click();
+  assert.equal(elements.cropX.value, "90", "undo restores the previous crop position");
+  elements.redo.click();
+  assert.equal(elements.cropX.value, "50", "redo restores the centered crop");
 });

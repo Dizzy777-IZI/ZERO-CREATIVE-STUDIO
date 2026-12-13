@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const image = readFileSync(new URL("../web/cloudflare/editor.html", import.meta.url), "utf8");
 const video = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const videoModule = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
+const videoCore = readFileSync(new URL("../web/cloudflare/video-timeline-core.mjs", import.meta.url), "utf8");
 
 function functionBody(source, name) {
   const start = source.indexOf("function " + name + "(");
@@ -68,4 +69,15 @@ test("export Blob URLs are revoked after download handoff", () => {
 test("ImageBitmap and VideoFrame are not allocated by the current browser editors", () => {
   assert.doesNotMatch(image + video, /new\s+(?:ImageBitmap|VideoFrame)\b/);
   assert.doesNotMatch(image + video, /createImageBitmap\s*\(/);
+});
+
+
+test("video metadata probing validates a same-origin Blob URL before assigning it to the media element", () => {
+  const probe = functionBody(videoCore, "probeVideoMetadata");
+  const validation = probe.indexOf("isLocalBlobUrl(url, expectedOrigin)");
+  const assignment = probe.indexOf("video.src = url");
+  assert.ok(validation >= 0 && assignment > validation,
+    "the only media src assignment must follow local Blob URL and origin validation");
+  assert.doesNotMatch(probe, /(?:innerHTML|outerHTML|insertAdjacentHTML)\\s*=/,
+    "video metadata probing must never reinterpret user-provided text as HTML");
 });

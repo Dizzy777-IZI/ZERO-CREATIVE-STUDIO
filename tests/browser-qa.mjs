@@ -83,6 +83,16 @@ async function checkPage(context, path, viewportLabel) {
   await page.close();
 }
 
+async function clickClipSelect(locator) {
+  const selectBox = await locator.boundingBox();
+  const row = locator.locator("xpath=..");
+  const moveUpBox = await row.getByRole("button", { name: /Naikkan/ }).boundingBox();
+  assert.ok(selectBox && moveUpBox, "timeline selector and move control must have measurable layout boxes");
+  assert.ok(selectBox.x + selectBox.width <= moveUpBox.x + 0.5,
+    "timeline clip selector must not overlap the move-up action: " + JSON.stringify({ selectBox, moveUpBox }));
+  await locator.click();
+}
+
 async function makePng(page, width, height) {
   const dataUrl = await page.evaluate(({ width, height }) => {
     const canvas = document.createElement("canvas");
@@ -1241,7 +1251,7 @@ try {
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /synthetic-60s/);
 
     const trimClip = async (name, start, end) => {
-      await videoPage.locator(".video-clip-select").filter({ hasText: name }).click();
+      await clickClipSelect(videoPage.locator(".video-clip-select").filter({ hasText: name }));
       await videoPage.locator("#startExact").fill(start);
       await videoPage.locator("#startExact").press("Tab");
       await videoPage.locator("#endExact").fill(end);
@@ -1255,10 +1265,10 @@ try {
     assert.match(await rows.nth(1).locator(".video-clip-select").textContent() || "", /0\.20 dtk/);
     assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.40 dtk/);
 
-    await rows.nth(0).locator(".video-clip-select").click();
+    await clickClipSelect(rows.nth(0).locator(".video-clip-select"));
     await videoPage.locator("#playbackRate").selectOption("1.5");
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /1\.5×/);
-    await rows.nth(1).locator(".video-clip-select").click();
+    await clickClipSelect(rows.nth(1).locator(".video-clip-select"));
     await videoPage.locator("#playbackRate").selectOption("0.5");
     assert.match(await rows.nth(1).locator(".video-clip-select").textContent() || "", /0\.5×/);
     assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.53 dtk/,
@@ -1344,9 +1354,9 @@ try {
     execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-i", multiClipPath, "-f", "null", "-"], { stdio: "pipe" });
     console.log(JSON.stringify({ check: "multi-clip-timeline-preview-and-decodable-export", order: playedSources,
       durationSeconds: renderedDuration, codec: videoStream.codec_name, outputBytes: multiClipBytes.length }));
-    await rows.nth(0).locator(".video-clip-select").click();
+    await clickClipSelect(rows.nth(0).locator(".video-clip-select"));
     await videoPage.locator("#playbackRate").selectOption("1");
-    await rows.nth(1).locator(".video-clip-select").click();
+    await clickClipSelect(rows.nth(1).locator(".video-clip-select"));
     await videoPage.locator("#playbackRate").selectOption("1");
     assert.match(await videoPage.locator("#timelineDuration").textContent() || "", /Total timeline: 0\.40 dtk/);
     await videoPage.locator("#previewClip").click();

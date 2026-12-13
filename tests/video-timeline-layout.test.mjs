@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const css = readFileSync(new URL("../web/cloudflare/studio.css", import.meta.url), "utf8");
+
+test("video timeline clip selector is constrained to its own grid track", () => {
+  const row = css.match(/\\.video-clip-row\\{([^}]*)\\}/)?.[1] || "";
+  const selector = css.match(/\\.video-clip-select\\{([^}]*)\\}/)?.[1] || "";
+  assert.match(row, /min-width:0/);
+  assert.match(row, /width:100%/);
+  assert.match(selector, /min-width:0/);
+  assert.match(selector, /width:100%/);
+  assert.match(selector, /overflow:hidden/);
+});
+
+test("disabled timeline controls cannot intercept the clip selector pointer target", () => {
+  const disabled = css.match(/\\.video-clip-row button:disabled\\{([^}]*)\\}/)?.[1] || "";
+  assert.match(disabled, /pointer-events:none/);
+});
