@@ -77,8 +77,8 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
   const videoModule=readFileSync(new URL("../web/cloudflare/video-timeline.mjs",import.meta.url),"utf8");
   for(const marker of [
     "function nextTimelineClip","function primeClipAudio(clip)",
-    "const { points, durationSeconds, volume } = buildAudioFadeAutomation(clip, sourceTime)",
-    "gain.setValueAtTime(points[0].gain, now)","gain.linearRampToValueAtTime(point.gain, at)",
+    "const { values, durationSeconds, volume } = buildAudioFadeCurve(clip, sourceTime)",
+    "gain.setValueCurveAtTime(values, now, durationSeconds)",
     "function schedulePreviewAudio(clip, sourceTime)","function scheduleAudioOnPresentedFrame(clip)",
     "function scheduleExportAudioOnPlaying(clip)","scheduleExportAudioOnPlaying(activeExportClip)",
     "function duplicateTimelineClip(clipId)","timeline.duplicate(clipId)",
@@ -111,7 +111,7 @@ test("Router Preview smoke gates current Image color reset and Video fade/duplic
   for(const marker of [
     'id="hue"','id="resetColor"','hue:Number(document.getElementById("hue").value)','hue-rotate',
     'id="fadeIn"','id="fadeOut"','setAudioFades(id, fadeIn, fadeOut)','MAX_AUDIO_FADE_SECONDS',
-    'gain.setValueAtTime(points[0].gain, now)','gain.linearRampToValueAtTime(point.gain, at)',
+    'gain.setValueCurveAtTime(values, now, durationSeconds)',
     'function schedulePreviewAudio(clip, sourceTime)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
@@ -121,17 +121,19 @@ test("Router Preview smoke gates current Image color reset and Video fade/duplic
 });
 
 test("Browser QA Preview gate follows the full-envelope fade scheduler and duplicate clip assets", () => {
-  assert.match(browserWorkflow, /on:\s*push:\s*branches:\s*\[feat\/zero-studio-workspace-shell\]\s*pull_request:\s*branches:\s*\[main\]/,
-    "Browser QA must run on direct feature-branch pushes and PR updates");
-  assert.match(browserWorkflow, /concurrency:\s*group:\s*\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.event\.pull_request\.head\.ref\s*\|\|\s*github\.ref_name\s*\}\}\s*cancel-in-progress:\s*false/,
-    "Browser QA must preserve active and queued verification runs");
+  assert.match(browserWorkflow, /on:\s*pull_request:\s*branches:\s*\[main\]/,
+    "Browser QA must run through pull-request validation");
+  assert.doesNotMatch(browserWorkflow, /on:\s*push:/,
+    "Browser QA must not duplicate the pull-request run with a feature-branch push run");
+  assert.match(browserWorkflow, /concurrency:\s*group:\s*\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.event\.pull_request\.head\.ref\s*\|\|\s*github\.ref_name\s*\}\}\s*cancel-in-progress:\s*true/,
+    "Browser QA must cancel superseded verification runs for the same branch");
   for (const marker of [
     'id="resetColor"','id="fadeIn"','id="fadeOut"',
     'function primeClipAudio(clip)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
     'video.requestVideoFrameCallback','metadata?.mediaTime','activeRecorder.start(250)',
-    'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)','gain.linearRampToValueAtTime(point.gain, at)',
+    'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)','gain.setValueCurveAtTime(values, now, durationSeconds)',
     'video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto'
   ]) assert.ok(browserWorkflow.includes(marker),"Browser QA Preview gate must require "+marker);
 });
