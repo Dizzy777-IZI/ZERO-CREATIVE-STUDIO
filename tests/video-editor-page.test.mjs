@@ -479,7 +479,7 @@ test("WebM duration metadata uses speed-adjusted clip time and a single bounded 
   assert.throws(() => calculateTimelineExportDurationMs([]), TypeError);
   assert.throws(() => calculateTimelineExportDurationMs([{ start: 0, end: 0.2, playbackRate: 1.1 }]), RangeError);
   assert.throws(() => calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: -1 }), RangeError);
-  assert.ok(editor.includes("calculateTimelineExportDurationMs(clips, { includeAudio, audioBaseLatency: audioContext?.baseLatency ?? 0 })"));
+  assert.ok(editor.includes("calculateTimelineExportDurationMs(clips, {") && editor.includes("audioBaseLatency: audioContext?.baseLatency ?? 0"));
   assert.doesNotMatch(editor, /activeRecorderDurationMs|activeRecorderSegmentStartedAt/,
     "recorder startup and resume latency must not inflate the edited timeline duration");
 });

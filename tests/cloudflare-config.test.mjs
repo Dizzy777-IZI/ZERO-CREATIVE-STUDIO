@@ -113,7 +113,7 @@ test("README tool list uses real Markdown line breaks", () => {
 
 test("Router Preview smoke gates current Image color reset and Video fade/duplicate assets", () => {
   for(const marker of [
-    'id="hue"','id="resetColor"','hue:Number(document.getElementById("hue").value)','hue-rotate',
+    'id="hue"','id="resetColor"','id="centerCrop"','hue:Number(document.getElementById("hue").value)','hue-rotate',
     'id="fadeIn"','id="fadeOut"','setAudioFades(id, fadeIn, fadeOut)','MAX_AUDIO_FADE_SECONDS',
     'const curveStart = now + 0.005','gain.setValueAtTime(points[0].gain, curveStart)','gain.linearRampToValueAtTime(point.gain, time)',
     'if (!preserveCurrentValue) gain.cancelScheduledValues(now)',
@@ -121,7 +121,7 @@ test("Router Preview smoke gates current Image color reset and Video fade/duplic
     'function schedulePreviewAudio(clip, sourceTime)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
-    'duplicate(id)','function startRecorderSegment(recorder)','calculateTimelineExportDurationMs',
+    'duplicate(id)','function startRecorderSegment(recorder)','calculateTimelineExportDurationMs','video-clip-row{display:flex;flex-wrap:wrap',
     'recorder.resume()','video.requestVideoFrameCallback(checkFrame)'
   ]) assert.ok(routerWorkflow.includes(marker),"router Preview smoke must require "+marker);
 });
@@ -134,7 +134,7 @@ test("Browser QA Preview gate follows the full-envelope fade scheduler and dupli
   assert.match(browserWorkflow, /concurrency:\s*group:\s*\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.event\.pull_request\.head\.ref\s*\|\|\s*github\.ref_name\s*\}\}\s*cancel-in-progress:\s*true/,
     "Browser QA must cancel superseded verification runs for the same branch");
   for (const marker of [
-    'id="resetColor"','id="fadeIn"','id="fadeOut"',
+    'id="resetColor"','id="centerCrop"','id="fadeIn"','id="fadeOut"',
     'function primeClipAudio(clip)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
