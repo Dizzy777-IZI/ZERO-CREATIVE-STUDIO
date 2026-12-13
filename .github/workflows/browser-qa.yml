@@ -99,7 +99,7 @@ jobs:
                 grep -Fq 'export class VideoTimeline' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'setVolume(id, volume)' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'duplicate(id)' /tmp/zero-video-timeline-core.mjs &&
-                grep -Fq '.video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto' /tmp/zero-studio.css; then
+                grep -Fq '.video-clip-row{display:flex;flex-wrap:wrap' /tmp/zero-studio.css; then
                 ready=1
                 break
               fi
