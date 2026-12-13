@@ -71,6 +71,7 @@ test("encoded audio bounds reject missing audio streams and unusable timing", ()
 test("Video Studio schedules a complete fade envelope on playback and supports clip duplication", () => {
   assert.ok(editor.includes("function scheduleExportAudioOnPlaying(clip)"));
   assert.ok(editor.includes("return scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })"));
+  assert.ok(editor.includes("if (volume === 0 || exportAudioEnabled) gainNode.gain.setValueAtTime(volume, now)"));
   assert.ok(editor.includes("scheduleExportAudioOnPlaying(activeExportClip)"));
   assert.doesNotMatch(editor,/applyExportAudioAtMediaTime|buildAudioFadeAutomationWindow/);
   assert.ok(editor.includes("function duplicateTimelineClip(clipId)"));
