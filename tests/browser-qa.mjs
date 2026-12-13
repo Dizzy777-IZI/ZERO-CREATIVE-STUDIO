@@ -750,14 +750,14 @@ try {
       };
     }
     if(typeof AudioParam!=="undefined") {
-      for(const method of ["cancelScheduledValues","setValueAtTime","setTargetAtTime","linearRampToValueAtTime"]) {
+      for(const method of ["cancelScheduledValues","setValueAtTime","setTargetAtTime","linearRampToValueAtTime","setValueCurveAtTime"]) {
         const original=AudioParam.prototype[method];
         if(typeof original!=="function")continue;
         AudioParam.prototype[method]=function(...args) {
           const context=audioParamContexts.get(this);
           const preview=document.querySelector("#preview");
           window.__zeroAudioParamTrace.push({
-            method,args:args.map(value=>typeof value==="number"?Number(value.toFixed(5)):String(value)),
+            method,args:args.map(value=>typeof value==="number"?Number(value.toFixed(5)):ArrayBuffer.isView(value)?{length:value.length,first:Number(value[0].toFixed(5)),last:Number(value[value.length-1].toFixed(5))}:String(value)),
             audioCurrentTime:context?Number(context.currentTime.toFixed(5)):null,
             mediaTime:preview&&Number.isFinite(preview.currentTime)?Number(preview.currentTime.toFixed(5)):null,
             performanceTime:Number(performance.now().toFixed(2))
@@ -843,8 +843,7 @@ try {
     videoEvents:window.__zeroVideoEventTrace,
     recorder:window.__zeroRecorderTrace
   }));
-  const fadeInRampScheduled=isolatedSchedulerTrace.audioParams.some(entry=>entry.method==="linearRampToValueAtTime"&&Number(entry.args[0])===1);
-  const fadeOutRampScheduled=isolatedSchedulerTrace.audioParams.some(entry=>entry.method==="linearRampToValueAtTime"&&Number(entry.args[0])===0);
+  const fadeEnvelopeScheduled=isolatedSchedulerTrace.audioParams.some(entry=>entry.method==="setValueCurveAtTime"&&entry.args[0]?.length>=2&&entry.args[0].first===0&&entry.args[0].last===0&&Number(entry.args[1])>0);
   console.log(JSON.stringify({
     check:"video-single-clip-encoded-audio-fades",clipCount:1,
     audioStart:isolatedAudioStart,audioDuration:isolatedAudioDuration,audioEnd:isolatedAudioBounds.end,
@@ -854,9 +853,9 @@ try {
     tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
     fadeInAttenuationDb:Number((isolatedMiddleDb-isolatedHeadDb).toFixed(2)),
     fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
-    fadeInRampScheduled,fadeOutRampScheduled,schedulerTrace:isolatedSchedulerTrace
+    fadeEnvelopeScheduled,schedulerTrace:isolatedSchedulerTrace
   }));
-  assert.ok(fadeInRampScheduled&&fadeOutRampScheduled,"playing must schedule both endpoints of the full AudioParam envelope");
+  assert.ok(fadeEnvelopeScheduled,"playing must schedule one complete AudioParam envelope with zero-gain endpoints");
   assert.ok(isolatedHeadDb<isolatedMiddleDb-6,"encoded fade-in must attenuate by at least 6 dB: "+isolatedHeadDb+" vs "+isolatedMiddleDb);
   assert.ok(isolatedTailDb<isolatedMiddleDb-6,"encoded fade-out must attenuate by at least 6 dB: "+isolatedTailDb+" vs "+isolatedMiddleDb);
 
