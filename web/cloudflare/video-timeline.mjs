@@ -69,12 +69,12 @@ function primeClipAudio(clip) {
   return true;
 }
 
-function scheduleClipAudio(clip, sourceTime = video.currentTime) {
+function scheduleClipAudio(clip, sourceTime = video.currentTime, { preserveCurrentValue = false } = {}) {
   if (!clip || !gainNode || !audioContext || audioContext.state === "closed") return false;
   const { values, durationSeconds, volume } = buildAudioFadeCurve(clip, sourceTime);
   const now = audioContext.currentTime;
   const gain = gainNode.gain;
-  gain.cancelScheduledValues(now);
+  if (!preserveCurrentValue) gain.cancelScheduledValues(now);
   if (durationSeconds <= 0) { gain.setValueAtTime(0, now); return true; }
   if (!(clip.fadeIn > 0) && !(clip.fadeOut > 0)) {
     if (volume === 0) gain.setValueAtTime(0, now);
@@ -89,8 +89,10 @@ function scheduleClipAudio(clip, sourceTime = video.currentTime) {
 
 function scheduleExportAudioOnPlaying(clip) {
   if (!clip || (!(clip.fadeIn > 0) && !(clip.fadeOut > 0))) return false;
-  // Schedule one complete envelope against the running media clock.
-  return scheduleClipAudio(clip, video.currentTime);
+  // primeClipAudio sets an explicit value before playback, ending any earlier
+  // volume target automation. Preserve that point: cancelling it again here
+  // would allow the old target to resume after the fade curve ends.
+  return scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true });
 }
 
 function cancelPendingAudioFrame() {
