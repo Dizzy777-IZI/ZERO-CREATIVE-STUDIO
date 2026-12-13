@@ -83,7 +83,8 @@ function scheduleClipAudio(clip, sourceTime = video.currentTime, { preserveCurre
   }
   // Use one sampled envelope for both edges. This avoids a scheduled ramp
   // being truncated or overwritten at the media/recorder stop boundary.
-  gain.setValueCurveAtTime(values, now, durationSeconds);
+  const curveStart = now + 0.005;
+  gain.setValueCurveAtTime(values, curveStart, durationSeconds);
   return true;
 }
 
