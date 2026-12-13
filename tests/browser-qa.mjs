@@ -1014,13 +1014,16 @@ try {
   assert.equal(await isolatedFadePage.locator("#preview").evaluate(preview=>preview.currentSrc),sourceUrlBeforeDuplicate);
   await isolatedRows.nth(0).getByRole("button",{name:/Hapus/}).click();
   assert.equal(await isolatedFadePage.locator("#clipList li").count(),1);
-  const retainedSource=await isolatedFadePage.evaluate(url=>({
-    preview:document.querySelector("#preview"),
-    revoked:window.__zeroRevokedObjectUrls.includes(url)
-  }),sourceUrlBeforeDuplicate);
-  assert.equal(retainedSource.preview.currentSrc,sourceUrlBeforeDuplicate);
+  const retainedSource=await isolatedFadePage.evaluate(url=>{
+    const preview=document.querySelector("#preview");
+    return {
+      source:preview?.currentSrc||"",duration:preview?.duration,readyState:preview?.readyState,
+      revoked:window.__zeroRevokedObjectUrls.includes(url)
+    };
+  },sourceUrlBeforeDuplicate);
+  assert.equal(retainedSource.source,sourceUrlBeforeDuplicate);
   assert.equal(retainedSource.revoked,false,"shared Blob URL must not be revoked while a duplicate still references it");
-  assert.ok(Number.isFinite(retainedSource.preview.duration)&&retainedSource.preview.readyState>=1,"shared Blob URL remains valid while duplicate references it");
+  assert.ok(Number.isFinite(retainedSource.duration)&&retainedSource.readyState>=1,"shared Blob URL remains valid while duplicate references it");
   await isolatedRows.nth(0).getByRole("button",{name:/Hapus/}).click();
   assert.equal(await isolatedFadePage.locator("#clipList li").count(),0);
   await isolatedFadePage.waitForFunction(()=>{
