@@ -117,7 +117,7 @@ test("Router Preview smoke gates current Image color reset and Video fade/duplic
     'id="fadeIn"','id="fadeOut"','setAudioFades(id, fadeIn, fadeOut)','MAX_AUDIO_FADE_SECONDS',
     'const curveStart = now + 0.005','gain.setValueCurveAtTime(values, curveStart, durationSeconds)',
     'if (!preserveCurrentValue) gain.cancelScheduledValues(now)',
-    'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })',
+    'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })','if (volume === 0 || exportAudioEnabled) gainNode.gain.setValueAtTime(volume, now)',
     'function schedulePreviewAudio(clip, sourceTime)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
@@ -141,7 +141,7 @@ test("Browser QA Preview gate follows the full-envelope fade scheduler and dupli
     'video.requestVideoFrameCallback','metadata?.mediaTime','activeRecorder.start(250)',
     'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)','const curveStart = now + 0.005','gain.setValueCurveAtTime(values, curveStart, durationSeconds)',
     'if (!preserveCurrentValue) gain.cancelScheduledValues(now)',
-    'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })',
+    'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })','if (volume === 0 || exportAudioEnabled) gainNode.gain.setValueAtTime(volume, now)',
     'video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto'
   ]) assert.ok(browserWorkflow.includes(marker),"Browser QA Preview gate must require "+marker);
 });
