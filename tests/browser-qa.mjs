@@ -739,6 +739,8 @@ try {
     window.__zeroAudioParamTrace=[];
     window.__zeroVideoEventTrace=[];
     window.__zeroRecorderTrace=[];
+    window.__zeroGainNodes=[];
+    window.__zeroGainSamples=[];
     const audioParamContexts=new WeakMap();
     const AudioContextClass=window.AudioContext||window.webkitAudioContext;
     if(AudioContextClass?.prototype&&typeof AudioContextClass.prototype.createGain==="function") {
@@ -746,6 +748,7 @@ try {
       AudioContextClass.prototype.createGain=function(...args) {
         const node=createGain.apply(this,args);
         audioParamContexts.set(node.gain,this);
+        window.__zeroGainNodes.push({gain:node.gain,context:this});
         return node;
       };
     }
@@ -785,6 +788,21 @@ try {
           performanceTime:Number(performance.now().toFixed(2))
         }));
       }
+      const sampleGain = () => {
+        if (preview.paused) return;
+        for (const {gain,context} of window.__zeroGainNodes) {
+          const value = Number(gain.value);
+          window.__zeroGainSamples.push({
+            mediaTime:Number(preview.currentTime.toFixed(5)),
+            audioTime:Number(context.currentTime.toFixed(5)),
+            gain:Number.isFinite(value)?Number(value.toFixed(5)):null,
+            state:context.state
+          });
+        }
+        if (window.__zeroGainSamples.length > 1000) window.__zeroGainSamples.splice(0,window.__zeroGainSamples.length-1000);
+        requestAnimationFrame(sampleGain);
+      };
+      preview.addEventListener("playing",()=>requestAnimationFrame(sampleGain));
     },{once:true});
   });
   watch(isolatedFadePage, "desktop-video-single-clip-fade-out");
@@ -841,17 +859,24 @@ try {
   const isolatedSchedulerTrace=await isolatedFadePage.evaluate(()=>({
     audioParams:window.__zeroAudioParamTrace.slice(-40),
     videoEvents:window.__zeroVideoEventTrace,
-    recorder:window.__zeroRecorderTrace
+    recorder:window.__zeroRecorderTrace,
+    gainSamples:window.__zeroGainSamples.slice(-100)
   }));
-  const envelopeIndex=isolatedSchedulerTrace.audioParams.findIndex(entry=>entry.method==="setValueCurveAtTime");
   const primeValueIndex=isolatedSchedulerTrace.audioParams.findIndex(entry=>entry.method==="setValueAtTime"&&Number(entry.args[0])===0);
   const primeValueEntry=primeValueIndex>=0?isolatedSchedulerTrace.audioParams[primeValueIndex]:null;
-  const envelopeEntry=envelopeIndex>=0?isolatedSchedulerTrace.audioParams[envelopeIndex]:null;
-  const noTargetAutomationBeforeEnvelope=!isolatedSchedulerTrace.audioParams.slice(0,envelopeIndex).some(entry=>entry.method==="setTargetAtTime");
-  const primedValuePreserved=Boolean(primeValueEntry&&envelopeEntry&&envelopeIndex>primeValueIndex&&
-    Number(envelopeEntry.args[1])>Number(primeValueEntry.args[1])&&noTargetAutomationBeforeEnvelope&&
-    !isolatedSchedulerTrace.audioParams.slice(primeValueIndex+1,envelopeIndex).some(entry=>entry.method==="cancelScheduledValues"));
-  const fadeEnvelopeScheduled=primedValuePreserved&&isolatedSchedulerTrace.audioParams.some(entry=>entry.method==="setValueCurveAtTime"&&entry.args[0]?.length>=2&&entry.args[0].first===0&&entry.args[0].last===0&&Number(entry.args[1])>0);
+  const envelopeStartIndex=isolatedSchedulerTrace.audioParams.findIndex((entry,index)=>index>primeValueIndex&&
+    entry.method==="setValueAtTime"&&Number(entry.args[0])===0&&Number(entry.args[1])>Number(primeValueEntry?.args[1]));
+  const envelopeStartEntry=envelopeStartIndex>=0?isolatedSchedulerTrace.audioParams[envelopeStartIndex]:null;
+  const noTargetAutomationBeforeEnvelope=envelopeStartIndex>=0&&
+    !isolatedSchedulerTrace.audioParams.slice(0,envelopeStartIndex).some(entry=>entry.method==="setTargetAtTime");
+  const primedValuePreserved=Boolean(primeValueEntry&&envelopeStartEntry&&envelopeStartIndex>primeValueIndex&&
+    noTargetAutomationBeforeEnvelope&&
+    !isolatedSchedulerTrace.audioParams.slice(primeValueIndex+1,envelopeStartIndex).some(entry=>entry.method==="cancelScheduledValues"));
+  const rampEvents=isolatedSchedulerTrace.audioParams.filter(entry=>entry.method==="linearRampToValueAtTime");
+  const fadeEnvelopeScheduled=primedValuePreserved&&rampEvents.some(entry=>Number(entry.args[0])>0)&&
+    rampEvents.some(entry=>Number(entry.args[0])===0&&Number(entry.args[1])>Number(envelopeStartEntry.args[1]));
+  const finalGainSample=isolatedSchedulerTrace.gainSamples.filter(sample=>sample.mediaTime>=0.53).at(-1)||null;
+  const gainReachedSilence=Boolean(finalGainSample&&Number.isFinite(finalGainSample.gain)&&finalGainSample.gain<=0.1);
   console.log(JSON.stringify({
     check:"video-single-clip-encoded-audio-fades",clipCount:1,
     audioStart:isolatedAudioStart,audioDuration:isolatedAudioDuration,audioEnd:isolatedAudioBounds.end,
@@ -861,9 +886,11 @@ try {
     tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
     fadeInAttenuationDb:Number((isolatedMiddleDb-isolatedHeadDb).toFixed(2)),
     fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
-    fadeEnvelopeScheduled,primedValuePreserved,noTargetAutomationBeforeEnvelope,schedulerTrace:isolatedSchedulerTrace
+    fadeEnvelopeScheduled,primedValuePreserved,noTargetAutomationBeforeEnvelope,gainReachedSilence,finalGainSample,
+    schedulerTrace:isolatedSchedulerTrace
   }));
-  assert.ok(fadeEnvelopeScheduled,"playing must schedule one complete AudioParam envelope with zero-gain endpoints");
+  assert.ok(fadeEnvelopeScheduled,"playing must schedule explicit linear ramps through the fade-out endpoint");
+  assert.ok(gainReachedSilence,"the live GainNode must reach near-silence before the trimmed clip ends: "+JSON.stringify(finalGainSample));
   assert.ok(isolatedHeadDb<isolatedMiddleDb-6,"encoded fade-in must attenuate by at least 6 dB: "+isolatedHeadDb+" vs "+isolatedMiddleDb);
   assert.ok(isolatedTailDb<isolatedMiddleDb-6,"encoded fade-out must attenuate by at least 6 dB: "+isolatedTailDb+" vs "+isolatedMiddleDb);
 
