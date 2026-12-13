@@ -452,6 +452,9 @@ test("preview fades use presented frames and export schedules a complete envelop
   assert.match(browserQa, /__zeroDestinationSamples/);
   assert.match(browserQa, /destinationFadeOutAttenuationDb/);
   assert.match(browserQa, /recorderStartedBeforePlaying/);
+  assert.match(browserQa, /atrim=start=/);
+  assert.match(browserQa, /"-map", "0:a:0"/);
+  assert.match(browserQa, /meanVolumeDbSeek/);
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
   const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
   assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);

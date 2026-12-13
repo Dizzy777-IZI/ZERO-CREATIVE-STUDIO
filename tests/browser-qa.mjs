@@ -118,15 +118,27 @@ async function makeSolidPng(page, width, height) {
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
 }
 
+function parseMeanVolumeDb(result, label) {
+  assert.equal(result.status, 0, result.stderr || `FFmpeg ${label} volume analysis failed`);
+  const match = result.stderr.match(/mean_volume:\s*(-?inf|[-\d.]+) dB/i);
+  assert.ok(match, `FFmpeg must report mean audio volume for ${label}: ` + result.stderr);
+  return match[1].toLowerCase() === "-inf" ? -Infinity : Number(match[1]);
+}
+
 function meanVolumeDb(ffmpegPath, mediaPath, startSeconds, durationSeconds) {
+  const filter = `atrim=start=${Number(startSeconds).toFixed(6)}:duration=${Number(durationSeconds).toFixed(6)},asetpts=PTS-STARTPTS,volumedetect`;
+  const result = spawnSync(ffmpegPath, [
+    "-hide_banner", "-nostats", "-i", mediaPath, "-map", "0:a:0", "-af", filter, "-f", "null", "-"
+  ], { encoding: "utf8" });
+  return parseMeanVolumeDb(result, "timestamp-trimmed");
+}
+
+function meanVolumeDbSeek(ffmpegPath, mediaPath, startSeconds, durationSeconds) {
   const result = spawnSync(ffmpegPath, [
     "-hide_banner", "-nostats", "-i", mediaPath, "-ss", String(startSeconds), "-t", String(durationSeconds),
-    "-vn", "-af", "volumedetect", "-f", "null", "-"
+    "-map", "0:a:0", "-vn", "-af", "volumedetect", "-f", "null", "-"
   ], { encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr || "FFmpeg volume analysis failed");
-  const match = result.stderr.match(/mean_volume:\s*(-?inf|[-\d.]+) dB/i);
-  assert.ok(match, "FFmpeg must report mean audio volume: " + result.stderr);
-  return match[1].toLowerCase() === "-inf" ? -Infinity : Number(match[1]);
+  return parseMeanVolumeDb(result, "seek-based");
 }
 
 async function makeWebm(page) {
@@ -893,7 +905,7 @@ try {
   const isolatedFfprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
   const isolatedMediaInfo = JSON.parse(execFileSync(isolatedFfprobePath, [
     "-v", "error", "-show_packets", "-select_streams", "a:0",
-    "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration:packet=pts_time,dts_time,duration_time",
+    "-show_entries", "format=start_time,duration:stream=index,codec_type,codec_name,start_time,duration:packet=pts_time,dts_time,duration_time",
     "-of", "json", isolatedFadePath
   ], { encoding: "utf8" }));
   const isolatedAudioBounds = getEncodedAudioBounds(isolatedMediaInfo);
@@ -911,6 +923,9 @@ try {
   const isolatedHeadDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedHeadStart,0.04);
   const isolatedMiddleDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedMiddleStart,0.06);
   const isolatedTailDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedTailStart,0.035);
+  const seekHeadDb=meanVolumeDbSeek(ffmpegPath,isolatedFadePath,isolatedHeadStart,0.04);
+  const seekMiddleDb=meanVolumeDbSeek(ffmpegPath,isolatedFadePath,isolatedMiddleStart,0.06);
+  const seekTailDb=meanVolumeDbSeek(ffmpegPath,isolatedFadePath,isolatedTailStart,0.035);
   const isolatedSchedulerTrace=await isolatedFadePage.evaluate(()=>({
     audioParams:window.__zeroAudioParamTrace.slice(-40),
     videoEvents:window.__zeroVideoEventTrace,
@@ -967,6 +982,7 @@ try {
     headWindow:{start:isolatedHeadStart,duration:0.04,meanDb:isolatedHeadDb},
     middleWindow:{start:isolatedMiddleStart,duration:0.06,meanDb:isolatedMiddleDb},
     tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
+    seekBasedWindows:{headDb:seekHeadDb,middleDb:seekMiddleDb,tailDb:seekTailDb},
     fadeInAttenuationDb:Number((isolatedMiddleDb-isolatedHeadDb).toFixed(2)),
     fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
     fadeEnvelopeScheduled,primedValuePreserved,noTargetAutomationBeforeEnvelope,liveFadeInAttenuationDb,liveFadeOutAttenuationDb,
