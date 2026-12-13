@@ -78,6 +78,6 @@ test("video metadata probing validates a same-origin Blob URL before assigning i
   const assignment = probe.indexOf("video.src = url");
   assert.ok(validation >= 0 && assignment > validation,
     "the only media src assignment must follow local Blob URL and origin validation");
-  assert.doesNotMatch(probe, /(?:innerHTML|outerHTML|insertAdjacentHTML)\\s*=/,
+  assert.doesNotMatch(probe, /(?:innerHTML|outerHTML|insertAdjacentHTML)\s*=/,
     "video metadata probing must never reinterpret user-provided text as HTML");
 });
