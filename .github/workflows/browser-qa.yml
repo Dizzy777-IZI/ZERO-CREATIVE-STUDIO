@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   chromium-browser-qa:
@@ -76,8 +76,7 @@ jobs:
                 grep -Fq 'gainNode.gain.setValueAtTime(0, now)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function primeClipAudio(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'gain.setValueAtTime(points[0].gain, now)' /tmp/zero-video-timeline.mjs &&
-                grep -Fq 'gain.linearRampToValueAtTime(point.gain, at)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'gain.setValueCurveAtTime(values, now, durationSeconds)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function scheduleExportAudioOnPlaying(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'scheduleExportAudioOnPlaying(activeExportClip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function duplicateTimelineClip(clipId)' /tmp/zero-video-timeline.mjs &&
