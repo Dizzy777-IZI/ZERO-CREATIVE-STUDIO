@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs"
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeCurve, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs"
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -71,7 +71,7 @@ function primeClipAudio(clip) {
 
 function scheduleClipAudio(clip, sourceTime = video.currentTime) {
   if (!clip || !gainNode || !audioContext || audioContext.state === "closed") return false;
-  const { points, durationSeconds, volume } = buildAudioFadeAutomation(clip, sourceTime);
+  const { values, durationSeconds, volume } = buildAudioFadeCurve(clip, sourceTime);
   const now = audioContext.currentTime;
   const gain = gainNode.gain;
   gain.cancelScheduledValues(now);
@@ -81,11 +81,9 @@ function scheduleClipAudio(clip, sourceTime = video.currentTime) {
     else gain.setTargetAtTime(volume, now, 0.02);
     return true;
   }
-  gain.setValueAtTime(points[0].gain, now);
-  for (const point of points.slice(1)) {
-    const at = now + point.timeSeconds;
-    if (point.timeSeconds > 0) gain.linearRampToValueAtTime(point.gain, at);
-  }
+  // Use one sampled envelope for both edges. This avoids a scheduled ramp
+  // being truncated or overwritten at the media/recorder stop boundary.
+  gain.setValueCurveAtTime(values, now, durationSeconds);
   return true;
 }
 
