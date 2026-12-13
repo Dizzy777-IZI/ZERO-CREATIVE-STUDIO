@@ -496,6 +496,15 @@ test("WebM duration metadata includes speed-adjusted clip time and one bounded a
     "recorder startup and resume latency must not inflate the edited timeline duration");
 });
 
+test("Browser QA validates WebM packet-tail duration after recorder timing is initialized", () => {
+  const recorderTiming = browserQa.indexOf("const recorderActiveDurationSeconds = recorderPrefixSeconds + fadeClipDuration;");
+  const durationAssertion = browserQa.indexOf("assert.ok(Math.abs(recorderActiveDurationSeconds - expectedTimelineDurationSeconds)");
+  assert.ok(recorderTiming >= 0 && durationAssertion > recorderTiming,
+    "the active recorder duration must be initialized before its timeline assertion");
+  assert.ok(browserQa.includes("getEncodedAudioBounds(audioPacketInfo)"));
+  assert.ok(browserQa.includes("formatDurationSeconds + 0.02 >= encodedAudioBounds.end"));
+});
+
 test("removing the final clip clears the preview and revokes its shared Blob URL", () => {
   assert.match(editor, /else \{ video\.pause\(\); video\.removeAttribute\("src"\); video\.load\(\); \}/);
   assert.match(browserQa, /__zeroRevokedObjectUrls/);
