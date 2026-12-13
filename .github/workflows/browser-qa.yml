@@ -75,6 +75,8 @@ jobs:
                 grep -Fq 'function primeClipAudio(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gain.setValueCurveAtTime(values, now, durationSeconds)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'if (!preserveCurrentValue) gain.cancelScheduledValues(now)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function scheduleExportAudioOnPlaying(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'scheduleExportAudioOnPlaying(activeExportClip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function duplicateTimelineClip(clipId)' /tmp/zero-video-timeline.mjs &&
