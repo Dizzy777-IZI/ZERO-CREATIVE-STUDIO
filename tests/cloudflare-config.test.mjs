@@ -121,8 +121,8 @@ test("Router Preview smoke gates current Image color reset and Video fade/duplic
     'function schedulePreviewAudio(clip, sourceTime)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
-    'duplicate(id)','activeRecorder.start(250)','activeRecorderDurationMs',
-    'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)'
+    'duplicate(id)','function startRecorderSegment(recorder)','activeRecorderDurationMs',
+    'recorder.resume()','video.requestVideoFrameCallback(checkFrame)'
   ]) assert.ok(routerWorkflow.includes(marker),"router Preview smoke must require "+marker);
 });
 
@@ -138,8 +138,8 @@ test("Browser QA Preview gate follows the full-envelope fade scheduler and dupli
     'function primeClipAudio(clip)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
-    'video.requestVideoFrameCallback','metadata?.mediaTime','activeRecorder.start(250)',
-    'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)','const curveStart = now + 0.005','gain.setValueAtTime(points[0].gain, curveStart)','gain.linearRampToValueAtTime(point.gain, time)',
+    'video.requestVideoFrameCallback','metadata?.mediaTime','function startRecorderSegment(recorder)',
+    'recorder.resume()','video.requestVideoFrameCallback(checkFrame)','const curveStart = now + 0.005','gain.setValueAtTime(points[0].gain, curveStart)','gain.linearRampToValueAtTime(point.gain, time)',
     'if (!preserveCurrentValue) gain.cancelScheduledValues(now)',
     'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })','if (volume === 0 || exportAudioEnabled) gainNode.gain.setValueAtTime(volume, now)',
     'video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto'
