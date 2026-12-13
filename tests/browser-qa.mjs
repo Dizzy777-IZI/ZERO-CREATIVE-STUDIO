@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
+import { calculateTimelineExportDurationMs } from "../web/cloudflare/video-timeline-core.mjs";
 
 const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
 const failures = [];
@@ -930,7 +931,7 @@ try {
   ], { encoding: "utf8" }));
   const isolatedAudioBounds = getEncodedAudioBounds(isolatedMediaInfo);
   const isolatedFormatDuration = Number(isolatedMediaInfo.format?.duration || 0);
-  assert.ok(isolatedFormatDuration + 0.05 >= isolatedAudioBounds.end,
+  assert.ok(isolatedFormatDuration + 0.02 >= isolatedAudioBounds.end,
     "WebM container duration must cover the encoded audio packet tail: " +
     JSON.stringify({ formatDuration: isolatedFormatDuration, audioBounds: isolatedAudioBounds }));
   const isolatedAudioStart = isolatedAudioBounds.start;
@@ -1527,7 +1528,8 @@ try {
     presentedFrames: (window.__zeroPresentedFrameTrace || []).slice(-100),
     mediaEvents: (window.__zeroVideoEventTrace || []).slice(-80),
     recorderEvents: (window.__zeroRecorderTrace || []).slice(-40),
-    audioContextTransitions: (window.__zeroAudioContextTrace || []).slice(-20)
+    audioContextTransitions: (window.__zeroAudioContextTrace || []).slice(-20),
+    audioBaseLatency: Number(window.__zeroAudioContexts?.[0]?.baseLatency || 0)
   }));
   console.log(JSON.stringify({ check: "video-audio-scheduler-trace", ...schedulerTrace }));
   const recorderTransitions = schedulerTrace.recorderEvents.map(event => event.method);
@@ -1557,7 +1559,7 @@ try {
       "AudioContext must resume before MediaRecorder resumes on the next playing event");
   }
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
-  const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration,time_base", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
+  const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_packets", "-select_streams", "a:0", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration,time_base:packet=pts_time,dts_time,duration_time", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
   console.log(JSON.stringify({
     check: "video-export-audio-video-track-timing",
     format: audioVideoTiming.format,
@@ -1582,6 +1584,22 @@ try {
   const audioClipTimings = await Promise.all([0, 1, 2].map(async index =>
     parseTimelineClipTiming(await audioRows.nth(index).locator(".video-clip-select").textContent())
   ));
+  const expectedExportDurationMs = calculateTimelineExportDurationMs(
+    audioClipTimings.map(item => ({ start: 0, end: item.duration, playbackRate: item.playbackRate })),
+    { includeAudio: true, audioBaseLatency: schedulerTrace.audioBaseLatency }
+  );
+  const encodedAudioBounds = getEncodedAudioBounds(audioVideoTiming);
+  const expectedTimelineDurationSeconds = audioClipTimings.reduce((sum, item) => sum + item.outputDuration, 0);
+  assert.ok(Math.abs(recorderActiveDurationSeconds - expectedTimelineDurationSeconds) < 0.08,
+    "active recorder time must follow the speed-adjusted timeline, excluding paused transitions: " +
+    JSON.stringify({ recorderActiveDurationSeconds, expectedTimelineDurationSeconds }));
+  assert.ok(Number.isFinite(formatDurationSeconds) &&
+    Math.abs(formatDurationSeconds - expectedExportDurationMs / 1000) < 0.025,
+    "WebM Duration metadata must include the edited timeline and one bounded audio encoder tail: " +
+    JSON.stringify({ formatDurationSeconds, expectedExportDurationMs, audioBaseLatency: schedulerTrace.audioBaseLatency }));
+  assert.ok(formatDurationSeconds + 0.02 >= encodedAudioBounds.end,
+    "WebM container duration must cover the encoded audio packet tail: " +
+    JSON.stringify({ formatDurationSeconds, encodedAudioBounds }));
   const theoreticalFadeClipStart = audioClipTimings.slice(0, 2).reduce((sum, item) => sum + item.outputDuration, 0);
   const fadeClipTiming = audioClipTimings[2];
   const [recorderStartEvent, firstPauseEvent, firstResumeEvent, secondPauseEvent, secondResumeEvent, recorderStopEvent] = schedulerTrace.recorderEvents;
@@ -1596,9 +1614,6 @@ try {
   const audioTrackOffsetSeconds = audioStreamStartTime - videoStreamStartTime;
   const fadeClipStart = recorderPrefixSeconds + audioTrackOffsetSeconds;
   const formatDurationSeconds = Number(audioVideoTiming.format?.duration);
-  assert.ok(Number.isFinite(formatDurationSeconds) && Math.abs(formatDurationSeconds - recorderActiveDurationSeconds) < 0.08,
-    "WebM Duration metadata must match active recorder time, excluding paused transitions: " +
-    JSON.stringify({ formatDurationSeconds, recorderActiveDurationSeconds }));
   const fadeInSeconds = Number(await videoPage.locator("#fadeIn").inputValue());
   const fadeOutSeconds = Number(await videoPage.locator("#fadeOut").inputValue());
   const fadePlateauSeconds = fadeClipTiming.duration - fadeInSeconds - fadeOutSeconds;
