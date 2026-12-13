@@ -77,6 +77,9 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
   const videoModule=readFileSync(new URL("../web/cloudflare/video-timeline.mjs",import.meta.url),"utf8");
   for(const marker of [
     "function nextTimelineClip","function primeClipAudio(clip)",
+    "function scheduleClipAudio(clip, sourceTime = video.currentTime, { preserveCurrentValue = false } = {})",
+    "if (!preserveCurrentValue) gain.cancelScheduledValues(now)",
+    "scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })",
     "const { values, durationSeconds, volume } = buildAudioFadeCurve(clip, sourceTime)",
     "gain.setValueCurveAtTime(values, now, durationSeconds)",
     "function schedulePreviewAudio(clip, sourceTime)","function scheduleAudioOnPresentedFrame(clip)",
@@ -112,6 +115,8 @@ test("Router Preview smoke gates current Image color reset and Video fade/duplic
     'id="hue"','id="resetColor"','hue:Number(document.getElementById("hue").value)','hue-rotate',
     'id="fadeIn"','id="fadeOut"','setAudioFades(id, fadeIn, fadeOut)','MAX_AUDIO_FADE_SECONDS',
     'gain.setValueCurveAtTime(values, now, durationSeconds)',
+    'if (!preserveCurrentValue) gain.cancelScheduledValues(now)',
+    'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })',
     'function schedulePreviewAudio(clip, sourceTime)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
@@ -134,6 +139,8 @@ test("Browser QA Preview gate follows the full-envelope fade scheduler and dupli
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
     'video.requestVideoFrameCallback','metadata?.mediaTime','activeRecorder.start(250)',
     'activeRecorder.resume()','video.requestVideoFrameCallback(checkFrame)','gain.setValueCurveAtTime(values, now, durationSeconds)',
+    'if (!preserveCurrentValue) gain.cancelScheduledValues(now)',
+    'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })',
     'video-clip-row{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px auto auto'
   ]) assert.ok(browserWorkflow.includes(marker),"Browser QA Preview gate must require "+marker);
 });
