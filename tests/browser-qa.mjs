@@ -847,8 +847,9 @@ try {
   const primeValueIndex=isolatedSchedulerTrace.audioParams.findIndex(entry=>entry.method==="setValueAtTime"&&Number(entry.args[0])===0);
   const primeValueEntry=primeValueIndex>=0?isolatedSchedulerTrace.audioParams[primeValueIndex]:null;
   const envelopeEntry=envelopeIndex>=0?isolatedSchedulerTrace.audioParams[envelopeIndex]:null;
+  const noTargetAutomationBeforeEnvelope=!isolatedSchedulerTrace.audioParams.slice(0,envelopeIndex).some(entry=>entry.method==="setTargetAtTime");
   const primedValuePreserved=Boolean(primeValueEntry&&envelopeEntry&&envelopeIndex>primeValueIndex&&
-    Number(envelopeEntry.args[1])>Number(primeValueEntry.args[1])&&
+    Number(envelopeEntry.args[1])>Number(primeValueEntry.args[1])&&noTargetAutomationBeforeEnvelope&&
     !isolatedSchedulerTrace.audioParams.slice(primeValueIndex+1,envelopeIndex).some(entry=>entry.method==="cancelScheduledValues"));
   const fadeEnvelopeScheduled=primedValuePreserved&&isolatedSchedulerTrace.audioParams.some(entry=>entry.method==="setValueCurveAtTime"&&entry.args[0]?.length>=2&&entry.args[0].first===0&&entry.args[0].last===0&&Number(entry.args[1])>0);
   console.log(JSON.stringify({
@@ -860,7 +861,7 @@ try {
     tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
     fadeInAttenuationDb:Number((isolatedMiddleDb-isolatedHeadDb).toFixed(2)),
     fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
-    fadeEnvelopeScheduled,primedValuePreserved,schedulerTrace:isolatedSchedulerTrace
+    fadeEnvelopeScheduled,primedValuePreserved,noTargetAutomationBeforeEnvelope,schedulerTrace:isolatedSchedulerTrace
   }));
   assert.ok(fadeEnvelopeScheduled,"playing must schedule one complete AudioParam envelope with zero-gain endpoints");
   assert.ok(isolatedHeadDb<isolatedMiddleDb-6,"encoded fade-in must attenuate by at least 6 dB: "+isolatedHeadDb+" vs "+isolatedMiddleDb);
