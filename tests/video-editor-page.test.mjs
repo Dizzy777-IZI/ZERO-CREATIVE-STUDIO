@@ -473,6 +473,10 @@ test("video export starts or resumes MediaRecorder before each clip begins playb
   assert.match(editor, /function startRecorderSegment\(recorder\)/);
   assert.match(editor, /state === "inactive" \? "start" : state === "paused" \? "resume" : null/);
   assert.match(editor, /recorder\.addEventListener\(eventName, onReady, \{ once: true \}\)/);
+  const captureClockStart = editor.indexOf("activeRecorderSegmentStartedAt = performance.now();");
+  const recorderStartCall = editor.indexOf("if (state === \"inactive\") recorder.start(250);");
+  assert.ok(captureClockStart >= 0 && recorderStartCall > captureClockStart,
+    "the active-duration clock must include MediaRecorder start-event latency");
   const segmentStart = editor.indexOf("await Promise.race([startRecorderSegment(recorder), recorderFailure])");
   const playbackStart = editor.indexOf("await Promise.race([video.play(), recorderFailure])");
   assert.ok(segmentStart >= 0 && playbackStart > segmentStart,

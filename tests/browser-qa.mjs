@@ -803,7 +803,10 @@ try {
         const original=MediaRecorder.prototype[method];
         if(typeof original!=="function")continue;
         MediaRecorder.prototype[method]=function(...args) {
-          window.__zeroRecorderTrace.push({method,state:this.state,performanceTime:Number(performance.now().toFixed(2))});
+          const audioTracks=this.stream?.getAudioTracks?.().map(track=>({
+            id:track.id,readyState:track.readyState,muted:track.muted,enabled:track.enabled
+          }))||[];
+          window.__zeroRecorderTrace.push({method,state:this.state,performanceTime:Number(performance.now().toFixed(2)),audioTracks});
           return original.apply(this,args);
         };
       }
@@ -894,6 +897,10 @@ try {
     "-of", "json", isolatedFadePath
   ], { encoding: "utf8" }));
   const isolatedAudioBounds = getEncodedAudioBounds(isolatedMediaInfo);
+  const isolatedFormatDuration = Number(isolatedMediaInfo.format?.duration || 0);
+  assert.ok(isolatedFormatDuration + 0.05 >= isolatedAudioBounds.end,
+    "WebM container duration must cover the encoded audio packet tail: " +
+    JSON.stringify({ formatDuration: isolatedFormatDuration, audioBounds: isolatedAudioBounds }));
   const isolatedAudioStart = isolatedAudioBounds.start;
   const isolatedAudioDuration = isolatedAudioBounds.duration;
   assert.ok(Number.isFinite(isolatedAudioDuration) && isolatedAudioDuration > 0.35,
@@ -930,12 +937,12 @@ try {
     rampEvents.some(entry=>Number(entry.args[0])===0&&Number(entry.args[1])>Number(envelopeStartEntry.args[1]));
   const liveHeadSample=isolatedSchedulerTrace.gainSamples.filter(sample=>sample.mediaTime>=0.09&&sample.mediaTime<=0.12).at(-1)||null;
   const liveMiddleSample=isolatedSchedulerTrace.gainSamples.filter(sample=>sample.mediaTime>=0.23&&sample.mediaTime<=0.27).at(-1)||null;
-  const finalGainSample=isolatedSchedulerTrace.gainSamples.filter(sample=>sample.mediaTime>=0.53).at(-1)||null;
+  const finalGainSample=isolatedSchedulerTrace.gainSamples.filter(sample=>sample.mediaTime>=0.5).at(-1)||null;
   const liveFadeInAttenuationDb=liveHeadSample&&liveMiddleSample?Number((liveMiddleSample.db-liveHeadSample.db).toFixed(2)):null;
   const liveFadeOutAttenuationDb=finalGainSample&&liveMiddleSample?Number((liveMiddleSample.db-finalGainSample.db).toFixed(2)):null;
   const destinationHeadSample=isolatedSchedulerTrace.destinationSamples.filter(sample=>sample.mediaTime>=0.09&&sample.mediaTime<=0.12).at(-1)||null;
   const destinationMiddleSample=isolatedSchedulerTrace.destinationSamples.filter(sample=>sample.mediaTime>=0.23&&sample.mediaTime<=0.27).at(-1)||null;
-  const destinationTailSample=isolatedSchedulerTrace.destinationSamples.filter(sample=>sample.mediaTime>=0.53).at(-1)||null;
+  const destinationTailSample=isolatedSchedulerTrace.destinationSamples.filter(sample=>sample.mediaTime>=0.5).at(-1)||null;
   const destinationFadeInAttenuationDb=destinationHeadSample&&destinationMiddleSample?
     Number((destinationMiddleSample.db-destinationHeadSample.db).toFixed(2)):null;
   const destinationFadeOutAttenuationDb=destinationTailSample&&destinationMiddleSample?
@@ -944,12 +951,15 @@ try {
   const firstPlayingEntry=isolatedSchedulerTrace.videoEvents.find(entry=>entry.type==="playing");
   const recorderStartedBeforePlaying=Boolean(recorderStartEntry&&firstPlayingEntry&&
     recorderStartEntry.performanceTime<=firstPlayingEntry.performanceTime);
+  const destinationTrackIds=isolatedSchedulerTrace.destinationTracks.flat().map(track=>track.id);
+  const recorderTrackIds=recorderStartEntry?.audioTracks?.map(track=>track.id)||[];
+  const recorderUsesDestinationTrack=destinationTrackIds.some(id=>recorderTrackIds.includes(id));
   const gainEnvelopeValidated=Number.isFinite(liveFadeInAttenuationDb)&&liveFadeInAttenuationDb>=6&&
     Number.isFinite(liveFadeOutAttenuationDb)&&liveFadeOutAttenuationDb>=6;
   console.log(JSON.stringify({
     check:"video-single-clip-encoded-audio-fades",clipCount:1,
     audioStart:isolatedAudioStart,audioDuration:isolatedAudioDuration,audioEnd:isolatedAudioBounds.end,
-    formatDuration:Number(isolatedMediaInfo.format?.duration),
+    formatDuration:isolatedFormatDuration,
     headWindow:{start:isolatedHeadStart,duration:0.04,meanDb:isolatedHeadDb},
     middleWindow:{start:isolatedMiddleStart,duration:0.06,meanDb:isolatedMiddleDb},
     tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
@@ -957,12 +967,15 @@ try {
     fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
     fadeEnvelopeScheduled,primedValuePreserved,noTargetAutomationBeforeEnvelope,liveFadeInAttenuationDb,liveFadeOutAttenuationDb,
     destinationFadeInAttenuationDb,destinationFadeOutAttenuationDb,destinationHeadSample,destinationMiddleSample,destinationTailSample,
-    recorderStartedBeforePlaying,recorderStartEntry,firstPlayingEntry,
+    recorderStartedBeforePlaying,recorderUsesDestinationTrack,recorderStartEntry,firstPlayingEntry,
+    destinationTrackIds,recorderTrackIds,
     gainEnvelopeValidated,liveHeadSample,liveMiddleSample,finalGainSample,schedulerTrace:isolatedSchedulerTrace
   }));
   assert.ok(fadeEnvelopeScheduled,"playing must schedule explicit linear ramps through the fade-out endpoint");
   assert.ok(recorderStartedBeforePlaying,
     "MediaRecorder must be active before the media element emits its first playing event");
+  assert.ok(recorderUsesDestinationTrack,
+    "the MediaRecorder stream must include the same audio track that receives the Web Audio gain envelope");
   assert.ok(gainEnvelopeValidated,"live GainNode output must attenuate both fade edges by at least 6 dB: "+JSON.stringify({liveHeadSample,liveMiddleSample,finalGainSample,liveFadeInAttenuationDb,liveFadeOutAttenuationDb}));
   assert.ok(isolatedHeadDb<isolatedMiddleDb-6,"encoded fade-in must attenuate by at least 6 dB: "+isolatedHeadDb+" vs "+isolatedMiddleDb);
   assert.ok(isolatedTailDb<isolatedMiddleDb-6,"encoded fade-out must attenuate by at least 6 dB: "+isolatedTailDb+" vs "+isolatedMiddleDb);

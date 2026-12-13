@@ -449,21 +449,25 @@ function startRecorderSegment(recorder) {
       if (settled) return;
       settled = true;
       cleanup();
-      if (error) reject(error);
-      else {
-        activeRecorderSegmentStartedAt = performance.now();
-        resolve();
-      }
+      if (error) {
+        activeRecorderSegmentStartedAt = null;
+        reject(error);
+      } else resolve();
     };
     const onReady = () => finish();
     const onError = event => finish(event.error || new Error("MediaRecorder gagal memulai segmen."));
     const timer = setTimeout(() => finish(new Error("Timeout saat perekam lokal memulai segmen.")), 5000);
     recorder.addEventListener(eventName, onReady, { once: true });
     recorder.addEventListener("error", onError, { once: true });
+    // MediaRecorder begins gathering data when start()/resume() is invoked;
+    // its event is dispatched later. Include that startup interval in the
+    // WebM duration or the container can truncate the final audio envelope.
+    activeRecorderSegmentStartedAt = performance.now();
     try {
       if (state === "inactive") recorder.start(250);
       else recorder.resume();
     } catch (error) {
+      activeRecorderSegmentStartedAt = null;
       finish(error);
     }
   });
