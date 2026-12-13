@@ -70,7 +70,7 @@ test("encoded audio bounds reject missing audio streams and unusable timing", ()
 
 test("Video Studio schedules a complete fade envelope on playback and supports clip duplication", () => {
   assert.ok(editor.includes("function scheduleExportAudioOnPlaying(clip)"));
-  assert.ok(editor.includes("return scheduleClipAudio(clip, video.currentTime)"));
+  assert.ok(editor.includes("return scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })"));
   assert.ok(editor.includes("scheduleExportAudioOnPlaying(activeExportClip)"));
   assert.doesNotMatch(editor,/applyExportAudioAtMediaTime|buildAudioFadeAutomationWindow/);
   assert.ok(editor.includes("function duplicateTimelineClip(clipId)"));
@@ -443,7 +443,7 @@ test("preview fades use presented frames and export schedules a complete envelop
   assert.match(editor, /performance\.now\(\) \+ 500/);
   assert.match(editor, /requestAnimationFrame\(poll\)/, "older browsers use a bounded currentTime-advance fallback");
   assert.match(editor, /function scheduleExportAudioOnPlaying\(clip\)/);
-  assert.match(editor, /return scheduleClipAudio\(clip, video\.currentTime\)/);
+  assert.match(editor, /return scheduleClipAudio\(clip, video\.currentTime, \{ preserveCurrentValue: true \}\)/);
   assert.match(editor, /video\.addEventListener\("playing",[\s\S]*?scheduleExportAudioOnPlaying\(activeExportClip\)/,
     "export schedules one complete fade envelope from the live media clock when playback is ready");
   assert.doesNotMatch(editor, /applyExportAudioAtMediaTime|buildAudioFadeAutomationWindow/);
@@ -452,7 +452,7 @@ test("preview fades use presented frames and export schedules a complete envelop
   assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
   assert.doesNotMatch(editor.slice(playHandlerStart, playingHandlerStart), /scheduleClipAudio|schedulePreviewAudio/,
     "the early play event must not schedule export automation before media is ready");
-  assert.doesNotMatch(editor, /await video\.play\(\);[\s\S]{0,180}scheduleClipAudio\(clip, video\.currentTime\)/,
+  assert.doesNotMatch(editor, /await video\.play\(\);[\s\S]{0,180}scheduleClipAudio\(clip, video\.currentTime, \{ preserveCurrentValue: true \}\)/,
     "export must not overwrite its clip-start envelope after playback has advanced");
 });
 
