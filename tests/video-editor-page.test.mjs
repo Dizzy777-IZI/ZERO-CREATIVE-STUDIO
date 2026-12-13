@@ -472,6 +472,13 @@ test("WebM duration metadata uses active recorder time and excludes paused trans
     "theoretical trim duration must not overwrite the actual recorded stream duration");
 });
 
+test("removing the final clip clears the preview and revokes its shared Blob URL", () => {
+  assert.match(editor, /else \{ video\.pause\(\); video\.removeAttribute\("src"\); video\.load\(\); \}/);
+  assert.match(browserQa, /__zeroRevokedObjectUrls/);
+  assert.match(browserQa, /preview\.readyState===0/);
+  assert.match(browserQa, /the shared Blob URL must be revoked after its final timeline reference is removed/);
+});
+
 test("video export starts or resumes MediaRecorder before each clip begins playback", () => {
   assert.match(editor, /function startRecorderSegment\(recorder\)/);
   assert.match(editor, /state === "inactive" \? "start" : state === "paused" \? "resume" : null/);

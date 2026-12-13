@@ -755,6 +755,12 @@ try {
     window.__zeroGainSamples=[];
     window.__zeroDestinationMonitors=[];
     window.__zeroDestinationSamples=[];
+    window.__zeroRevokedObjectUrls=[];
+    const originalRevokeObjectURL=URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL=function(url) {
+      window.__zeroRevokedObjectUrls.push(String(url));
+      return originalRevokeObjectURL(url);
+    };
     const audioParamContexts=new WeakMap();
     const AudioContextClass=window.AudioContext||window.webkitAudioContext;
     if(AudioContextClass?.prototype&&typeof AudioContextClass.prototype.createGain==="function") {
@@ -1008,13 +1014,27 @@ try {
   assert.equal(await isolatedFadePage.locator("#preview").evaluate(preview=>preview.currentSrc),sourceUrlBeforeDuplicate);
   await isolatedRows.nth(0).getByRole("button",{name:/Hapus/}).click();
   assert.equal(await isolatedFadePage.locator("#clipList li").count(),1);
-  const remainingSource=await isolatedFadePage.locator("#preview").evaluate(preview=>({source:preview.currentSrc,duration:preview.duration,readyState:preview.readyState}));
-  assert.equal(remainingSource.source,sourceUrlBeforeDuplicate);
-  assert.ok(Number.isFinite(remainingSource.duration)&&remainingSource.readyState>=1,"shared Blob URL remains valid while duplicate references it");
+  const retainedSource=await isolatedFadePage.evaluate(url=>({
+    preview:document.querySelector("#preview"),
+    revoked:window.__zeroRevokedObjectUrls.includes(url)
+  }),sourceUrlBeforeDuplicate);
+  assert.equal(retainedSource.preview.currentSrc,sourceUrlBeforeDuplicate);
+  assert.equal(retainedSource.revoked,false,"shared Blob URL must not be revoked while a duplicate still references it");
+  assert.ok(Number.isFinite(retainedSource.preview.duration)&&retainedSource.preview.readyState>=1,"shared Blob URL remains valid while duplicate references it");
   await isolatedRows.nth(0).getByRole("button",{name:/Hapus/}).click();
   assert.equal(await isolatedFadePage.locator("#clipList li").count(),0);
-  await isolatedFadePage.waitForFunction(()=>document.querySelector("#preview")?.currentSrc==="");
-  console.log(JSON.stringify({check:"video-duplicate-shared-blob-lifecycle",originalSource:sourceUrlBeforeDuplicate,remainingClipCount:0,finalSource:""}));
+  await isolatedFadePage.waitForFunction(()=>{
+    const preview=document.querySelector("#preview");
+    return preview&&!preview.hasAttribute("src")&&preview.readyState===0;
+  });
+  const finalSourceState=await isolatedFadePage.evaluate(url=>{
+    const preview=document.querySelector("#preview");
+    return {revoked:window.__zeroRevokedObjectUrls.includes(url),hasSrc:preview.hasAttribute("src"),readyState:preview.readyState,networkState:preview.networkState};
+  },sourceUrlBeforeDuplicate);
+  assert.equal(finalSourceState.revoked,true,"the shared Blob URL must be revoked after its final timeline reference is removed");
+  assert.equal(finalSourceState.hasSrc,false);
+  assert.equal(finalSourceState.readyState,0);
+  console.log(JSON.stringify({check:"video-duplicate-shared-blob-lifecycle",originalSource:sourceUrlBeforeDuplicate,remainingClipCount:0,...finalSourceState}));
   await isolatedFadePage.close();
 
   const rssBeforeVideo = chromiumRssMiB();
