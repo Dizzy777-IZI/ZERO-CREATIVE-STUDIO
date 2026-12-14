@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
-import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -75,6 +75,27 @@ test("encoded audio bounds reject missing audio streams and unusable timing", ()
     format: { start_time: "N/A", duration: "N/A" },
     packets: [{ pts_time: "N/A", duration_time: "N/A" }]
   }), RangeError);
+});
+
+test("video export dimensions cap the longest edge for portrait and landscape without upscaling", () => {
+  assert.deepEqual(calculateVideoExportDimensions(3840, 2160, 1920),
+    { width: 1920, height: 1080, scale: 0.5 });
+  assert.deepEqual(calculateVideoExportDimensions(2160, 3840, 1920),
+    { width: 1080, height: 1920, scale: 0.5 });
+  assert.deepEqual(calculateVideoExportDimensions(3840, 2160, 1280),
+    { width: 1280, height: 720, scale: 1 / 3 });
+  assert.deepEqual(calculateVideoExportDimensions(640, 360, 1920),
+    { width: 640, height: 360, scale: 1 }, "small sources must never be upscaled");
+  assert.throws(() => calculateVideoExportDimensions(0, 1080, 1920), RangeError);
+  assert.throws(() => calculateVideoExportDimensions(1920, 1080, 1080), RangeError);
+});
+
+test("Video Studio exposes and locks the selected export resolution", () => {
+  assert.match(html, /id="exportResolution"/);
+  assert.match(html, /option value="1920" selected/);
+  assert.match(html, /option value="1280"/);
+  assert.match(editor, /calculateVideoExportDimensions\\(sourceWidth, sourceHeight, Number\\(\\$\\("exportResolution"\\)\\.value\\)\\)/);
+  assert.match(editor, /"exportResolution"/);
 });
 
 test("Video Studio schedules a complete fade envelope on playback and supports clip duplication", () => {

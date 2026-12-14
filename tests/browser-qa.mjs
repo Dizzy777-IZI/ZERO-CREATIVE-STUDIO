@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
-import { calculateTimelineExportDurationMs } from "../web/cloudflare/video-timeline-core.mjs";
+import { calculateTimelineExportDurationMs, calculateVideoExportDimensions } from "../web/cloudflare/video-timeline-core.mjs";
 
 const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
 const failures = [];
@@ -300,10 +300,13 @@ try {
     await imagePage.locator("#undo").click();
     await imagePage.locator("#redo").click();
     await imagePage.locator("#exportSize").selectOption("2048");
+    await imagePage.locator("#exportFilename").fill("Studio / Portrait: Final.png");
     const [imageDownload] = await Promise.all([
       imagePage.waitForEvent("download", { timeout: 30000 }),
       imagePage.locator("#download").click()
     ]);
+    assert.equal(imageDownload.suggestedFilename(), "Studio-Portrait-Final.png",
+      "Image Studio must sanitize a custom export filename and retain the real extension");
     const imageDownloadPath = await imageDownload.path();
     assert.ok(imageDownloadPath && (await stat(imageDownloadPath)).size > 0, "Image Studio export must create a non-empty file");
     const exportedImage = await readFile(imageDownloadPath);
@@ -729,6 +732,9 @@ try {
   watch(videoPage, "desktop-video-studio");
   const videoResponse = await videoPage.goto(base + "/video-editor.html", { waitUntil: "domcontentloaded", timeout: 45000 });
   assert.equal(videoResponse?.status(), 200);
+  assert.equal(await videoPage.locator("#exportResolution").inputValue(), "1920", "Video Studio defaults to a 1080p long-edge cap");
+  assert.deepEqual(calculateVideoExportDimensions(2160, 3840, 1920), { width: 1080, height: 1920, scale: 0.5 },
+    "portrait exports must cap the long edge instead of incorrectly capping width only");
   const webm = await makeWebm(videoPage);
   assert.ok(webm.size > 0, "Synthetic WebM source must contain media bytes");
   const mediaTempDir = await mkdtemp(join(tmpdir(), "zero-browser-media-"));
@@ -1126,6 +1132,9 @@ try {
       video.addEventListener("seeked", () => { clearTimeout(timer); resolve(video.currentTime); }, { once: true });
     }));
     await videoPage.locator("#playbackRate").selectOption("1.5");
+    const sourceExportDimensions = await videoPage.locator("#preview").evaluate(video => ({ width: video.videoWidth, height: video.videoHeight }));
+    const expectedExportDimensions = calculateVideoExportDimensions(sourceExportDimensions.width, sourceExportDimensions.height, 1280);
+    await videoPage.locator("#exportResolution").selectOption("1280");
     // Attach a rejection handler immediately so a preceding assertion remains the
     // reported failure if the page is closed during test cleanup.
     const videoDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 })
@@ -1140,6 +1149,8 @@ try {
     }
     assert.equal(await videoPage.locator("#playbackRate").isDisabled(), true,
       "playback speed must lock while the export stream is being captured");
+    assert.equal(await videoPage.locator("#exportResolution").isDisabled(), true,
+      "export resolution must lock while the canvas capture stream is being recorded");
     const actualSeekTime = await seekedAt;
     assert.ok(Math.abs(actualSeekTime - 0.01) <= 0.005, "Video export must seek to the requested 0.01-second start, not silently begin at zero");
     const downloadResult = await videoDownloadPromise;
@@ -1147,6 +1158,8 @@ try {
     const videoDownload = downloadResult.download;
     assert.equal(await videoPage.locator("#playbackRate").isEnabled(), true,
       "playback speed control must unlock after export completes");
+    assert.equal(await videoPage.locator("#exportResolution").isEnabled(), true,
+      "export resolution control must unlock after export completes");
     const videoDownloadPath = await videoDownload.path();
     assert.ok(videoDownloadPath && (await stat(videoDownloadPath)).size > 0, "Video Studio export must create a non-empty WebM file");
     const exportedVideo = await readFile(videoDownloadPath);
@@ -1164,7 +1177,7 @@ try {
           const timer = setTimeout(() => reject(new Error("Exported WebM metadata timed out")), 10000);
           probe.onloadedmetadata = () => {
             clearTimeout(timer);
-            resolve({ duration: probe.duration, readyState: probe.readyState });
+            resolve({ duration: probe.duration, readyState: probe.readyState, width: probe.videoWidth, height: probe.videoHeight });
           };
           probe.onerror = () => {
             clearTimeout(timer);
@@ -1181,6 +1194,8 @@ try {
     }, exportedVideo.toString("base64"));
     assert.ok(Number.isFinite(exportedMetadata.duration) && exportedMetadata.duration > 0.35 && exportedMetadata.duration < 0.8,
       "exported WebM must expose a finite duration shortened by the selected 1.5× playback speed");
+    assert.deepEqual({ width: exportedMetadata.width, height: exportedMetadata.height }, expectedExportDimensions,
+      "exported WebM must use the selected long-edge resolution while preserving source orientation");
     const retainedClipCount = await videoPage.locator("#clipList li").count();
     await videoPage.locator("#videoFile").setInputFiles({
       name: "zero-invalid-media.webm", mimeType: "video/webm", buffer: Buffer.from("not a WebM media container")
@@ -1379,12 +1394,14 @@ try {
     await videoPage.waitForFunction(() => window.__zeroReplayAfterDelete === true, null, { timeout: 10000 });
 
     console.log(JSON.stringify({
-      check: "video-1080p-preview-trim-export",
+      check: "video-selected-720p-preview-trim-export",
       inputBytes: finiteWebm.length,
       originalMediaRecorderBytes: webm.size,
       inputDurationSeconds: Number(duration.toFixed(2)),
       exportBytes: (await stat(videoDownloadPath)).size,
       exportedDurationSeconds: exportedMetadata.duration,
+      sourceDimensions: sourceExportDimensions,
+      exportedDimensions: { width: exportedMetadata.width, height: exportedMetadata.height },
       chromiumRssBeforeMiB: rssBeforeVideo,
       chromiumRssPeakMiB: videoPeakRss,
       chromiumPssBeforeMiB: pssBeforeVideo,

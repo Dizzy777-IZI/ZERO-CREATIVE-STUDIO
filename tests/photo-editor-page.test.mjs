@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "download"
+    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -41,6 +41,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   elements.vignette.value = "0";
   elements.vignetteValue.textContent = "0%";
   elements.exportFormat.value = "image/png";
+  elements.exportFilename.value = "ziro-image-edited";
   elements.exportSize.value = "original";
   elements.customExportSizeField.hidden = true;
   elements.customExportEdge.value = "2048";
@@ -861,6 +862,23 @@ test("photo editor resets color and vignette independently while preserving geom
   elements.redo.click();
   assert.equal(elements.warmth.value,"0");
   assert.equal(elements.vignette.value,"0");
+});
+
+test("photo export uses a sanitized user filename and a safe fallback", () => {
+  const { elements, downloads } = runEditorWithCanvasFilter(true);
+  elements.exportFilename.value = "Studio / Portrait: Final.png";
+  elements.download.listeners.click();
+  assert.equal(downloads.at(-1).download, "Studio-Portrait-Final.png");
+  elements.exportFilename.value = "CON";
+  elements.download.listeners.click();
+  assert.equal(downloads.at(-1).download, "ziro-image-edited.png",
+    "reserved device names must fall back to a safe default");
+  elements.exportFilename.value = "";
+  elements.exportFormat.value = "image/jpeg";
+  elements.exportFormat.listeners.change();
+  elements.download.listeners.click();
+  assert.equal(downloads.at(-1).download, "ziro-image-edited.jpg",
+    "an empty filename must use the default base name and the actual output extension");
 });
 
 test("photo editor uses the shared workspace shell and an accessible canvas", () => {

@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs"
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs"
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -385,7 +385,7 @@ function handleTimelineTime() {
 
 function setLocked(value) {
   recording = value;
-  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "fadeIn", "fadeOut", "previewClip", "reset", "addClip", "includeAudio", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
+  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "fadeIn", "fadeOut", "previewClip", "reset", "addClip", "includeAudio", "exportResolution", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
   renderTimeline();
 }
 
@@ -475,10 +475,18 @@ async function exportTimeline() {
   const clips = timeline.snapshot();
   const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(type => MediaRecorder.isTypeSupported(type));
   if (!mime) { say("Codec WebM tidak tersedia di browser ini."); return; }
+  const sourceWidth = video.videoWidth || 1280;
+  const sourceHeight = video.videoHeight || 720;
+  let exportDimensions;
+  try {
+    exportDimensions = calculateVideoExportDimensions(sourceWidth, sourceHeight, Number($("exportResolution").value));
+  } catch (error) {
+    say("Resolusi ekspor tidak valid: " + error.message);
+    return;
+  }
   const canvas = document.createElement("canvas");
-  const width = Math.max(2, Math.min(1920, video.videoWidth || 1280));
-  const height = Math.max(2, Math.round(width * (video.videoHeight || 720) / (video.videoWidth || 1280)));
-  canvas.width = width - width % 2; canvas.height = height - height % 2;
+  canvas.width = exportDimensions.width;
+  canvas.height = exportDimensions.height;
   const context = canvas.getContext("2d", { alpha: false });
   if (!context) { say("Canvas ekspor tidak tersedia."); return; }
 

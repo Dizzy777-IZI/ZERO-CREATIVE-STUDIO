@@ -50,6 +50,7 @@ jobs:
                 grep -Fq 'id="vignette"' /tmp/zero-editor.html &&
                 grep -Fq 'MAX_EXPORT_PIXELS=40_000_000' /tmp/zero-editor.html &&
                 grep -Fq 'id="includeAudio"' /tmp/zero-video-editor.html &&
+                grep -Fq 'id="exportResolution"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="clipVolume"' /tmp/zero-video-editor.html &&
                 grep -Fq 'const includeAudio = $("includeAudio").checked' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="jpegBackground"' /tmp/zero-editor.html &&
@@ -93,6 +94,7 @@ jobs:
                 grep -Fq 'function startRecorderSegment(recorder)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'recorder.start(250)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'calculateTimelineExportDurationMs' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'calculateVideoExportDimensions' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'recorder.resume()' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'video.requestVideoFrameCallback(checkFrame)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'gainNode.gain.setTargetAtTime(volume, now, 0.02)' /tmp/zero-video-timeline.mjs &&

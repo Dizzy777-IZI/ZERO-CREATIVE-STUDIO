@@ -3,6 +3,21 @@ export const ACCEPTED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/q
 export const VIDEO_PLAYBACK_RATES = new Set([0.5, 0.75, 1, 1.25, 1.5, 2]);
 export const MAX_AUDIO_FADE_SECONDS = 10;
 export const AUDIO_CAPTURE_TAIL_PADDING_MS = 120;
+export const VIDEO_EXPORT_MAX_EDGES = new Set([1280, 1920]);
+
+export function calculateVideoExportDimensions(sourceWidth, sourceHeight, maxEdge = 1920) {
+  if (!Number.isSafeInteger(sourceWidth) || !Number.isSafeInteger(sourceHeight) ||
+      sourceWidth < 2 || sourceHeight < 2) {
+    throw new RangeError("Dimensi sumber video harus berupa bilangan bulat minimal 2 px.");
+  }
+  if (!VIDEO_EXPORT_MAX_EDGES.has(maxEdge)) {
+    throw new RangeError("Resolusi ekspor harus menggunakan batas sisi 1280 atau 1920 px.");
+  }
+  const scale = Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight));
+  const width = Math.max(2, Math.floor(sourceWidth * scale / 2) * 2);
+  const height = Math.max(2, Math.floor(sourceHeight * scale / 2) * 2);
+  return { width, height, scale };
+}
 
 export function calculateTimelineExportDurationMs(clips, { includeAudio = false, audioBaseLatency = 0 } = {}) {
   if (!Array.isArray(clips) || clips.length === 0) throw new TypeError("Timeline ekspor harus berisi setidaknya satu klip.");
