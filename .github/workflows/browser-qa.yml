@@ -179,6 +179,17 @@ jobs:
           done
           echo "Preview health check did not become ready" >&2
           exit 1
+      - name: Capture native Safari and macOS versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::group::macOS version"
+          sw_vers
+          echo "::endgroup::"
+          echo "::group::Safari version"
+          defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString || true
+          safaridriver --version
+          echo "::endgroup::"
       - name: Warm up native Safari before WebDriver session creation
         shell: bash
         run: |
