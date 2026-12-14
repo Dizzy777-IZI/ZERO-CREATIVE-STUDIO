@@ -869,10 +869,18 @@ test("photo export uses a sanitized user filename and a safe fallback", () => {
   elements.exportFilename.value = "Studio / Portrait: Final.png";
   elements.download.listeners.click();
   assert.equal(downloads.at(-1).download, "Studio-Portrait-Final.png");
-  elements.exportFilename.value = "CON";
+  elements.exportFilename.value = "CON.txt";
   elements.download.listeners.click();
   assert.equal(downloads.at(-1).download, "ziro-image-edited.png",
-    "reserved device names must fall back to a safe default");
+    "reserved device names remain invalid even when a suffix is supplied");
+  elements.exportFilename.value = "/";
+  elements.download.listeners.click();
+  assert.equal(downloads.at(-1).download, "ziro-image-edited.png",
+    "a name containing only unsafe separators must fall back to the default");
+  elements.exportFilename.value = "a\\b?.png";
+  elements.download.listeners.click();
+  assert.equal(downloads.at(-1).download, "a-b.png",
+    "unsafe characters and trailing separators are removed cleanly");
   elements.exportFilename.value = "";
   elements.exportFormat.value = "image/jpeg";
   elements.exportFormat.listeners.change();
