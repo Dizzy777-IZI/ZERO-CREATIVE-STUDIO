@@ -162,7 +162,7 @@ A CI pass proves only the checks included in that workflow. A successful Cloudfl
 ### Track B — Creative workspaces
 1. Projects/Home shell with honest empty and recent states.
 2. Image Studio migration preserving currently working browser-local adjustments and safe export.
-3. Video Studio migration preserving the currently supported single-segment trim/export workflow.
+3. Maintain and validate the current browser-local multi-clip timeline: add/reorder/remove/replace/duplicate, trim/split, per-clip volume/speed/fades, sequential preview, and WebM export. Keep release claims gated by encoded-output and cross-browser evidence.
 4. Prompt Studio as a local text workbench, clearly not a generator.
 5. Local project persistence only after deletion, export, quota and privacy controls are tested.
 
@@ -207,12 +207,12 @@ Do not fabricate user engagement or business metrics. Do not add analytics beaco
 
 ## Immediate next actions
 
-1. Finish the current repository and deployment audit.
-2. Start the redesigned app shell on an isolated branch.
-3. Keep current working editor pages available until the replacement passes Preview QA.
-4. Add the first ADRs for frontend architecture, static asset deployment and privacy boundaries.
-5. Build the first reusable UI primitives from real workspace needs.
-6. Validate the starter foundation with a second small application before declaring it a general-purpose factory.
+1. Finish PR #25 Browser QA, including native Safari startup diagnosis, without relaxing media-fade thresholds.
+2. Resolve or obtain a documented security disposition for CodeQL alert #12; do not suppress an unresolved finding.
+3. Keep PR #25 Draft and current editor pages available until Preview QA and the security review are complete.
+4. Reconcile the PR base-branch snapshot before any merge consideration.
+5. Add ADRs for frontend architecture, static asset deployment and privacy boundaries after the current implementation is verified.
+6. Validate reusable UI primitives with a second small application before calling the foundation a general-purpose factory.
 
 ## Definition of done
 
