@@ -94,7 +94,7 @@ test("Video Studio exposes and locks the selected export resolution", () => {
   assert.match(html, /id="exportResolution"/);
   assert.match(html, /option value="1920" selected/);
   assert.match(html, /option value="1280"/);
-  assert.match(editor, /calculateVideoExportDimensions\\(sourceWidth, sourceHeight, Number\\(\\$\\("exportResolution"\\)\\.value\\)\\)/);
+  assert.ok(editor.includes('calculateVideoExportDimensions(sourceWidth, sourceHeight, Number($("exportResolution").value))'));
   assert.match(editor, /"exportResolution"/);
 });
 
