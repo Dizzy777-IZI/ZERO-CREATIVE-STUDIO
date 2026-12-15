@@ -504,7 +504,7 @@ test("WebM duration metadata includes speed-adjusted clip time and one bounded a
     "video-only duration sums each trimmed clip divided by its own speed without audio padding");
   assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true }), 734,
     "audio export includes one 200 ms capture/encoder tail budget, not one per clip");
-  assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: 0.02 }), 654,
+  assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: 0.02 }), 734,
     "ordinary audio base latency is covered by the bounded encoder tail budget");
   assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: 0.15 }), 784,
     "higher device base latency increases the tail budget without multiplying it by clip count");
