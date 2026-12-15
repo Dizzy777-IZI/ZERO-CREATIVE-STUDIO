@@ -503,12 +503,12 @@ test("WebM duration metadata includes speed-adjusted clip time and one bounded a
   assert.equal(calculateTimelineExportDurationMs(clips), 534,
     "video-only duration sums each trimmed clip divided by its own speed without audio padding");
   assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true }), 654,
-    "audio export includes one 120 ms capture/encoder tail budget, not one per clip");
+    "audio export includes one 200 ms capture/encoder tail budget, not one per clip");
   assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: 0.02 }), 654,
     "ordinary audio base latency is covered by the bounded encoder tail budget");
   assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: 0.15 }), 784,
     "higher device base latency increases the tail budget without multiplying it by clip count");
-  assert.equal(calculateTimelineExportDurationMs([{ start: 0, end: 0.6 }], { includeAudio: true }), 720);
+  assert.equal(calculateTimelineExportDurationMs([{ start: 0, end: 0.6 }], { includeAudio: true }), 800);
   assert.throws(() => calculateTimelineExportDurationMs([]), TypeError);
   assert.throws(() => calculateTimelineExportDurationMs([{ start: 0, end: 0.2, playbackRate: 1.1 }]), RangeError);
   assert.throws(() => calculateTimelineExportDurationMs(clips, { includeAudio: true, audioBaseLatency: -1 }), RangeError);
