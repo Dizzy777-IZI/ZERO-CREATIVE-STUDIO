@@ -2,7 +2,7 @@ export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 export const ACCEPTED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 export const VIDEO_PLAYBACK_RATES = new Set([0.5, 0.75, 1, 1.25, 1.5, 2]);
 export const MAX_AUDIO_FADE_SECONDS = 10;
-export const AUDIO_CAPTURE_TAIL_PADDING_MS = 120;
+export const AUDIO_CAPTURE_TAIL_PADDING_MS = 200;
 export const VIDEO_EXPORT_MAX_EDGES = new Set([1280, 1920]);
 
 export function calculateVideoExportDimensions(sourceWidth, sourceHeight, maxEdge = 1920) {
