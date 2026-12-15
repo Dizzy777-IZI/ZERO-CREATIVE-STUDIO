@@ -1194,7 +1194,8 @@ try {
     }, exportedVideo.toString("base64"));
     assert.ok(Number.isFinite(exportedMetadata.duration) && exportedMetadata.duration > 0.35 && exportedMetadata.duration < 0.8,
       "exported WebM must expose a finite duration shortened by the selected 1.5× playback speed");
-    assert.deepEqual({ width: exportedMetadata.width, height: exportedMetadata.height }, expectedExportDimensions,
+    assert.deepEqual({ width: exportedMetadata.width, height: exportedMetadata.height },
+      { width: expectedExportDimensions.width, height: expectedExportDimensions.height },
       "exported WebM must use the selected long-edge resolution while preserving source orientation");
     const retainedClipCount = await videoPage.locator("#clipList li").count();
     await videoPage.locator("#videoFile").setInputFiles({
