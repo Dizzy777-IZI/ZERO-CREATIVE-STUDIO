@@ -499,7 +499,7 @@ test("WebM duration metadata includes speed-adjusted clip time and one bounded a
     { start: 0.05, end: 0.25, playbackRate: 1.5 },
     { start: 0.05, end: 0.25, playbackRate: 0.5 }
   ];
-  assert.equal(AUDIO_CAPTURE_TAIL_PADDING_MS, 120);
+  assert.equal(AUDIO_CAPTURE_TAIL_PADDING_MS, 200);
   assert.equal(calculateTimelineExportDurationMs(clips), 534,
     "video-only duration sums each trimmed clip divided by its own speed without audio padding");
   assert.equal(calculateTimelineExportDurationMs(clips, { includeAudio: true }), 654,
