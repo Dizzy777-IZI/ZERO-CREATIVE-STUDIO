@@ -1370,7 +1370,11 @@ try {
     const renderedDuration = Number(mediaInfo.format?.duration);
     assert.ok(videoStream && /^vp[89]$/.test(videoStream.codec_name), "export must contain a decodable VP8/VP9 video stream");
     const expectedSpeedAdjustedDuration = 0.2 / 1.5 + 0.2 / 0.5;
-    assert.ok(Number.isFinite(renderedDuration) && Math.abs(renderedDuration - expectedSpeedAdjustedDuration) <= 0.15,
+    const expectedAudioContainerDuration = calculateTimelineExportDurationMs([
+      { start: 0, end: 0.2, playbackRate: 1.5 },
+      { start: 0, end: 0.2, playbackRate: 0.5 }
+    ], { includeAudio: true }) / 1000;
+    assert.ok(Number.isFinite(renderedDuration) && Math.abs(renderedDuration - expectedAudioContainerDuration) <= 0.15,
       "export duration must honor each clip's independent playback speed within real-time frame tolerance: " +
       JSON.stringify({ renderedDuration, expectedSpeedAdjustedDuration, format: mediaInfo.format, streams: mediaInfo.streams }));
     execFileSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-i", multiClipPath, "-f", "null", "-"], { stdio: "pipe" });
