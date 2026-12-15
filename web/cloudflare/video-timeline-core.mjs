@@ -48,11 +48,13 @@ export function buildAudioFadeCurve(clip, sourceTime = clip?.start, sampleCount 
     throw new RangeError("Jumlah sampel kurva audio harus berupa bilangan bulat 2–4096.");
   }
   const playbackRate = clip.playbackRate === undefined ? 1 : clip.playbackRate;
-  const volume = clip.volume === undefined ? 1 : clip.volume;
+  const requestedVolume = clip.volume === undefined ? 1 : clip.volume;
+  const muted = clip.muted === undefined ? false : clip.muted;
+  const volume = muted ? 0 : requestedVolume;
   const fadeIn = clip.fadeIn === undefined ? 0 : clip.fadeIn;
   const fadeOut = clip.fadeOut === undefined ? 0 : clip.fadeOut;
   if (typeof playbackRate !== "number" || !VIDEO_PLAYBACK_RATES.has(playbackRate) ||
-      !Number.isFinite(volume) || volume < 0 || volume > 1 ||
+      typeof muted !== "boolean" || !Number.isFinite(requestedVolume) || requestedVolume < 0 || requestedVolume > 1 ||
       !Number.isFinite(fadeIn) || !Number.isFinite(fadeOut) ||
       fadeIn < 0 || fadeOut < 0 || fadeIn > MAX_AUDIO_FADE_SECONDS ||
       fadeOut > MAX_AUDIO_FADE_SECONDS || fadeIn + fadeOut > clip.end - clip.start + 1e-9) {
@@ -225,6 +227,7 @@ export class VideoTimeline {
       start: 0,
       end: Math.floor(clip.duration * 100) / 100,
       volume: 1,
+      muted: false,
       playbackRate: 1,
       fadeIn: 0,
       fadeOut: 0
@@ -328,6 +331,14 @@ export class VideoTimeline {
       throw new RangeError("Volume klip harus berupa angka antara 0 dan 1.");
     }
     clip.volume = Math.round(volume * 100) / 100;
+    return clip;
+  }
+
+  setMuted(id, muted) {
+    const clip = this.clips.find(item => item.id === id);
+    if (!clip) throw new RangeError("Klip tidak ditemukan.");
+    if (typeof muted !== "boolean") throw new TypeError("Status mute harus berupa boolean.");
+    clip.muted = muted;
     return clip;
   }
 

@@ -17,7 +17,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "download"
+    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "resetComposition", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
@@ -258,6 +258,31 @@ test("photo editor vignette is rendered, exported, undoable, and resettable", ()
   assert.ok(getGradientCalls() >= 2, "full-resolution export must draw the same vignette effect");
   elements.reset.listeners.click();
   assert.equal(elements.vignette.value, "0", "reset clears vignette strength");
+});
+
+test("photo editor resets composition while preserving color effects and undo history", () => {
+  const { elements } = runEditorWithCanvasFilter(true, { type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000 });
+  elements.cropRatio.value = "0.5625";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  elements.cropX.value = "0"; elements.cropX.listeners.input(); elements.cropX.listeners.change();
+  elements.straightenAngle.value = "15"; elements.straightenAngle.listeners.input(); elements.straightenAngle.listeners.change();
+  elements.rotateRight.click(); elements.flipHorizontal.click();
+  elements.brightness.value = "125"; elements.brightness.listeners.input(); elements.brightness.listeners.change();
+  elements.vignette.value = "35"; elements.vignette.listeners.input(); elements.vignette.listeners.change();
+  elements.resetComposition.click();
+  assert.equal(elements.cropRatio.value, "original");
+  assert.equal(elements.cropX.value, "50"); assert.equal(elements.cropY.value, "50");
+  assert.equal(elements.straightenAngle.value, "0");
+  assert.equal(elements.brightness.value, "125", "composition reset must preserve brightness");
+  assert.equal(elements.vignette.value, "35", "composition reset must preserve vignette");
+  assert.deepEqual([elements.preview.width, elements.preview.height], [2048, 1536]);
+  elements.undo.click();
+  assert.equal(elements.cropRatio.value, "0.5625", "undo restores the previous crop ratio");
+  assert.equal(elements.straightenAngle.value, "15", "undo restores the previous straighten angle");
+  assert.equal(elements.brightness.value, "125");
+  elements.redo.click();
+  assert.equal(elements.cropRatio.value, "original");
+  assert.equal(elements.vignette.value, "35");
 });
 
 test("photo editor straightens at arbitrary angles without clipping and restores angle through undo/redo", () => {

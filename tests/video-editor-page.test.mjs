@@ -111,6 +111,43 @@ test("Video Studio schedules a complete fade envelope on playback and supports c
   assert.ok(html.includes('id="fadeIn"')&&html.includes('id="fadeOut"'));
 });
 
+test("per-clip mute silences preview/export envelopes without overwriting the saved volume", () => {
+  const timeline = new VideoTimeline();
+  const source = timeline.add(clip("mute-scene.webm", 4));
+  timeline.setVolume(source.id, 0.42);
+  timeline.setAudioFades(source.id, 0.2, 0.2);
+  assert.equal(source.muted, false, "new clips start unmuted");
+  timeline.setMuted(source.id, true);
+  assert.equal(source.muted, true);
+  assert.equal(source.volume, 0.42, "muting must not overwrite the configured volume");
+  assert.ok([...buildAudioFadeCurve(source).values].every(value => value === 0),
+    "a muted clip must remain silent throughout its fade curve");
+  assert.ok(buildAudioFadeAutomation(source).points.every(point => point.gain === 0),
+    "export automation must remain silent while muted");
+  const duplicate = timeline.duplicate(source.id);
+  assert.equal(duplicate.muted, true, "duplicates preserve mute state");
+  assert.equal(duplicate.volume, 0.42);
+  timeline.setMuted(duplicate.id, false);
+  assert.equal(duplicate.muted, false);
+  assert.equal(duplicate.volume, 0.42, "unmuting restores the previously selected level");
+  assert.equal(source.muted, true, "mute state remains isolated between clips");
+  const split = timeline.split(duplicate.id, 2);
+  assert.equal(split.first.muted, false);
+  assert.equal(split.second.muted, false, "split segments inherit the source mute state");
+  assert.throws(() => timeline.setMuted(source.id, "true"), TypeError);
+  assert.throws(() => timeline.setMuted("missing", true), RangeError);
+  assert.throws(() => buildAudioFadeCurve({ ...source, muted: "yes" }), RangeError,
+    "invalid mute state must not be accepted by audio rendering");
+});
+
+test("Video Studio exposes a selected-clip mute control and keeps the stored volume level", () => {
+  assert.match(html, /id="toggleClipMute"/);
+  assert.ok(editor.includes("timeline.setMuted(clip.id, !clip.muted)"));
+  assert.ok(editor.includes('muteButton.setAttribute("aria-pressed", String(Boolean(clip.muted)))'));
+  assert.ok(editor.includes('clip.muted === true ? 0 :'));
+  assert.ok(editor.includes('clip.muted ? "MUTE · tersimpan "'));
+});
+
 test("timeline duplicates a clip after its source and preserves local media and edit settings", () => {
   const timeline=new VideoTimeline();
   const source=timeline.add(clip("scene.webm",5));

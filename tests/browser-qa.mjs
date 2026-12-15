@@ -1484,6 +1484,14 @@ try {
   await audioChooser.setFiles(audioWebmPath);
   await videoPage.waitForFunction(() => document.querySelectorAll("#clipList li").length === 2, null, { timeout: 30000 });
   await videoPage.locator(".video-clip-select").filter({ hasText: "synthetic-av" }).click();
+  const clipMuteToggle = videoPage.locator("#toggleClipMute");
+  assert.equal(await clipMuteToggle.getAttribute("aria-pressed"), "false", "a new clip must start unmuted");
+  await clipMuteToggle.click();
+  assert.equal(await clipMuteToggle.getAttribute("aria-pressed"), "true", "the selected clip mute toggle must enter its pressed state");
+  assert.equal(await videoPage.locator("#clipVolume").inputValue(), "100", "muting must preserve the configured volume level");
+  await clipMuteToggle.click();
+  assert.equal(await clipMuteToggle.getAttribute("aria-pressed"), "false", "unmuting must restore the selected clip audio");
+  assert.equal(await videoPage.locator("#clipVolume").inputValue(), "100", "unmuting must restore the previous volume without rewriting it");
   await videoPage.locator("#startExact").fill("0.05");
   await videoPage.locator("#startExact").press("Tab");
   await videoPage.locator("#endExact").fill("0.55");

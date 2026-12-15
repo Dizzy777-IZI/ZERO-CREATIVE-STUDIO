@@ -62,6 +62,7 @@
 <div class="editor-field"><label for="cropRatio">Rasio potong</label><select id="cropRatio" class="editor-select"><option value="original">Asli</option><option value="1">Persegi · 1:1</option><option value="0.8">Potret · 4:5</option><option value="0.5625">TikTok / Reels · 9:16</option><option value="1.7777777778">Lanskap · 16:9</option><option value="custom">Kustom · Rasio sendiri</option></select><p class="editor-hint">Potongan awal berada di tengah. Geser posisi horizontal atau vertikal untuk mengatur komposisi; semua perubahan dapat dibatalkan.</p></div>
 <div class="editor-field" id="customCropControls" hidden><label for="customCropWidth">Lebar rasio</label><input id="customCropWidth" class="editor-select" type="number" min="1" max="10000" step="1" value="1"><label for="customCropHeight">Tinggi rasio</label><input id="customCropHeight" class="editor-select" type="number" min="1" max="10000" step="1" value="1"><p class="editor-hint">Masukkan lebar dan tinggi rasio dalam bilangan bulat 1–10.000. Rasio: <span id="customCropSummary" aria-live="polite">1:1</span>.</p></div>
 <div class="editor-field" id="cropPositionControls" hidden><label for="cropX">Posisi horizontal <span class="editor-value" id="cropXValue">50%</span></label><input id="cropX" type="range" min="0" max="100" step="1" value="50"><label for="cropY">Posisi vertikal <span class="editor-value" id="cropYValue">50%</span></label><input id="cropY" type="range" min="0" max="100" step="1" value="50"><button id="centerCrop" class="button" type="button">Pusatkan potongan</button><p class="editor-hint">Geser untuk memilih bagian foto yang dipertahankan. Pusatkan potongan untuk kembali ke titik tengah tanpa mengubah rasio.</p></div>
+<div class="editor-field"><button id="resetComposition" class="button" type="button">Reset komposisi</button><p class="editor-hint">Kembalikan crop, posisi, rotasi, pelurusan, dan pembalikan ke foto asli tanpa mengubah koreksi warna atau vignette.</p></div>
 <div class="editor-field" id="straightenControls"><label for="straightenAngle">Luruskan <span class="editor-value" id="straightenAngleValue">0°</span></label><input id="straightenAngle" type="range" min="-45" max="45" step="0.5" value="0"><p class="editor-hint">Koreksi kemiringan foto hingga 45°. Sudut ini ikut tersimpan di riwayat dan ekspor.</p></div>
 </div>
 <div class="editor-section">
@@ -325,6 +326,18 @@
     cropX=50;cropY=50;
     if(render()){recordHistory();announce("Posisi potongan dipusatkan. Perubahan dapat dibatalkan.")}
     else{cropX=previousX;cropY=previousY;render()}
+  });
+  document.getElementById("resetComposition").addEventListener("click",()=>{
+    if(!sourceImage)return;
+    const previous=currentEditState();
+    rotation=0;straightenAngle=0;flipX=false;flipY=false;cropRatio="original";cropMode="original";customCropWidth=1;customCropHeight=1;cropX=50;cropY=50;
+    straightenInput.value="0";straightenValue.textContent="0°";
+    document.getElementById("cropRatio").value="original";
+    document.getElementById("customCropWidth").value="1";document.getElementById("customCropHeight").value="1";document.getElementById("customCropSummary").textContent="1:1";
+    cropXInput.value="50";cropYInput.value="50";
+    if(!render()){applyEditState(previous);render();return}
+    if(recordHistory())announce("Komposisi dikembalikan ke foto asli. Koreksi warna dan vignette tetap dipertahankan.");
+    else announce("Komposisi sudah berada pada nilai awal.");
   });
   document.getElementById("flipHorizontal").addEventListener("click",()=>{flipX=!flipX;if(render()){recordHistory();announce("Foto dibalik secara horizontal. Perubahan dapat dibatalkan.")}});
   document.getElementById("flipVertical").addEventListener("click",()=>{flipY=!flipY;if(render()){recordHistory();announce("Foto dibalik secara vertikal. Perubahan dapat dibatalkan.")}});

@@ -41,7 +41,7 @@ function releaseSourceUrl(url) {
 
 function applyClipVolume(clip) {
   if (!clip) return;
-  const volume = Number.isFinite(clip.volume) ? Math.min(1, Math.max(0, clip.volume)) : 1;
+  const volume = clip.muted === true ? 0 : Number.isFinite(clip.volume) ? Math.min(1, Math.max(0, clip.volume)) : 1;
   if (gainNode && audioContext && audioContext.state !== "closed") {
     const now = audioContext.currentTime;
     gainNode.gain.cancelScheduledValues(now);
@@ -53,7 +53,7 @@ function applyClipVolume(clip) {
 
 function primeClipAudio(clip) {
   if (!clip || !gainNode || !audioContext || audioContext.state === "closed") return false;
-  const volume = Number.isFinite(clip.volume) ? Math.min(1, Math.max(0, clip.volume)) : 1;
+  const volume = clip.muted === true ? 0 : Number.isFinite(clip.volume) ? Math.min(1, Math.max(0, clip.volume)) : 1;
   const currentTime = Math.min(clip.end, Math.max(clip.start, Number(video.currentTime) || clip.start));
   const elapsedSource = Math.max(0, currentTime - clip.start);
   const remainingSource = Math.max(0, clip.end - currentTime);
@@ -181,7 +181,7 @@ function renderTimeline() {
     const select = document.createElement("button");
     select.type = "button";
     select.className = "video-clip-select";
-    select.textContent = String(index + 1) + ". " + clip.name + " · " + (clip.end - clip.start).toFixed(2) + " dtk · " + (clip.playbackRate ?? 1) + "× · Audio " + Math.round((clip.volume ?? 1) * 100) + "% · Fade " + (clip.fadeIn ?? 0).toFixed(2) + "/" + (clip.fadeOut ?? 0).toFixed(2) + " s";
+    select.textContent = String(index + 1) + ". " + clip.name + " · " + (clip.end - clip.start).toFixed(2) + " dtk · " + (clip.playbackRate ?? 1) + "× · Audio " + (clip.muted ? "MUTE · tersimpan " + Math.round((clip.volume ?? 1) * 100) + "%" : Math.round((clip.volume ?? 1) * 100) + "%") + " · Fade " + (clip.fadeIn ?? 0).toFixed(2) + "/" + (clip.fadeOut ?? 0).toFixed(2) + " s";
     select.setAttribute("aria-pressed", String(clip.id === selectedId));
     select.addEventListener("click", () => selectClip(clip.id, true));
     const up = document.createElement("button");
@@ -246,6 +246,12 @@ function syncTrimFields(clip) {
   const clipDuration = clip.end - clip.start;
   if (fadeInControl) { fadeInControl.max = String(Math.min(MAX_AUDIO_FADE_SECONDS, clipDuration)); fadeInControl.value = String(clip.fadeIn ?? 0); }
   if (fadeOutControl) { fadeOutControl.max = String(Math.min(MAX_AUDIO_FADE_SECONDS, Math.max(0, clipDuration - (clip.fadeIn ?? 0)))); fadeOutControl.value = String(clip.fadeOut ?? 0); }
+  const muteButton = $("toggleClipMute");
+  if (muteButton) {
+    muteButton.textContent = clip.muted ? "Aktifkan audio" : "Bisukan klip";
+    muteButton.setAttribute("aria-pressed", String(Boolean(clip.muted)));
+    muteButton.disabled = recording;
+  }
   const fadeInLabel = $("fadeInValue"), fadeOutLabel = $("fadeOutValue");
   if (fadeInLabel) fadeInLabel.textContent = (clip.fadeIn ?? 0).toFixed(2) + " s";
   if (fadeOutLabel) fadeOutLabel.textContent = (clip.fadeOut ?? 0).toFixed(2) + " s";
@@ -385,7 +391,7 @@ function handleTimelineTime() {
 
 function setLocked(value) {
   recording = value;
-  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "fadeIn", "fadeOut", "previewClip", "reset", "addClip", "includeAudio", "exportResolution", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
+  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "toggleClipMute", "fadeIn", "fadeOut", "previewClip", "reset", "addClip", "includeAudio", "exportResolution", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
   renderTimeline();
 }
 
@@ -685,6 +691,21 @@ if (clipVolumeControl) {
     applyClipVolume(clip);
   });
   clipVolumeControl.addEventListener("change", renderTimeline);
+}
+const muteButton = $("toggleClipMute");
+if (muteButton) {
+  muteButton.addEventListener("click", () => {
+    const clip = selectedClip();
+    if (!clip || recording) return;
+    try { timeline.setMuted(clip.id, !clip.muted); }
+    catch (error) { say(error.message); syncTrimFields(clip); return; }
+    syncTrimFields(clip);
+    renderTimeline();
+    if (!video.paused) scheduleAudioOnPresentedFrame(clip);
+    say(clip.muted
+      ? `Audio ${clip.name} dibisukan. Level volume ${Math.round((clip.volume ?? 1) * 100)}% tetap disimpan.`
+      : `Audio ${clip.name} diaktifkan kembali pada volume ${Math.round((clip.volume ?? 1) * 100)}%.`);
+  });
 }
 function updateAudioFades() {
   const clip = selectedClip();

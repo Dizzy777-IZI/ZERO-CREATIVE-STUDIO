@@ -62,7 +62,7 @@ test("Android emulator installs the Ubuntu PulseAudio runtime dependency", () =>
 test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => {
   const imagePage=readFileSync(new URL("../web/cloudflare/editor.html",import.meta.url),"utf8");
   for(const marker of [
-    'id="cropX"','id="cropY"','id="jpegBackground"','id="jpegBackgroundField"','id="resetColor"',
+    'id="cropX"','id="cropY"','id="jpegBackground"','id="jpegBackgroundField"','id="resetColor"','id="resetComposition"',
     'id="hue"','id="warmth"','hue-rotate','sepia','MAX_PREVIEW_EDGE=2048',
     'function currentEditState(){return {brightness:Number(document.getElementById("brightness").value)',
     "function syncCropPositionControls(geometry)","cropOffsetX*scaleX",
@@ -71,7 +71,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
   ]) assert.ok(imagePage.includes(marker),"Image editor must contain "+marker);
   const videoPage=readFileSync(new URL("../web/cloudflare/video-editor.html",import.meta.url),"utf8");
   for(const marker of ['id="timeline"','id="clipList"','id="addClip"','id="startExact"','id="endExact"',
-    'id="splitAtPlayhead"','id="playbackRate"','id="fadeIn"','id="fadeOut"','Fade-in audio','Fade-out audio']) {
+    'id="splitAtPlayhead"','id="playbackRate"','id="fadeIn"','id="fadeOut"','id="toggleClipMute"','Fade-in audio','Fade-out audio']) {
     assert.ok(videoPage.includes(marker),"Video editor must contain "+marker);
   }
   const videoModule=readFileSync(new URL("../web/cloudflare/video-timeline.mjs",import.meta.url),"utf8");
@@ -96,6 +96,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
   assert.ok(videoCore.includes("duplicate(id)"));
   assert.ok(videoCore.includes("split(id, at)"));
   assert.ok(videoCore.includes("setPlaybackRate(id, playbackRate)"));
+  assert.ok(videoCore.includes("setMuted(id, muted)"));
 });
 
 test("repository ignores Wrangler output and local environment secrets", () => {
@@ -113,8 +114,8 @@ test("README tool list uses real Markdown line breaks", () => {
 
 test("Router Preview smoke gates current Image color reset and Video fade/duplicate assets", () => {
   for(const marker of [
-    'id="hue"','id="resetColor"','id="centerCrop"','hue:Number(document.getElementById("hue").value)','hue-rotate',
-    'id="fadeIn"','id="fadeOut"','setAudioFades(id, fadeIn, fadeOut)','MAX_AUDIO_FADE_SECONDS',
+    'id="hue"','id="resetColor"','id="resetComposition"','id="centerCrop"','hue:Number(document.getElementById("hue").value)','hue-rotate',
+    'id="fadeIn"','id="fadeOut"','id="toggleClipMute"','setAudioFades(id, fadeIn, fadeOut)','MAX_AUDIO_FADE_SECONDS',
     'const curveStart = now + 0.005','gain.setValueAtTime(points[0].gain, curveStart)','gain.linearRampToValueAtTime(point.gain, time)',
     'if (!preserveCurrentValue) gain.cancelScheduledValues(now)',
     'scheduleClipAudio(clip, video.currentTime, { preserveCurrentValue: true })','if (volume === 0 || exportAudioEnabled) gainNode.gain.setValueAtTime(volume, now)',
@@ -134,7 +135,7 @@ test("Browser QA Preview gate follows the full-envelope fade scheduler and dupli
   assert.match(browserWorkflow, /concurrency:\s*group:\s*\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.event\.pull_request\.head\.ref\s*\|\|\s*github\.ref_name\s*\}\}\s*cancel-in-progress:\s*true/,
     "Browser QA must cancel superseded verification runs for the same branch");
   for (const marker of [
-    'id="resetColor"','id="centerCrop"','id="fadeIn"','id="fadeOut"',
+    'id="resetColor"','id="resetComposition"','id="centerCrop"','id="fadeIn"','id="fadeOut"','id="toggleClipMute"',
     'function primeClipAudio(clip)','function scheduleAudioOnPresentedFrame(clip)',
     'function scheduleExportAudioOnPlaying(clip)','scheduleExportAudioOnPlaying(activeExportClip)',
     'function duplicateTimelineClip(clipId)','timeline.duplicate(clipId)',
