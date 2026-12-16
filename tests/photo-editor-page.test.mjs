@@ -17,10 +17,11 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const ids = [
     "photo", "preview", "empty", "controls", "status", "filterSupport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
-    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "resetComposition", "download"
+    "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "resetComposition", "compositionGuide", "compositionGuides", "download"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id,
+    dataset: {},
     hidden: false,
     disabled: false,
     value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : id === "straightenAngle" ? "0" : ["customCropWidth", "customCropHeight"].includes(id) ? "1" : ["cropX", "cropY"].includes(id) ? "50" : "",
@@ -34,6 +35,8 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     click() { this.listeners.click?.({ target: this }); }
   }]));
   elements.compareOriginal.attributes["aria-pressed"] = "false";
+  elements.compositionGuide.value = "off";
+  elements.compositionGuides.hidden = true;
   elements.hue.value = "0";
   elements.hueValue.textContent = "0°";
   elements.warmth.value = "0";
@@ -978,4 +981,23 @@ test("photo editor centers an offset crop without changing its ratio and support
   assert.equal(elements.cropX.value, "90", "undo restores the previous crop position");
   elements.redo.click();
   assert.equal(elements.cropX.value, "50", "redo restores the centered crop");
+});
+
+test("composition guides are preview-only, accessible, and do not enter export history", () => {
+  const { elements, createdExportCanvases } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.compositionGuides.hidden, true);
+  elements.compositionGuide.value = "thirds";
+  elements.compositionGuide.listeners.change();
+  assert.equal(elements.compositionGuides.hidden, false);
+  assert.equal(elements.compositionGuides.dataset.guide, "thirds");
+  assert.equal(elements.compositionGuides.getAttribute("aria-hidden"), "false");
+  elements.compositionGuide.value = "center";
+  elements.compositionGuide.listeners.change();
+  assert.equal(elements.compositionGuides.dataset.guide, "center");
+  elements.compositionGuide.value = "off";
+  elements.compositionGuide.listeners.change();
+  assert.equal(elements.compositionGuides.hidden, true);
+  elements.download.listeners.click();
+  assert.ok(createdExportCanvases.length > 0, "export remains available with the guide switched off");
+  assert.match(html, /Garis bantu hanya tampil di pratinjau[\s\S]*tidak ikut dirender ke file ekspor/);
 });
