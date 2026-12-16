@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { findFirstRunAction, isFirstRunUiActive } from "./android-onboarding.mjs";
+import { FIRST_RUN_ACTIONS, findFirstRunAction, isFirstRunUiActive } from "./android-onboarding.mjs";
 
 const workflow = readFileSync(new URL("../.github/workflows/browser-qa.yml", import.meta.url), "utf8");
 const script = readFileSync(new URL("./android-emulator-qa.mjs", import.meta.url), "utf8");
@@ -75,4 +75,15 @@ test("Android startup failure preserves a UI hierarchy and screenshot for root-c
   assert.match(script, /ANDROID_UI_HIERARCHY/);
   assert.match(script, /exec-out", "screencap", "-p"/);
   assert.match(script, /zero-android-emulator\.png/);
+});
+
+test("Chrome first-run detector recognizes common consent and guest actions", () => {
+  for (const label of ["I agree", "No, thanks", "Continue without an account", "Done", "Start browsing"]) {
+    assert.ok(FIRST_RUN_ACTIONS.includes(label), "missing Chrome first-run action: " + label);
+    const hierarchy = '<node text="' + label + '" clickable="true" bounds="[10,20][210,80]"/>';
+    assert.equal(findFirstRunAction(hierarchy)?.label, label);
+  }
+  assert.match(script, /firstRunFallbackKeySent/);
+  assert.match(script, /keyevent", "66"/);
+  assert.match(script, /ANDROID_CHROME_RELAUNCH/);
 });
