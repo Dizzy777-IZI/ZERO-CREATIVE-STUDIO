@@ -1,14 +1,23 @@
 export const FIRST_RUN_ACTIONS = Object.freeze([
   "Accept & continue",
+  "Agree & continue",
+  "I agree",
+  "Accept",
   "Use without an account",
+  "Continue without an account",
+  "Use Chrome without an account",
+  "Continue as guest",
   "No thanks",
+  "No, thanks",
   "Continue",
   "Next",
   "Got it",
   "Not now",
   "Skip",
   "Set as default browser",
-  "Set as default"
+  "Set as default",
+  "Done",
+  "Start browsing"
 ]);
 
 function attribute(node, name) {
