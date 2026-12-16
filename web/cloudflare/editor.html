@@ -35,7 +35,7 @@
 <p class="editor-hint">Pratinjau dibatasi hingga 2048 px untuk menghemat memori; ekspor tetap dirender dari gambar sumber.</p>
 <div class="canvas-stage" id="stage">
 <div class="empty-state" id="empty"><div class="empty-icon" aria-hidden="true">▧</div><h2>Belum ada foto</h2><p>Impor foto dari perangkat untuk mulai mengoreksi. File tetap berada di browser.</p></div>
-<canvas id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto" aria-describedby="status" hidden>Pratinjau hasil edit foto.</canvas>
+<div class="editor-preview-frame"><canvas id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto" aria-describedby="status" hidden>Pratinjau hasil edit foto.</canvas><div id="compositionGuides" class="composition-guides" data-guide="off" aria-hidden="true" hidden></div></div>
 </div>
 <p class="editor-status" id="status" role="status" aria-live="polite"></p>
 </div>
@@ -63,7 +63,7 @@
 <div class="editor-field" id="customCropControls" hidden><label for="customCropWidth">Lebar rasio</label><input id="customCropWidth" class="editor-select" type="number" min="1" max="10000" step="1" value="1"><label for="customCropHeight">Tinggi rasio</label><input id="customCropHeight" class="editor-select" type="number" min="1" max="10000" step="1" value="1"><p class="editor-hint">Masukkan lebar dan tinggi rasio dalam bilangan bulat 1–10.000. Rasio: <span id="customCropSummary" aria-live="polite">1:1</span>.</p></div>
 <div class="editor-field" id="cropPositionControls" hidden><label for="cropX">Posisi horizontal <span class="editor-value" id="cropXValue">50%</span></label><input id="cropX" type="range" min="0" max="100" step="1" value="50"><label for="cropY">Posisi vertikal <span class="editor-value" id="cropYValue">50%</span></label><input id="cropY" type="range" min="0" max="100" step="1" value="50"><button id="centerCrop" class="button" type="button">Pusatkan potongan</button><p class="editor-hint">Geser untuk memilih bagian foto yang dipertahankan. Pusatkan potongan untuk kembali ke titik tengah tanpa mengubah rasio.</p></div>
 <div class="editor-field"><button id="resetComposition" class="button" type="button">Reset komposisi</button><p class="editor-hint">Kembalikan crop, posisi, rotasi, pelurusan, dan pembalikan ke foto asli tanpa mengubah koreksi warna atau vignette.</p></div>
-<div class="editor-field" id="straightenControls"><label for="straightenAngle">Luruskan <span class="editor-value" id="straightenAngleValue">0°</span></label><input id="straightenAngle" type="range" min="-45" max="45" step="0.5" value="0"><p class="editor-hint">Koreksi kemiringan foto hingga 45°. Sudut ini ikut tersimpan di riwayat dan ekspor.</p></div>
+<div class="editor-field"><label for="compositionGuide">Panduan komposisi</label><select id="compositionGuide" class="editor-select"><option value="off">Nonaktif</option><option value="thirds">Rule of thirds · 3 × 3</option><option value="center">Garis tengah</option></select><p class="editor-hint">Garis bantu hanya tampil di pratinjau untuk membantu framing; tidak ikut dirender ke file ekspor.</p></div><div class="editor-field" id="straightenControls"><label for="straightenAngle">Luruskan <span class="editor-value" id="straightenAngleValue">0°</span></label><input id="straightenAngle" type="range" min="-45" max="45" step="0.5" value="0"><p class="editor-hint">Koreksi kemiringan foto hingga 45°. Sudut ini ikut tersimpan di riwayat dan ekspor.</p></div>
 </div>
 <div class="editor-section">
 <h3>Efek</h3>
@@ -104,6 +104,13 @@
   filterSupport.hidden=supportsCanvasFilter;
   sliders.forEach(name=>{document.getElementById(name).disabled=!supportsCanvasFilter});
   function announce(message){status.textContent=message}
+  function updateCompositionGuide(){
+    const selector=document.getElementById("compositionGuide"),overlay=document.getElementById("compositionGuides");
+    if(!selector||!overlay)return;
+    overlay.dataset.guide=selector.value;
+    const visible=Boolean(sourceImage)&&!canvas.hidden&&selector.value!=="off";
+    overlay.hidden=!visible;overlay.setAttribute("aria-hidden",String(!visible));
+  }
   function releaseImage(image){if(!image)return;image.onload=null;image.onerror=null;if(typeof image.close==="function"){try{image.close()}catch{}}else{try{image.removeAttribute("src")}catch{try{image.src=""}catch{}}}}
   function releaseSource(){if(sourceImage){releaseImage(sourceImage);sourceImage=null}if(pendingImage){releaseImage(pendingImage);pendingImage=null}if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
   function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),hue:Number(document.getElementById("hue").value),warmth:Number(document.getElementById("warmth").value),vignette:Number(document.getElementById("vignette").value),rotation,straightenAngle,flipX,flipY,cropRatio,cropMode,customCropWidth,customCropHeight,cropX,cropY}}
@@ -191,7 +198,7 @@
       document.getElementById("vignetteValue").textContent=document.getElementById("vignette").value+"%";
       document.getElementById("canvasDimensions").textContent=geometry.outputWidth+" × "+geometry.outputHeight+" px";
       updateExportDimensions();
-      canvas.hidden=false;empty.hidden=true;return true;
+      canvas.hidden=false;empty.hidden=true;updateCompositionGuide();return true;
     }catch(error){announce("Pratinjau gagal: "+error.message);return false}
   }
   fileInput.addEventListener("change",()=>{
@@ -200,7 +207,7 @@
     if(!file.size){announce("File foto kosong dan tidak dapat diproses.");fileInput.value="";return}
     if(file.size>MAX_BYTES){announce("File melebihi batas 30 MB untuk versi awal.");fileInput.value="";return}
     const sequence=++loadSequence;
-    releaseSource();renderedGeometry=null;editHistory=[];historyIndex=-1;syncHistoryButtons();canvas.width=1;canvas.height=1;canvas.hidden=true;controls.hidden=true;empty.hidden=false;
+    releaseSource();renderedGeometry=null;editHistory=[];historyIndex=-1;syncHistoryButtons();canvas.width=1;canvas.height=1;canvas.hidden=true;controls.hidden=true;empty.hidden=false;updateCompositionGuide();
     const url=URL.createObjectURL(file);sourceUrl=url;
     const image=new Image();pendingImage=image;
     image.onload=()=>{
@@ -226,6 +233,7 @@
     input.addEventListener("input",render);
     input.addEventListener("change",recordHistory);
   });
+  document.getElementById("compositionGuide").addEventListener("change",updateCompositionGuide);
   const vignetteInput=document.getElementById("vignette");
   vignetteInput.addEventListener("input",render);
   vignetteInput.addEventListener("change",()=>{if(recordHistory())announce("Vignette diperbarui. Perubahan dapat dibatalkan.")});
@@ -251,7 +259,7 @@
         ctx.save();try{if(supportsCanvasFilter)ctx.filter="none";ctx.drawImage(sourceImage,0,0,canvas.width,canvas.height)}finally{ctx.restore()}
         document.getElementById("canvasDimensions").textContent=sourceImage.naturalWidth+" × "+sourceImage.naturalHeight+" px · asli";
         updateExportDimensions();
-        canvas.hidden=false;empty.hidden=true;announce("Menampilkan foto asli tanpa perubahan.");
+        canvas.hidden=false;empty.hidden=true;updateCompositionGuide();announce("Menampilkan foto asli tanpa perubahan.");
       }catch(error){
         compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
         announce("Pratinjau foto asli gagal: "+error.message);
