@@ -181,6 +181,7 @@ async function dismissChromeFirstRunUi() {
 }
 
 let ready = false;
+let firstRunFallbackKeySent = false;
 for (let attempt = 1; attempt <= 30; attempt += 1) {
   const state = chromeState("startup-" + attempt);
   const foreground = state.resumedActivity.join(" ");
@@ -193,7 +194,23 @@ for (let attempt = 1; attempt <= 30; attempt += 1) {
     ready = true;
     break;
   }
-  if (/FirstRunActivity/.test(foreground)) dismissFirstRunUi();
+  if (/FirstRunActivity/.test(foreground)) {
+    let hierarchy = "";
+    try { hierarchy = readAndroidUiHierarchy(); } catch {}
+    if (findFirstRunAction(hierarchy)) {
+      dismissFirstRunUi(hierarchy);
+    } else if (!firstRunFallbackKeySent && attempt >= 5) {
+      // Some Chrome first-run screens expose a focused primary action without
+      // a stable accessibility label. Activate it once, then verify the
+      // resumed activity rather than assuming the key press succeeded.
+      adb(["shell", "input", "keyevent", "66"]);
+      firstRunFallbackKeySent = true;
+      console.log("ANDROID_FIRST_RUN_UI fallback=enter");
+    }
+  } else if (!state.chromeProcesses.includes("com.android.chrome") && attempt % 3 === 0) {
+    const relaunch = adb(["shell", "am", "start", "-n", component], { timeout: 15000 });
+    console.log("ANDROID_CHROME_RELAUNCH " + relaunch.replace(/\s+/g, " ").trim());
+  }
   await new Promise(resolve => setTimeout(resolve, 3000));
 }
 
