@@ -496,7 +496,7 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /await waitForMetadata\(clip\)[\s\S]*?await seekVideo\(clip\.start\)[\s\S]*?await Promise\.race\(\[video\.play\(\), recorderFailure\]\)/);
   assert.match(editor, /canvas\.captureStream\(30\)/);
   assert.match(editor, /new MediaRecorder\(videoStream, \{ mimeType: mime \}\)/);
-  assert.match(editor, /ziro-video-timeline\.webm/);
+  assert.match(editor, /sanitizeVideoExportFilename\(\$\("exportFilename"\)\.value\)\}\.webm/);
   assert.match(editor, /drawImage\(video/);
   assert.match(editor, /gainNode\.connect\(audioDestination\)/);
   assert.match(editor, /Ekspor gagal dan berkas tidak dibuat/);
