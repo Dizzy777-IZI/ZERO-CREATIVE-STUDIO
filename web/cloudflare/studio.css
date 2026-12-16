@@ -21,9 +21,9 @@
 .editor-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
 .editor-actions .button{min-height:34px;padding:8px 10px;font-size:10px}
 .editor-actions .button:disabled{opacity:.4;cursor:not-allowed;transform:none}
-.editor-canvas{display:block;max-width:100%;max-height:72vh;object-fit:contain}
+.editor-preview-frame{position:relative;display:inline-block;max-width:100%;max-height:72vh;line-height:0}.editor-canvas{display:block;max-width:100%;max-height:72vh;object-fit:contain}.composition-guides{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;opacity:.78}.composition-guides[data-guide="thirds"]{background-image:linear-gradient(to right,transparent 33.15%,rgba(255,255,255,.82) 33.33%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.82) 66.67%,transparent 66.85%),linear-gradient(to bottom,transparent 33.15%,rgba(255,255,255,.82) 33.33%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.82) 66.67%,transparent 66.85%)}.composition-guides[data-guide="center"]{background-image:linear-gradient(to right,transparent calc(50% - .5px),rgba(255,255,255,.9) 50%,transparent calc(50% + .5px)),linear-gradient(to bottom,transparent calc(50% - .5px),rgba(255,255,255,.9) 50%,transparent calc(50% + .5px))}
 .editor-status{min-height:42px;margin:0;padding:12px 14px;color:#c5e7c6;font-size:11px;line-height:1.5}
-@media(max-width:680px){.editor-inspector{display:block}.editor-canvas{max-height:58vh}}
+@media(max-width:680px){.editor-inspector{display:block}.editor-preview-frame,.editor-canvas{max-height:58vh}}
 
 /* Video Studio: shared workspace controls */
 .video-editor-inspector{display:block}
