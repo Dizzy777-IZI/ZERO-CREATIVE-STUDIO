@@ -53,6 +53,7 @@ jobs:
                 grep -Fq 'id="exportResolution"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="clipVolume"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="toggleClipMute"' /tmp/zero-video-editor.html &&
+                grep -Fq 'id="exportFilename"' /tmp/zero-video-editor.html &&
                 grep -Fq 'const includeAudio = $("includeAudio").checked' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="jpegBackground"' /tmp/zero-editor.html &&
                 grep -Fq 'id="warmth"' /tmp/zero-editor.html &&
@@ -87,6 +88,8 @@ jobs:
                 grep -Fq 'timeline.duplicate(clipId)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="resetColor"' /tmp/zero-editor.html &&
                 grep -Fq 'id="resetComposition"' /tmp/zero-editor.html &&
+                grep -Fq 'id="compositionGuide"' /tmp/zero-editor.html &&
+                grep -Fq 'id="compositionGuides"' /tmp/zero-editor.html &&
                 grep -Fq 'id="centerCrop"' /tmp/zero-editor.html &&
                 grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'video.requestVideoFrameCallback' /tmp/zero-video-timeline.mjs &&
@@ -104,6 +107,7 @@ jobs:
                 grep -Fq 'export class VideoTimeline' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'setVolume(id, volume)' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'setMuted(id, muted)' /tmp/zero-video-timeline-core.mjs &&
+                grep -Fq 'sanitizeVideoExportFilename' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'duplicate(id)' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq '.video-clip-row{display:flex;flex-wrap:wrap' /tmp/zero-studio.css; then
                 ready=1
