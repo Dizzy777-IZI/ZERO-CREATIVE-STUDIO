@@ -115,6 +115,20 @@ export function buildAudioFadeAutomation(clip, sourceTime = clip?.start) {
   return { points, durationSeconds: remaining / playbackRate, sourceStart, playbackRate, volume };
 }
 
+export function sanitizeVideoExportFilename(value) {
+  const name = String(value ?? "").normalize("NFKC").trim()
+    .replace(/\.(?:webm|mp4|mov)$/i, "")
+    .replace(/[\u0000-\u001f<>:"/\\|?*]/g, "-")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "")
+    .slice(0, 80);
+  const deviceName = name.split(".")[0];
+  return name && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(deviceName)
+    ? name
+    : "ziro-video-timeline";
+}
+
 export function validateVideoFile(file, maxBytes = MAX_VIDEO_BYTES) {
   if (!file || typeof file !== "object") throw new TypeError("Pilih satu file video.");
   if (!ACCEPTED_VIDEO_TYPES.has(file.type)) throw new TypeError("Format tidak didukung. Pilih MP4, WebM, atau MOV.");
