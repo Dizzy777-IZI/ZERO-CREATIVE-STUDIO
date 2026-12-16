@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, probeVideoMetadata, validateVideoFile } from "./video-timeline-core.mjs"
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile } from "./video-timeline-core.mjs"
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -391,7 +391,7 @@ function handleTimelineTime() {
 
 function setLocked(value) {
   recording = value;
-  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "toggleClipMute", "fadeIn", "fadeOut", "previewClip", "reset", "addClip", "includeAudio", "exportResolution", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
+  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "toggleClipMute", "fadeIn", "fadeOut", "previewClip", "reset", "addClip", "includeAudio", "exportResolution", "exportFilename", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
   renderTimeline();
 }
 
@@ -614,7 +614,7 @@ async function exportTimeline() {
     });
     const finalBlob = await addWebmDuration(blob, encodedDurationMs);
     const url = URL.createObjectURL(finalBlob); sourceObjectUrls.add(url);
-    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "ziro-video-timeline.webm"; anchor.click();
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${sanitizeVideoExportFilename($("exportFilename").value)}.webm`; anchor.click();
     setTimeout(() => { URL.revokeObjectURL(url); sourceObjectUrls.delete(url); }, 30000);
     say(`Ekspor selesai: ${clips.length} klip, audio ${includeAudio ? "disertakan" : "dimatikan"}, ${finalBlob.size.toLocaleString("id-ID")} byte WebM. Buka berkas untuk memeriksa hasil.`);
   } catch (error) {
