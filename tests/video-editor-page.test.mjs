@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
-import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, isLocalBlobUrl, probeVideoMetadata, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, isLocalBlobUrl, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -755,4 +755,16 @@ test("per-clip audio fades validate, clamp on trim, split at the correct edge, a
   const replacement = timeline.replace(split.second.id, clip("replacement-fades.webm")).replacement;
   assert.deepEqual([replacement.fadeIn, replacement.fadeOut], [0, 0],
     "replacing a source resets its fade settings");
+});
+
+test("video export filename sanitization strips path characters, known extensions, and reserved device names", () => {
+  assert.equal(sanitizeVideoExportFilename("  Travel / Bali: Final.mp4  "), "Travel-Bali-Final");
+  assert.equal(sanitizeVideoExportFilename("portrait_take.MOV"), "portrait_take");
+  assert.equal(sanitizeVideoExportFilename("CON.webm"), "ziro-video-timeline");
+  assert.equal(sanitizeVideoExportFilename("///"), "ziro-video-timeline");
+  assert.equal(sanitizeVideoExportFilename(""), "ziro-video-timeline");
+  assert.equal(sanitizeVideoExportFilename("A".repeat(120)).length, 80);
+  assert.match(html, /id="exportFilename"[^>]*maxlength="80"/);
+  assert.match(editor, /sanitizeVideoExportFilename\(\$\("exportFilename"\)\.value\)/);
+  assert.match(editor, /"exportFilename"/, "filename control must lock while export is running");
 });
