@@ -90,13 +90,14 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     "function splitSelectedAtPlayhead()","function releaseSourceUrl(url)","timeline.split(clip.id, playhead)",
     "timeline.setPlaybackRate","clip.playbackRate","timeline.totalDuration()","timeline.snapshot()",
     "canvas.captureStream(30)","new MediaRecorder(videoStream, { mimeType: mime })",
-    "ziro-video-timeline.webm","validateVideoFile(file, MAX_VIDEO_BYTES)"
+    "sanitizeVideoExportFilename","validateVideoFile(file, MAX_VIDEO_BYTES)"
   ]) assert.ok(videoModule.includes(marker),"multi-clip Video Studio module must contain "+marker);
   const videoCore=readFileSync(new URL("../web/cloudflare/video-timeline-core.mjs",import.meta.url),"utf8");
   assert.ok(videoCore.includes("duplicate(id)"));
   assert.ok(videoCore.includes("split(id, at)"));
   assert.ok(videoCore.includes("setPlaybackRate(id, playbackRate)"));
   assert.ok(videoCore.includes("setMuted(id, muted)"));
+  assert.ok(videoCore.includes("ziro-video-timeline"), "invalid export names must fall back to the safe default base name");
 });
 
 test("repository ignores Wrangler output and local environment secrets", () => {
