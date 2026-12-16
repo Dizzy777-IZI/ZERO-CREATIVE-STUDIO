@@ -241,6 +241,20 @@ try {
     }));
     assert.deepEqual(previewBudget, { width: 2048, height: 1536, pixels: 3145728 },
       "12 MP source should use a 3.15 MP maximum preview bitmap");
+    const guidePixelBefore = await imagePage.locator("#preview").evaluate(canvas =>
+      Array.from(canvas.getContext("2d").getImageData(120, 120, 1, 1).data));
+    await imagePage.locator("#compositionGuide").selectOption("thirds");
+    assert.equal(await imagePage.locator("#compositionGuides").isVisible(), true,
+      "rule-of-thirds guide must be visible over the preview");
+    assert.equal(await imagePage.locator("#compositionGuides").getAttribute("aria-hidden"), "false");
+    const guidePixelAfter = await imagePage.locator("#preview").evaluate(canvas =>
+      Array.from(canvas.getContext("2d").getImageData(120, 120, 1, 1).data));
+    assert.deepEqual(guidePixelAfter, guidePixelBefore,
+      "composition guides must remain a DOM overlay and never modify export pixels");
+    await imagePage.locator("#compositionGuide").selectOption("center");
+    assert.equal(await imagePage.locator("#compositionGuides").getAttribute("data-guide"), "center");
+    await imagePage.locator("#compositionGuide").selectOption("off");
+    assert.equal(await imagePage.locator("#compositionGuides").isVisible(), false);
     const baselineVignettePixels = await imagePage.locator("#preview").evaluate(canvas => {
       const context = canvas.getContext("2d");
       const sample = (x, y) => [...context.getImageData(x, y, 1, 1).data];
@@ -1135,6 +1149,7 @@ try {
     const sourceExportDimensions = await videoPage.locator("#preview").evaluate(video => ({ width: video.videoWidth, height: video.videoHeight }));
     const expectedExportDimensions = calculateVideoExportDimensions(sourceExportDimensions.width, sourceExportDimensions.height, 1280);
     await videoPage.locator("#exportResolution").selectOption("1280");
+    await videoPage.locator("#exportFilename").fill("Travel / Bali: Final.mp4");
     // Attach a rejection handler immediately so a preceding assertion remains the
     // reported failure if the page is closed during test cleanup.
     const videoDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 })
@@ -1151,15 +1166,21 @@ try {
       "playback speed must lock while the export stream is being captured");
     assert.equal(await videoPage.locator("#exportResolution").isDisabled(), true,
       "export resolution must lock while the canvas capture stream is being recorded");
+    assert.equal(await videoPage.locator("#exportFilename").isDisabled(), true,
+      "export filename must lock so the saved name cannot change mid-render");
     const actualSeekTime = await seekedAt;
     assert.ok(Math.abs(actualSeekTime - 0.01) <= 0.005, "Video export must seek to the requested 0.01-second start, not silently begin at zero");
     const downloadResult = await videoDownloadPromise;
     if (downloadResult.downloadError) throw downloadResult.downloadError;
     const videoDownload = downloadResult.download;
+    assert.equal(videoDownload.suggestedFilename(), "Travel-Bali-Final.webm",
+      "download must use the sanitized custom WebM filename");
     assert.equal(await videoPage.locator("#playbackRate").isEnabled(), true,
       "playback speed control must unlock after export completes");
     assert.equal(await videoPage.locator("#exportResolution").isEnabled(), true,
       "export resolution control must unlock after export completes");
+    assert.equal(await videoPage.locator("#exportFilename").isEnabled(), true,
+      "export filename control must unlock after export completes");
     const videoDownloadPath = await videoDownload.path();
     assert.ok(videoDownloadPath && (await stat(videoDownloadPath)).size > 0, "Video Studio export must create a non-empty WebM file");
     const exportedVideo = await readFile(videoDownloadPath);
