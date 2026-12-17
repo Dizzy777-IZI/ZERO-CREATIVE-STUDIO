@@ -15,7 +15,7 @@ function extractInlineScript(markup) {
 
 function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/png", size: 128 }, blobTypeOverride = null) {
   const ids = [
-    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone",
+    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone", "analyzeClipping", "clippingReport",
     "brightness", "brightnessValue", "contrast", "contrastValue",
     "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "resetComposition", "compositionGuide", "compositionGuides", "download"
   ];
@@ -110,7 +110,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
       if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
       if (tag === "canvas") {
         const exportContext = { fillStyle: "#000000", save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, createRadialGradient() { gradientCalls += 1; return { addColorStop() {} }; }, fillRect(...args) { exportFillCalls.push({ fillStyle: this.fillStyle, args }); }, drawImage(...args) { exportDrawCalls.push(args); } };
-        const sampleValues = Array.from({ length: 12 }, (_, index) => 20 + index * 12);
+        const sampleValues = [0, ...Array.from({ length: 12 }, (_, index) => 20 + index * 12), 255];
         const sampleData = new Uint8ClampedArray(sampleValues.flatMap(value => [value, value, value, 255]));
         const sampleContext = { drawImage() {}, getImageData() { return { data: sampleData }; } };
         const exportCanvas = { width: 0, height: 0, getContext(type, options) {
@@ -160,6 +160,21 @@ test("auto tone samples local pixels, applies bounded brightness/contrast, and s
 test("auto tone is disabled when Canvas 2D filters are unavailable", () => {
   const { elements } = runEditorWithCanvasFilter(false);
   assert.equal(elements.autoTone.disabled, true);
+});
+
+test("clipping analysis reports shadow and highlight clipping without creating an edit", () => {
+  const { elements, createdSampleCanvases } = runEditorWithCanvasFilter(true);
+  const historyBefore = elements.undo.disabled;
+  elements.analyzeClipping.click();
+  assert.match(elements.clippingReport.textContent, /Bayangan terpotong: 7\.1%/);
+  assert.match(elements.clippingReport.textContent, /Sorotan terpotong: 7\.1%/);
+  assert.equal(elements.undo.disabled, historyBefore, "analysis must not add an undoable edit");
+  assert.deepEqual([createdSampleCanvases[0].width, createdSampleCanvases[0].height], [1, 1],
+    "the temporary clipping-analysis canvas must release its bitmap");
+  elements.brightness.value = "110";
+  elements.brightness.listeners.input();
+  assert.match(elements.clippingReport.textContent, /jalankan analisis ulang/i,
+    "a new preview render must invalidate the previous clipping report");
 });
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
