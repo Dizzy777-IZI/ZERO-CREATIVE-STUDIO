@@ -420,10 +420,14 @@ try {
     const dragStartY = cropCanvasBox.y + cropCanvasBox.height / 2;
     await imagePage.mouse.move(dragStartX, dragStartY);
     await imagePage.mouse.down();
+    assert.equal(await imagePage.locator("#preview").getAttribute("data-crop-dragging"), "true",
+      "pointerdown on the cropped preview must begin a drag");
     await imagePage.mouse.move(dragStartX + Math.max(18, cropCanvasBox.width * 0.08), dragStartY, { steps: 4 });
-    await imagePage.mouse.up();
     const draggedCropX = Number(await imagePage.locator("#cropX").inputValue());
+    console.log(JSON.stringify({ check: "image-crop-pointer-drag", draggedCropX,
+      cropX: await imagePage.locator("#cropX").inputValue(), dragging: await imagePage.locator("#preview").getAttribute("data-crop-dragging") }));
     assert.ok(draggedCropX < 50, "dragging the preview right must pan the crop toward the left side of the source");
+    await imagePage.mouse.up();
     await imagePage.locator("#undo").click();
     assert.equal(await imagePage.locator("#cropX").inputValue(), "50", "one drag must be one undoable crop edit");
     await imagePage.locator("#redo").click();
