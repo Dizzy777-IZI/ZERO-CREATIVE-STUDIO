@@ -35,7 +35,7 @@
 <p class="editor-hint">Pratinjau dibatasi hingga 2048 px untuk menghemat memori; ekspor tetap dirender dari gambar sumber.</p>
 <div class="canvas-stage" id="stage">
 <div class="empty-state" id="empty"><div class="empty-icon" aria-hidden="true">▧</div><h2>Belum ada foto</h2><p>Impor foto dari perangkat untuk mulai mengoreksi. File tetap berada di browser.</p></div>
-<div class="editor-preview-frame"><canvas id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto" aria-describedby="status" hidden>Pratinjau hasil edit foto.</canvas><div id="compositionGuides" class="composition-guides" data-guide="off" aria-hidden="true" hidden></div></div>
+<div class="editor-preview-frame"><canvas id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto" aria-describedby="status" data-crop-draggable="false" data-crop-dragging="false" hidden>Pratinjau hasil edit foto.</canvas><div id="compositionGuides" class="composition-guides" data-guide="off" aria-hidden="true" hidden></div></div>
 </div>
 <p class="editor-status" id="status" role="status" aria-live="polite"></p>
 </div>
@@ -59,7 +59,7 @@
 </div>
 <div class="editor-section">
 <h3>Komposisi</h3>
-<div class="editor-field"><label for="cropRatio">Rasio potong</label><select id="cropRatio" class="editor-select"><option value="original">Asli</option><option value="1">Persegi · 1:1</option><option value="0.8">Potret · 4:5</option><option value="0.5625">TikTok / Reels · 9:16</option><option value="1.7777777778">Lanskap · 16:9</option><option value="custom">Kustom · Rasio sendiri</option></select><p class="editor-hint">Potongan awal berada di tengah. Geser posisi horizontal atau vertikal untuk mengatur komposisi; semua perubahan dapat dibatalkan.</p></div>
+<div class="editor-field"><label for="cropRatio">Rasio potong</label><select id="cropRatio" class="editor-select"><option value="original">Asli</option><option value="1">Persegi · 1:1</option><option value="0.8">Potret · 4:5</option><option value="0.5625">TikTok / Reels · 9:16</option><option value="1.7777777778">Lanskap · 16:9</option><option value="custom">Kustom · Rasio sendiri</option></select><p class="editor-hint">Potongan awal berada di tengah. Geser langsung pratinjau atau gunakan slider posisi horizontal/vertikal untuk mengatur komposisi; semua perubahan dapat dibatalkan.</p></div>
 <div class="editor-field" id="customCropControls" hidden><label for="customCropWidth">Lebar rasio</label><input id="customCropWidth" class="editor-select" type="number" min="1" max="10000" step="1" value="1"><label for="customCropHeight">Tinggi rasio</label><input id="customCropHeight" class="editor-select" type="number" min="1" max="10000" step="1" value="1"><p class="editor-hint">Masukkan lebar dan tinggi rasio dalam bilangan bulat 1–10.000. Rasio: <span id="customCropSummary" aria-live="polite">1:1</span>.</p></div>
 <div class="editor-field" id="cropPositionControls" hidden><label for="cropX">Posisi horizontal <span class="editor-value" id="cropXValue">50%</span></label><input id="cropX" type="range" min="0" max="100" step="1" value="50"><label for="cropY">Posisi vertikal <span class="editor-value" id="cropYValue">50%</span></label><input id="cropY" type="range" min="0" max="100" step="1" value="50"><button id="centerCrop" class="button" type="button">Pusatkan potongan</button><p class="editor-hint">Geser untuk memilih bagian foto yang dipertahankan. Pusatkan potongan untuk kembali ke titik tengah tanpa mengubah rasio.</p></div>
 <div class="editor-field"><button id="resetComposition" class="button" type="button">Reset komposisi</button><p class="editor-hint">Kembalikan crop, posisi, rotasi, pelurusan, dan pembalikan ke foto asli tanpa mengubah koreksi warna atau vignette.</p></div>
@@ -98,7 +98,7 @@
   const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000,MAX_EXPORT_PIXELS=40_000_000,MAX_PREVIEW_EDGE=2048;
   const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation","hue","warmth"],compareButton=document.getElementById("compareOriginal"),undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo"),cropPositionControls=document.getElementById("cropPositionControls"),cropXInput=document.getElementById("cropX"),cropYInput=document.getElementById("cropY"),cropXValue=document.getElementById("cropXValue"),cropYValue=document.getElementById("cropYValue");
   const HISTORY_LIMIT=40;
-  let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,straightenAngle=0,flipX=false,flipY=false,cropRatio="original",cropMode="original",customCropWidth=1,customCropHeight=1,cropX=50,cropY=50,loadSequence=0,editHistory=[],historyIndex=-1,renderedGeometry=null,compareKeyActive=false,compareWasPressedBeforeKey=false;
+  let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,straightenAngle=0,flipX=false,flipY=false,cropRatio="original",cropMode="original",customCropWidth=1,customCropHeight=1,cropX=50,cropY=50,loadSequence=0,editHistory=[],historyIndex=-1,renderedGeometry=null,compareKeyActive=false,compareWasPressedBeforeKey=false,cropDrag=null;
   const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
   const filterSupport=document.getElementById("filterSupport");
   filterSupport.hidden=supportsCanvasFilter;
@@ -186,6 +186,65 @@
     cropXInput.value=String(cropX);cropYInput.value=String(cropY);
     cropXValue.textContent=cropX+"%";cropYValue.textContent=cropY+"%";
   }
+  function updateCropDragAvailability(geometry){
+    const canDrag=Boolean(sourceImage&&cropRatio!=="original"&&geometry&&(
+      geometry.orientedWidth>geometry.outputWidth||geometry.orientedHeight>geometry.outputHeight
+    ));
+    canvas.dataset.cropDraggable=String(canDrag);
+    if(!canDrag)canvas.dataset.cropDragging="false";
+    canvas.setAttribute("aria-label",canDrag
+      ?"Pratinjau hasil edit foto. Geser langsung untuk mengatur posisi potongan."
+      :"Pratinjau hasil edit foto");
+  }
+  function releaseCropPointer(pointerId){
+    if(pointerId===null||typeof canvas.releasePointerCapture!=="function")return;
+    try{
+      if(typeof canvas.hasPointerCapture!=="function"||canvas.hasPointerCapture(pointerId))canvas.releasePointerCapture(pointerId);
+    }catch{}
+  }
+  function startCropDrag(event){
+    if(!sourceImage||!renderedGeometry||canvas.hidden||canvas.dataset.cropDraggable!=="true"||
+      compareButton.getAttribute("aria-pressed")==="true"||event.isPrimary===false||
+      (event.button!==undefined&&event.button!==0))return;
+    const rect=canvas.getBoundingClientRect();
+    if(!rect||rect.width<=0||rect.height<=0||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return;
+    const pointerId=Number.isFinite(event.pointerId)?event.pointerId:null;
+    cropDrag={
+      pointerId,startX:event.clientX,startY:event.clientY,startCropX:cropX,startCropY:cropY,
+      rectWidth:rect.width,rectHeight:rect.height,geometry:renderedGeometry
+    };
+    if(pointerId!==null&&typeof canvas.setPointerCapture==="function"){
+      try{canvas.setPointerCapture(pointerId)}catch{}
+    }
+    canvas.dataset.cropDragging="true";
+    if(typeof event.preventDefault==="function")event.preventDefault();
+  }
+  function moveCropDrag(event){
+    if(!cropDrag||(cropDrag.pointerId!==null&&event.pointerId!==cropDrag.pointerId))return;
+    if(!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return;
+    const deltaX=event.clientX-cropDrag.startX,deltaY=event.clientY-cropDrag.startY;
+    const geometry=cropDrag.geometry;
+    const extraX=Math.max(0,geometry.orientedWidth-geometry.outputWidth);
+    const extraY=Math.max(0,geometry.orientedHeight-geometry.outputHeight);
+    if(extraX>0)cropX=Math.min(100,Math.max(0,Math.round(cropDrag.startCropX-deltaX*geometry.outputWidth/cropDrag.rectWidth/extraX*100)));
+    if(extraY>0)cropY=Math.min(100,Math.max(0,Math.round(cropDrag.startCropY-deltaY*geometry.outputHeight/cropDrag.rectHeight/extraY*100)));
+    cropXInput.value=String(cropX);cropYInput.value=String(cropY);
+    if(!render()){cancelCropDrag(event);return}
+    canvas.dataset.cropDragging="true";
+    if(typeof event.preventDefault==="function")event.preventDefault();
+  }
+  function finishCropDrag(event){
+    if(!cropDrag||(cropDrag.pointerId!==null&&event.pointerId!==cropDrag.pointerId))return;
+    const active=cropDrag;cropDrag=null;canvas.dataset.cropDragging="false";releaseCropPointer(active.pointerId);
+    if(recordHistory())announce("Posisi crop diperbarui dengan menggeser pratinjau. Perubahan dapat dibatalkan.");
+  }
+  function cancelCropDrag(event){
+    if(!cropDrag||(cropDrag.pointerId!==null&&event.pointerId!==cropDrag.pointerId))return;
+    const active=cropDrag;cropDrag=null;
+    cropX=active.startCropX;cropY=active.startCropY;
+    cropXInput.value=String(cropX);cropYInput.value=String(cropY);
+    render();canvas.dataset.cropDragging="false";releaseCropPointer(active.pointerId);
+  }
   function render(){
     if(!sourceImage)return false;
     compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
@@ -193,7 +252,7 @@
       const geometry=getOutputGeometry(),scale=Math.min(1,MAX_PREVIEW_EDGE/Math.max(geometry.outputWidth,geometry.outputHeight));
       const previewWidth=Math.max(1,Math.round(geometry.outputWidth*scale)),previewHeight=Math.max(1,Math.round(geometry.outputHeight*scale));
       drawEditedImage(canvas,ctx,geometry,previewWidth,previewHeight);
-      renderedGeometry=geometry;syncCropPositionControls(geometry);
+      renderedGeometry=geometry;syncCropPositionControls(geometry);updateCropDragAvailability(geometry);
       sliders.forEach(name=>{document.getElementById(name+"Value").textContent=document.getElementById(name).value+(name==="hue"?"°":"%")});
       document.getElementById("vignetteValue").textContent=document.getElementById("vignette").value+"%";
       document.getElementById("canvasDimensions").textContent=geometry.outputWidth+" × "+geometry.outputHeight+" px";
@@ -327,6 +386,11 @@
   cropYInput.addEventListener("input",()=>{const value=Number(cropYInput.value);if(!Number.isFinite(value))return;cropY=Math.min(100,Math.max(0,value));render()});
   cropXInput.addEventListener("change",()=>{if(recordHistory())announce("Posisi crop horizontal diperbarui.")});
   cropYInput.addEventListener("change",()=>{if(recordHistory())announce("Posisi crop vertikal diperbarui.")});
+  canvas.addEventListener("pointerdown",startCropDrag);
+  canvas.addEventListener("lostpointercapture",finishCropDrag);
+  window.addEventListener("pointermove",moveCropDrag);
+  window.addEventListener("pointerup",finishCropDrag);
+  window.addEventListener("pointercancel",cancelCropDrag);
   document.getElementById("centerCrop").addEventListener("click",()=>{
     if(!sourceImage)return;
     if(cropX===50&&cropY===50){announce("Posisi crop sudah berada di tengah.");return}
