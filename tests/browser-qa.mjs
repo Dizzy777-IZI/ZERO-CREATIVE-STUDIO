@@ -5,7 +5,8 @@ import { mkdtemp, readFile, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
+import { getEncodedAudioBounds, getEncodedAudioPacketCoverage } from "./helpers/ffprobe-audio.mjs";
+import { parseVolumeResult, resolveVolumeMeasurement } from "./helpers/audio-volume.mjs";
 import { calculateTimelineExportDurationMs, calculateVideoExportDimensions } from "../web/cloudflare/video-timeline-core.mjs";
 
 const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
@@ -133,19 +134,30 @@ async function makeSolidPng(page, width, height) {
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
 }
 
-function parseMeanVolumeDb(result, label) {
-  assert.equal(result.status, 0, result.stderr || `FFmpeg ${label} volume analysis failed`);
-  const match = result.stderr.match(/mean_volume:\s*(-?inf|[-\d.]+) dB/i);
-  assert.ok(match, `FFmpeg must report mean audio volume for ${label}: ` + result.stderr);
-  return match[1].toLowerCase() === "-inf" ? -Infinity : Number(match[1]);
-}
-
 function meanVolumeDb(ffmpegPath, mediaPath, startSeconds, durationSeconds) {
   const filter = `atrim=start=${Number(startSeconds).toFixed(6)}:duration=${Number(durationSeconds).toFixed(6)},asetpts=PTS-STARTPTS,volumedetect`;
-  const result = spawnSync(ffmpegPath, [
+  const timestampResult = spawnSync(ffmpegPath, [
     "-hide_banner", "-nostats", "-i", mediaPath, "-map", "0:a:0", "-af", filter, "-f", "null", "-"
   ], { encoding: "utf8" });
-  return parseMeanVolumeDb(result, "timestamp-trimmed");
+  const timestampMeasurement = parseVolumeResult(timestampResult, "timestamp-trimmed");
+  if (timestampMeasurement.sampleCount > 0) return timestampMeasurement.meanVolumeDb;
+
+  // WebM pause/resume segments can make FFmpeg atrim select an empty timestamp
+  // window even when encoded packets cover it. Retry by seeking the input; if
+  // that also has no samples, keep the failure rather than weakening the dB gate.
+  const seekResult = spawnSync(ffmpegPath, [
+    "-hide_banner", "-nostats", "-i", mediaPath, "-ss", String(startSeconds), "-t", String(durationSeconds),
+    "-map", "0:a:0", "-vn", "-af", "volumedetect", "-f", "null", "-"
+  ], { encoding: "utf8" });
+  const measurement = resolveVolumeMeasurement(timestampResult, seekResult);
+  console.log(JSON.stringify({
+    check: "audio-volume-seek-fallback",
+    startSeconds,
+    durationSeconds,
+    sampleCount: measurement.sampleCount,
+    meanVolumeDb: measurement.meanVolumeDb
+  }));
+  return measurement.meanVolumeDb;
 }
 
 function meanVolumeDbSeek(ffmpegPath, mediaPath, startSeconds, durationSeconds) {
@@ -153,7 +165,29 @@ function meanVolumeDbSeek(ffmpegPath, mediaPath, startSeconds, durationSeconds) 
     "-hide_banner", "-nostats", "-i", mediaPath, "-ss", String(startSeconds), "-t", String(durationSeconds),
     "-map", "0:a:0", "-vn", "-af", "volumedetect", "-f", "null", "-"
   ], { encoding: "utf8" });
-  return parseMeanVolumeDb(result, "seek-based");
+  const measurement = parseVolumeResult(result, "seek-based");
+  assert.ok(measurement.sampleCount > 0, "FFmpeg seek-based measurement must decode audio samples: " + result.stderr);
+  return measurement.meanVolumeDb;
+}
+
+async function makeClippingPng(page) {
+  const dataUrl = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 96;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#000000";
+    context.fillRect(0, 0, 32, 96);
+    context.fillStyle = "#808080";
+    context.fillRect(32, 0, 64, 96);
+    context.fillStyle = "#ffffff";
+    context.fillRect(96, 0, 32, 96);
+    const result = canvas.toDataURL("image/png");
+    canvas.width = 1;
+    canvas.height = 1;
+    return result;
+  });
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
 }
 
 async function makeWebm(page) {
@@ -573,6 +607,40 @@ try {
     assert.ok(jpegBackgroundPixel.pixel[0] > 220 && jpegBackgroundPixel.pixel[1] < 40 &&
       jpegBackgroundPixel.pixel[2] < 40, "transparent source pixels must use the selected red JPEG background: " + JSON.stringify(jpegBackgroundPixel));
     console.log(JSON.stringify({ check: "image-jpeg-custom-background-export", ...jpegBackgroundPixel }));
+    const clippingPng = await makeClippingPng(imagePage);
+    await imagePage.locator("#photo").setInputFiles({
+      name: "zero-clipping-analysis.png",
+      mimeType: "image/png",
+      buffer: clippingPng
+    });
+    await imagePage.waitForFunction(() => {
+      const canvas = document.querySelector("#preview");
+      return canvas && !canvas.hidden && canvas.width === 128 && canvas.height === 96;
+    }, null, { timeout: 30000 });
+    const clippingPixelBefore = await imagePage.locator("#preview").evaluate(canvas =>
+      Array.from(canvas.getContext("2d").getImageData(16, 48, 1, 1).data));
+    const undoDisabledBeforeClipping = await imagePage.locator("#undo").isDisabled();
+    await imagePage.locator("#analyzeClipping").click();
+    const clippingReport = await imagePage.locator("#clippingReport").textContent();
+    assert.match(clippingReport, /Bayangan terpotong: 25\.0%/);
+    assert.match(clippingReport, /Sorotan terpotong: 25\.0%/);
+    assert.equal(await imagePage.locator("#undo").isDisabled(), undoDisabledBeforeClipping,
+      "clipping analysis must not create an edit-history entry");
+    const clippingPixelAfter = await imagePage.locator("#preview").evaluate(canvas =>
+      Array.from(canvas.getContext("2d").getImageData(16, 48, 1, 1).data));
+    assert.deepEqual(clippingPixelAfter, clippingPixelBefore,
+      "clipping analysis must not modify the visible preview pixels");
+    await imagePage.locator("#brightness").evaluate(input => {
+      input.value = "110";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.match(await imagePage.locator("#clippingReport").textContent(), /jalankan analisis ulang/i,
+      "an edit must invalidate the previous clipping report");
+    await imagePage.locator("#analyzeClipping").click();
+    assert.match(await imagePage.locator("#clippingReport").textContent(), /Bayangan terpotong: 25\.0%/,
+      "re-running the analysis must inspect the latest rendered preview");
+    console.log(JSON.stringify({ check: "image-clipping-analysis-preview-only", report: await imagePage.locator("#clippingReport").textContent() }));
     await imagePage.locator("#photo").setInputFiles({
       name: "zero-synthetic-small.png",
       mimeType: "image/png",
@@ -1763,6 +1831,20 @@ try {
     (fadeClipTiming.duration - fadeOutSeconds * 0.25) / fadeClipTiming.playbackRate;
   const fadeTailDuration = Math.min(0.04, fadeOutSeconds * 0.15 / fadeClipTiming.playbackRate);
   const fadeClipOutputEnd = fadeClipStart + fadeClipDuration;
+  const audioPacketCoverage = {
+    muted: getEncodedAudioPacketCoverage(audioPacketInfo, 0.45, 0.2),
+    audible: getEncodedAudioPacketCoverage(audioPacketInfo, 0.75, 0.35),
+    fadeHead: getEncodedAudioPacketCoverage(audioPacketInfo, fadeHeadStart, fadeHeadDuration),
+    fadeMiddle: getEncodedAudioPacketCoverage(audioPacketInfo, fadeMiddleStart, fadeMiddleDuration),
+    fadeTail: getEncodedAudioPacketCoverage(audioPacketInfo, fadeTailStart, fadeTailDuration)
+  };
+  for (const [label, coverage] of Object.entries(audioPacketCoverage)) {
+    if (label === "muted") continue;
+    assert.ok(coverage.ratio >= 0.8,
+      label + " measurement window must be covered by encoded audio packets: " + JSON.stringify(coverage));
+    assert.ok(coverage.start >= encodedAudioBounds.start - 0.02 && coverage.end <= encodedAudioBounds.end + 0.02,
+      label + " measurement window must remain within the encoded audio packet bounds: " + JSON.stringify({ coverage, encodedAudioBounds }));
+  }
   for (const [label, start, duration] of [
     ["fade-in", fadeHeadStart, fadeHeadDuration],
     ["middle", fadeMiddleStart, fadeMiddleDuration],
@@ -1772,14 +1854,19 @@ try {
       label + " audio measurement must stay inside the selected clip: " + JSON.stringify({ start, duration, fadeClipStart, fadeClipOutputEnd }));
   }
   // Sample well inside the muted segment, away from the gain ramp at its boundary.
-  const mutedClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.45, 0.2);
+  // Opus may omit packets for a fully muted segment (DTX). Treat an empty
+  // packet window as digital silence only for this explicitly muted clip;
+  // audible and fade windows above must have encoded packet coverage.
+  const mutedClipMeanDb = audioPacketCoverage.muted.ratio < 0.05
+    ? -Infinity
+    : meanVolumeDb(ffmpegPath, audioIncludedPath, 0.45, 0.2);
   const audibleClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.75, 0.35);
   const fadeHeadMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeHeadStart, fadeHeadDuration);
   const fadeMiddleMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeMiddleStart, fadeMiddleDuration);
   const fadeTailMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeTailStart, fadeTailDuration);
   console.log(JSON.stringify({
     check: "video-per-clip-audio-volume-and-fades-export",
-    mutedClipMeanDb, audibleClipMeanDb, fadeHeadMeanDb, fadeMiddleMeanDb, fadeTailMeanDb,
+    mutedClipMeanDb, audibleClipMeanDb, fadeHeadMeanDb, fadeMiddleMeanDb, fadeTailMeanDb, audioPacketCoverage,
     fadeMeasurementWindows: { theoreticalFadeClipStart, fadeClipStart, fadeClipDuration, fadeClipOutputEnd, audioTrackOffsetSeconds, recorderActiveDurationSeconds, formatDurationSeconds, fadeHeadStart, fadeHeadDuration, fadeMiddleStart, fadeMiddleDuration, fadeTailStart, fadeTailDuration }
   }));
   assert.ok(mutedClipMeanDb < -55,
