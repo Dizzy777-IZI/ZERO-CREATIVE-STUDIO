@@ -179,7 +179,11 @@ jobs:
       - name: Install Selenium WebDriver without changing project dependencies
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund selenium-webdriver@4.39.0
       - name: Enable native Safari WebDriver
-        run: safaridriver --enable
+        run: |
+          defaults write com.apple.Safari IncludeDevelopMenu -bool true
+          defaults write com.apple.Safari AllowRemoteAutomation -bool true
+          defaults read com.apple.Safari AllowRemoteAutomation
+          /usr/bin/safaridriver --version
       - name: Wait for current PR preview
         shell: bash
         run: |
