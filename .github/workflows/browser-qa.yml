@@ -51,10 +51,12 @@ jobs:
                 grep -Fq 'MAX_EXPORT_PIXELS=40_000_000' /tmp/zero-editor.html &&
                 grep -Fq 'id="includeAudio"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportResolution"' /tmp/zero-video-editor.html &&
+                grep -Fq 'id="exportFrameRate"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="clipVolume"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="toggleClipMute"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFilename"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFilenamePreview"' /tmp/zero-video-editor.html &&
+                grep -Fq 'id="exportFrameRate"' /tmp/zero-video-editor.html &&
                 grep -Fq 'const includeAudio = $("includeAudio").checked' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="jpegBackground"' /tmp/zero-editor.html &&
                 grep -Fq 'id="warmth"' /tmp/zero-editor.html &&
@@ -71,7 +73,8 @@ jobs:
                 grep -Fq 'id="timeline"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="clipList"' /tmp/zero-video-editor.html &&
                 grep -Fq 'src="./video-timeline.mjs"' /tmp/zero-video-editor.html &&
-                grep -Fq 'canvas.captureStream(30)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'canvas.captureStream(frameRate)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'validateVideoExportFrameRate' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function nextTimelineClip' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function applyClipVolume(clip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'timeline.setPlaybackRate' /tmp/zero-video-timeline.mjs &&
@@ -91,6 +94,8 @@ jobs:
                 grep -Fq 'id="resetColor"' /tmp/zero-editor.html &&
                 grep -Fq 'id="resetComposition"' /tmp/zero-editor.html &&
                 grep -Fq 'id="compositionGuide"' /tmp/zero-editor.html &&
+                grep -Fq 'id="autoTone"' /tmp/zero-editor.html &&
+                grep -Fq 'function calculateAutoTone(imageData)' /tmp/zero-editor.html &&
                 grep -Fq 'id="compositionGuides"' /tmp/zero-editor.html &&
                 grep -Fq 'id="centerCrop"' /tmp/zero-editor.html &&
                 grep -Fq 'function scheduleAudioOnPresentedFrame(clip)' /tmp/zero-video-timeline.mjs &&
@@ -180,6 +185,7 @@ jobs:
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund selenium-webdriver@4.39.0
       - name: Enable native Safari WebDriver
         run: |
+          sudo -n /usr/bin/safaridriver --enable
           defaults write com.apple.Safari IncludeDevelopMenu -bool true
           defaults write com.apple.Safari AllowRemoteAutomation -bool true
           defaults read com.apple.Safari AllowRemoteAutomation

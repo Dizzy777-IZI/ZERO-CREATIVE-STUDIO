@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile } from "./video-timeline-core.mjs"
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, validateVideoExportFrameRate, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile } from "./video-timeline-core.mjs"
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -401,7 +401,7 @@ function handleTimelineTime() {
 
 function setLocked(value) {
   recording = value;
-  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "toggleClipMute", "fadeIn", "fadeOut", "previewClip", "reset", "addClip", "includeAudio", "exportResolution", "exportFilename", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
+  ["videoFile", "start", "end", "startExact", "endExact", "playbackRate", "clipVolume", "toggleClipMute", "fadeIn", "fadeOut", "previewClip", "reset", "addClip", "includeAudio", "exportResolution", "exportFrameRate", "exportFilename", "splitAtPlayhead"].forEach(id => { const control = $(id); if (control) control.disabled = value; });
   renderTimeline();
 }
 
@@ -500,6 +500,13 @@ async function exportTimeline() {
     say("Resolusi ekspor tidak valid: " + error.message);
     return;
   }
+  let frameRate;
+  try {
+    frameRate = validateVideoExportFrameRate(Number($("exportFrameRate").value));
+  } catch (error) {
+    say("Frame rate ekspor tidak valid: " + error.message);
+    return;
+  }
   const canvas = document.createElement("canvas");
   canvas.width = exportDimensions.width;
   canvas.height = exportDimensions.height;
@@ -525,7 +532,7 @@ async function exportTimeline() {
   try {
     // Start canvas capture only after the AudioContext clock is running so the
     // independently sourced MediaStream tracks share the same export start.
-    videoStream = canvas.captureStream(30);
+    videoStream = canvas.captureStream(frameRate);
   } catch (error) {
     video.controls = true; setLocked(false); exportAudioEnabled = false; activeExportClip = null; cancelPendingAudioFrame();
     say(`Stream video tidak dapat disiapkan: ${error.message}`);

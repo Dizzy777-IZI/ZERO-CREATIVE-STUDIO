@@ -255,6 +255,26 @@ try {
     assert.equal(await imagePage.locator("#compositionGuides").getAttribute("data-guide"), "center");
     await imagePage.locator("#compositionGuide").selectOption("off");
     assert.equal(await imagePage.locator("#compositionGuides").isVisible(), false);
+    const neutralTonePixel = await imagePage.locator("#preview").evaluate(canvas =>
+      Array.from(canvas.getContext("2d").getImageData(1024, 768, 1, 1).data));
+    await imagePage.locator("#autoTone").click();
+    const autoToneSettings = await imagePage.evaluate(() => ({
+      brightness: Number(document.querySelector("#brightness").value),
+      contrast: Number(document.querySelector("#contrast").value),
+      pixel: Array.from(document.querySelector("#preview").getContext("2d").getImageData(1024, 768, 1, 1).data)
+    }));
+    assert.ok(autoToneSettings.brightness !== 100 || autoToneSettings.contrast !== 100,
+      "Auto tone must derive non-neutral settings from the local source pixels");
+    assert.notDeepEqual(autoToneSettings.pixel.slice(0, 3), neutralTonePixel.slice(0, 3),
+      "Auto tone must change actual preview pixels");
+    await imagePage.locator("#undo").click();
+    assert.equal(await imagePage.locator("#brightness").inputValue(), "100");
+    assert.equal(await imagePage.locator("#contrast").inputValue(), "100",
+      "undo restores both tone controls as one edit");
+    await imagePage.locator("#redo").click();
+    assert.equal(Number(await imagePage.locator("#brightness").inputValue()), autoToneSettings.brightness);
+    assert.equal(Number(await imagePage.locator("#contrast").inputValue()), autoToneSettings.contrast);
+    await imagePage.locator("#undo").click();
     const baselineVignettePixels = await imagePage.locator("#preview").evaluate(canvas => {
       const context = canvas.getContext("2d");
       const sample = (x, y) => [...context.getImageData(x, y, 1, 1).data];
@@ -669,6 +689,18 @@ try {
     window.__zeroRecorderTrace = [];
     window.__zeroAudioContextTrace = [];
     window.__zeroPresentedFrameTrace = [];
+    window.__zeroCaptureStreamTrace = [];
+    const originalCanvasCaptureStream = HTMLCanvasElement.prototype.captureStream;
+    if (typeof originalCanvasCaptureStream === "function") {
+      HTMLCanvasElement.prototype.captureStream = function (frameRate) {
+        const stream = originalCanvasCaptureStream.call(this, frameRate);
+        window.__zeroCaptureStreamTrace.push({
+          requestedFrameRate: frameRate,
+          videoTrackSettings: stream.getVideoTracks().map(track => track.getSettings())
+        });
+        return stream;
+      };
+    }
     const frameCallbackPrototype = HTMLVideoElement.prototype;
     const originalRequestVideoFrameCallback = frameCallbackPrototype.requestVideoFrameCallback;
     if (typeof originalRequestVideoFrameCallback === "function" && !originalRequestVideoFrameCallback.__zeroFrameTracePatched) {
@@ -771,6 +803,7 @@ try {
   const videoResponse = await videoPage.goto(base + "/video-editor.html", { waitUntil: "domcontentloaded", timeout: 45000 });
   assert.equal(videoResponse?.status(), 200);
   assert.equal(await videoPage.locator("#exportResolution").inputValue(), "1920", "Video Studio defaults to a 1080p long-edge cap");
+  assert.equal(await videoPage.locator("#exportFrameRate").inputValue(), "30", "Video Studio defaults to a 30 fps capture target");
   assert.deepEqual(calculateVideoExportDimensions(2160, 3840, 1920), { width: 1080, height: 1920, scale: 0.5 },
     "portrait exports must cap the long edge instead of incorrectly capping width only");
   const webm = await makeWebm(videoPage);
@@ -1590,16 +1623,23 @@ try {
     window.__zeroRecorderTrace = [];
     window.__zeroAudioContextTrace = [];
   });
+  await videoPage.locator("#exportFrameRate").selectOption("24");
   const audioDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 });
   await videoPage.locator("#export").click();
   await videoPage.waitForFunction(() => document.querySelector("#clipVolume")?.disabled === true,
     null, { timeout: 5000 });
+  assert.equal(await videoPage.locator("#exportFrameRate").isDisabled(), true,
+    "frame-rate selection must lock during export");
   assert.equal(await videoPage.locator("#clipVolume").isDisabled(), true,
     "per-clip volume must lock while export is in progress");
   assert.equal(await videoPage.locator("#fadeIn").isDisabled(), true, "fade controls must lock during export");
   assert.equal(await videoPage.locator("#fadeOut").isDisabled(), true, "fade controls must lock during export");
   const [audioIncludedDownload] = await Promise.all([audioDownloadPromise]);
   const audioIncludedPath = await audioIncludedDownload.path();
+  const firstCaptureTrace = await videoPage.evaluate(() => window.__zeroCaptureStreamTrace.at(-1));
+  assert.equal(firstCaptureTrace?.requestedFrameRate, 24, "24 fps selection must reach canvas captureStream");
+  assert.ok(Math.abs(Number(firstCaptureTrace?.videoTrackSettings?.[0]?.frameRate) - 24) <= 1,
+    "captured video track must report the requested 24 fps target: " + JSON.stringify(firstCaptureTrace));
   const schedulerTrace = await videoPage.evaluate(() => ({
     audioParams: (window.__zeroAudioParamTrace || []).slice(-100),
     presentedFrames: (window.__zeroPresentedFrameTrace || []).slice(-100),
@@ -1636,7 +1676,7 @@ try {
       "AudioContext must resume before MediaRecorder resumes on the next playing event");
   }
   const ffprobePath = execFileSync("which", ["ffprobe"], { encoding: "utf8" }).trim();
-  const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration,time_base", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
+  const audioVideoTiming = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration,time_base,avg_frame_rate,r_frame_rate", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
   const audioPacketInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_packets", "-select_streams", "a:0", "-show_entries", "format=start_time,duration:stream=codec_type,start_time,duration:packet=pts_time,dts_time,duration_time", "-of", "json", audioIncludedPath], { encoding: "utf8" }));
   console.log(JSON.stringify({
     check: "video-export-audio-video-track-timing",
@@ -1674,6 +1714,14 @@ try {
     { includeAudio: true, audioBaseLatency: schedulerTrace.audioBaseLatency }
   );
   const encodedAudioBounds = getEncodedAudioBounds(audioPacketInfo);
+  const videoStreamTiming = (audioVideoTiming.streams || []).find(stream => stream.codec_type === "video");
+  const parseRate = value => {
+    const [numerator, denominator] = String(value || "").split("/").map(Number);
+    return Number.isFinite(numerator) && Number.isFinite(denominator) && denominator > 0 ? numerator / denominator : NaN;
+  };
+  const encodedFrameRate = parseRate(videoStreamTiming?.avg_frame_rate) || parseRate(videoStreamTiming?.r_frame_rate);
+  assert.ok(Number.isFinite(encodedFrameRate) && Math.abs(encodedFrameRate - 24) <= 1.5,
+    "encoded WebM must retain the selected 24 fps target: " + JSON.stringify(videoStreamTiming));
   const formatDurationSeconds = Number(audioVideoTiming.format?.duration);
   const expectedTimelineDurationSeconds = audioClipTimings.reduce((sum, item) => sum + item.outputDuration, 0);
   assert.ok(Number.isFinite(formatDurationSeconds) &&
@@ -1732,12 +1780,24 @@ try {
     "fade-out must reduce the final part of the clip by at least 6 dB: " + fadeTailMeanDb + " vs " + fadeMiddleMeanDb);
   await videoPage.waitForFunction(() => !document.querySelector("#includeAudio")?.disabled);
   await videoPage.locator("#includeAudio").uncheck();
+  await videoPage.locator("#exportFrameRate").selectOption("60");
   assert.equal(await videoPage.locator("#includeAudio").isChecked(), false);
   const [mutedExportDownload] = await Promise.all([
     videoPage.waitForEvent("download", { timeout: 45000 }),
     videoPage.locator("#export").click()
   ]);
   const mutedExportPath = await mutedExportDownload.path();
+  const secondCaptureTrace = await videoPage.evaluate(() => window.__zeroCaptureStreamTrace.at(-1));
+  assert.equal(secondCaptureTrace?.requestedFrameRate, 60, "60 fps selection must reach canvas captureStream");
+  assert.ok(Math.abs(Number(secondCaptureTrace?.videoTrackSettings?.[0]?.frameRate) - 60) <= 1,
+    "captured video track must report the requested 60 fps target: " + JSON.stringify(secondCaptureTrace));
+  const mutedVideoTiming = JSON.parse(execFileSync(ffprobePath, [
+    "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate,r_frame_rate",
+    "-of", "json", mutedExportPath
+  ], { encoding: "utf8" }));
+  const mutedRate = parseRate(mutedVideoTiming.streams?.[0]?.avg_frame_rate) || parseRate(mutedVideoTiming.streams?.[0]?.r_frame_rate);
+  assert.ok(Number.isFinite(mutedRate) && Math.abs(mutedRate - 60) <= 2,
+    "encoded silent WebM must retain the selected 60 fps target: " + JSON.stringify(mutedVideoTiming));
   const mutedExportInfo = JSON.parse(execFileSync(ffprobePath, ["-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", mutedExportPath], { encoding: "utf8" }));
   assert.ok(mutedExportInfo.streams?.some(stream => stream.codec_type === "video"),
     "audio-free export must retain its video track");

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
-import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, isLocalBlobUrl, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, validateVideoExportFrameRate, isLocalBlobUrl, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -88,6 +88,21 @@ test("video export dimensions cap the longest edge for portrait and landscape wi
     { width: 640, height: 360, scale: 1 }, "small sources must never be upscaled");
   assert.throws(() => calculateVideoExportDimensions(0, 1080, 1920), RangeError);
   assert.throws(() => calculateVideoExportDimensions(1920, 1080, 1080), RangeError);
+});
+
+test("video export frame-rate validation accepts only 24, 30, or 60 fps", () => {
+  for (const frameRate of [24, 30, 60]) assert.equal(validateVideoExportFrameRate(frameRate), frameRate);
+  for (const frameRate of [0, 23, 25, 29.97, 50, 120, NaN, Infinity, "30"]) {
+    assert.throws(() => validateVideoExportFrameRate(frameRate), RangeError, String(frameRate));
+  }
+});
+
+test("Video Studio exposes, validates, and locks the selected export frame rate", () => {
+  assert.match(html, /id="exportFrameRate"/);
+  for (const value of ["24", "30", "60"]) assert.ok(html.includes(`<option value="${value}"`));
+  assert.ok(editor.includes('validateVideoExportFrameRate(Number($("exportFrameRate").value))'));
+  assert.ok(editor.includes("videoStream = canvas.captureStream(frameRate)"));
+  assert.match(editor, /"exportFrameRate"/);
 });
 
 test("Video Studio exposes and locks the selected export resolution", () => {
@@ -594,7 +609,7 @@ test("video export starts or resumes MediaRecorder before each clip begins playb
 
 test("export aligns canvas capture after AudioContext resume and anchors fades to live media time", () => {
   const resumeIndex = editor.indexOf("await audioContext.resume()");
-  const captureIndex = editor.indexOf("videoStream = canvas.captureStream(30)");
+  const captureIndex = editor.indexOf("videoStream = canvas.captureStream(frameRate)");
   assert.ok(resumeIndex >= 0 && captureIndex > resumeIndex,
     "canvas capture must begin after the optional AudioContext resume so audio/video tracks share the export start");
   const playingStart = editor.indexOf('video.addEventListener("playing"');

@@ -4,6 +4,7 @@ export const VIDEO_PLAYBACK_RATES = new Set([0.5, 0.75, 1, 1.25, 1.5, 2]);
 export const MAX_AUDIO_FADE_SECONDS = 10;
 export const AUDIO_CAPTURE_TAIL_PADDING_MS = 200;
 export const VIDEO_EXPORT_MAX_EDGES = new Set([1280, 1920]);
+export const VIDEO_EXPORT_FRAME_RATES = new Set([24, 30, 60]);
 
 export function calculateVideoExportDimensions(sourceWidth, sourceHeight, maxEdge = 1920) {
   if (!Number.isSafeInteger(sourceWidth) || !Number.isSafeInteger(sourceHeight) ||
@@ -17,6 +18,13 @@ export function calculateVideoExportDimensions(sourceWidth, sourceHeight, maxEdg
   const width = Math.max(2, Math.floor(sourceWidth * scale / 2) * 2);
   const height = Math.max(2, Math.floor(sourceHeight * scale / 2) * 2);
   return { width, height, scale };
+}
+
+export function validateVideoExportFrameRate(frameRate) {
+  if (!VIDEO_EXPORT_FRAME_RATES.has(frameRate)) {
+    throw new RangeError("Frame rate ekspor harus 24, 30, atau 60 fps.");
+  }
+  return frameRate;
 }
 
 export function calculateTimelineExportDurationMs(clips, { includeAudio = false, audioBaseLatency = 0 } = {}) {

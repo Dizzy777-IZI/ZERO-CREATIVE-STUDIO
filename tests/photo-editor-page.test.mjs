@@ -15,7 +15,7 @@ function extractInlineScript(markup) {
 
 function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/png", size: 128 }, blobTypeOverride = null) {
   const ids = [
-    "photo", "preview", "empty", "controls", "status", "filterSupport",
+    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone",
     "brightness", "brightnessValue", "contrast", "contrastValue",
     "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "resetComposition", "compositionGuide", "compositionGuides", "download"
   ];
@@ -66,6 +66,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const exportDrawCalls = [];
   const exportFillCalls = [];
   const createdExportCanvases = [];
+  const createdSampleCanvases = [];
   const scales = [];
   let gradientCalls = 0;
   const rotations = [];
@@ -109,8 +110,13 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
       if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
       if (tag === "canvas") {
         const exportContext = { fillStyle: "#000000", save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, createRadialGradient() { gradientCalls += 1; return { addColorStop() {} }; }, fillRect(...args) { exportFillCalls.push({ fillStyle: this.fillStyle, args }); }, drawImage(...args) { exportDrawCalls.push(args); } };
-        const exportCanvas = { width: 0, height: 0, getContext() { return exportContext; }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type: blobTypeOverride ?? type }); } };
-        createdExportCanvases.push(exportCanvas);
+        const sampleValues = Array.from({ length: 12 }, (_, index) => 20 + index * 12);
+        const sampleData = new Uint8ClampedArray(sampleValues.flatMap(value => [value, value, value, 255]));
+        const sampleContext = { drawImage() {}, getImageData() { return { data: sampleData }; } };
+        const exportCanvas = { width: 0, height: 0, getContext(type, options) {
+          if (options?.willReadFrequently) { createdSampleCanvases.push(this); return sampleContext; }
+          createdExportCanvases.push(this); return exportContext;
+        }, toBlob(callback, type, quality) { exportCalls.push({ type, quality, width: this.width, height: this.height }); callback({ size: 12, type: blobTypeOverride ?? type }); } };
         return exportCanvas;
       }
       throw new Error("Unexpected DOM element creation: " + tag);
@@ -129,8 +135,32 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, getGradientCalls: () => gradientCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdImages, createdUrls, revokedUrls, rotations };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, getGradientCalls: () => gradientCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdSampleCanvases, createdImages, createdUrls, revokedUrls, rotations };
 }
+
+test("auto tone samples local pixels, applies bounded brightness/contrast, and supports undo/redo", () => {
+  const { elements, createdSampleCanvases } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.autoTone.disabled, false);
+  elements.autoTone.click();
+  const applied = [Number(elements.brightness.value), Number(elements.contrast.value)];
+  assert.notDeepEqual(applied, [100, 100], "the synthetic tonal range must produce a real adjustment");
+  assert.ok(applied[0] >= 70 && applied[0] <= 140);
+  assert.ok(applied[1] >= 75 && applied[1] <= 160);
+  assert.equal(elements.undo.disabled, false, "auto tone is one undoable edit");
+  assert.deepEqual([createdSampleCanvases[0].width, createdSampleCanvases[0].height], [1, 1],
+    "the temporary analysis canvas bitmap is released immediately");
+  elements.undo.click();
+  assert.deepEqual([elements.brightness.value, elements.contrast.value], ["100", "100"]);
+  elements.redo.click();
+  assert.deepEqual([elements.brightness.value, elements.contrast.value], applied.map(String));
+  elements.undo.click();
+  assert.deepEqual([elements.brightness.value, elements.contrast.value], ["100", "100"]);
+});
+
+test("auto tone is disabled when Canvas 2D filters are unavailable", () => {
+  const { elements } = runEditorWithCanvasFilter(false);
+  assert.equal(elements.autoTone.disabled, true);
+});
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {
   assert.equal(extractInlineScript("<script>safe()</script>"), "safe()");
