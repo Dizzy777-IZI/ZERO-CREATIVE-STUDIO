@@ -53,6 +53,7 @@ jobs:
                 grep -Fq 'id="exportResolution"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFrameRate"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="clipVolume"' /tmp/zero-video-editor.html &&
+                grep -Fq 'id="clipVolumeDb"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="toggleClipMute"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFilename"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFilenamePreview"' /tmp/zero-video-editor.html &&
@@ -191,7 +192,6 @@ jobs:
           defaults write com.apple.Safari IncludeDevelopMenu -bool true
           defaults write com.apple.Safari AllowRemoteAutomation -bool true
           defaults read com.apple.Safari AllowRemoteAutomation
-          defaults write com.apple.Safari IncludeDevelopMenu -bool true
           defaults write com.apple.Safari AllowJavaScriptFromAppleEvents -bool true
           defaults read com.apple.Safari AllowJavaScriptFromAppleEvents
           /usr/bin/safaridriver --version
