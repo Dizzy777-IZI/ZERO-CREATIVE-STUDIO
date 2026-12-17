@@ -12,7 +12,9 @@ test("encoded audio bounds prefer packet timestamps when WebM stream duration is
       { pts_time: "0.063000", duration_time: "0.020000" }
     ]
   });
-  assert.deepEqual(bounds, { start: 0.023, end: 0.083, duration: 0.06 });
+  assert.equal(bounds.start, 0.023);
+  assert.equal(bounds.end, 0.083);
+  assert.ok(Math.abs(bounds.duration - 0.06) < 1e-12);
 });
 
 test("encoded audio packet coverage merges overlapping packets and clips to the requested window", () => {
@@ -23,8 +25,8 @@ test("encoded audio packet coverage merges overlapping packets and clips to the 
       { pts_time: "0.080", duration_time: "0.020" }
     ]
   }, 0.01, 0.1);
-  assert.equal(coverage.coveredSeconds, 0.07);
-  assert.equal(coverage.ratio, 0.7);
+  assert.ok(Math.abs(coverage.coveredSeconds - 0.07) < 1e-12);
+  assert.ok(Math.abs(coverage.ratio - 0.7) < 1e-12);
 });
 
 test("encoded audio packet coverage reports gaps instead of treating the outer bounds as continuous", () => {
@@ -34,8 +36,8 @@ test("encoded audio packet coverage reports gaps instead of treating the outer b
       { pts_time: "0.080", duration_time: "0.020" }
     ]
   }, 0, 0.1);
-  assert.equal(coverage.coveredSeconds, 0.04);
-  assert.equal(coverage.ratio, 0.4);
+  assert.ok(Math.abs(coverage.coveredSeconds - 0.04) < 1e-12);
+  assert.ok(Math.abs(coverage.ratio - 0.4) < 1e-12);
 });
 
 test("encoded audio packet coverage returns zero when no valid packets overlap", () => {

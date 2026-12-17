@@ -946,10 +946,10 @@ test("photo editor history stores bounded edit settings rather than pixel snapsh
   assert.match(html, /cropX,cropY/);
   assert.match(html, /a\.cropX===b\.cropX&&a\.cropY===b\.cropY/);
   assert.doesNotMatch(html, /putImageData\s*\(/);
-  assert.equal((html.match(/getImageData\s*\(/g) || []).length, 1,
-    "history stores bounded edit settings; pixel reads are limited to the Auto tone sample");
-  assert.match(html, /sampleCanvas\.width=width;sampleCanvas\.height=height/);
-  assert.match(html, /sampleCanvas\.width=1;sampleCanvas\.height=1/);
+  assert.equal((html.match(/getImageData\s*\(/g) || []).length, 2,
+    "history stores edit settings; only bounded Auto tone and clipping analysis read sampled pixels");
+  assert.match(html, /const scale=Math.min\(1,256\/Math.max\(canvas\.width,canvas\.height\)\)/);
+  assert.equal((html.match(/sampleCanvas\.width=1;sampleCanvas\.height=1/g) || []).length, 2);
   assert.match(html, /a\.hue===b\.hue/);
 });
 
