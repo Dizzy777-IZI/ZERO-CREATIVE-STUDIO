@@ -413,11 +413,15 @@ try {
     assert.ok(luma(rightCropPixel) > luma(leftCropPixel),
       "horizontal crop position 100 must select the right side of the source image");
     await setCropPosition(50);
+    await imagePage.locator("#preview").scrollIntoViewIfNeeded();
     const cropCanvasBox = await imagePage.locator("#preview").boundingBox();
     assert.ok(cropCanvasBox && cropCanvasBox.width > 0, "cropped preview must expose a draggable canvas");
     assert.equal(await imagePage.locator("#preview").getAttribute("data-crop-draggable"), "true");
     const dragStartX = cropCanvasBox.x + cropCanvasBox.width / 2;
     const dragStartY = cropCanvasBox.y + cropCanvasBox.height / 2;
+    const dragHitTarget = await imagePage.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id || null,
+      { x: dragStartX, y: dragStartY });
+    assert.equal(dragHitTarget, "preview", "pointer coordinates must target the visible crop canvas");
     await imagePage.mouse.move(dragStartX, dragStartY);
     await imagePage.mouse.down();
     assert.equal(await imagePage.locator("#preview").getAttribute("data-crop-dragging"), "true",
