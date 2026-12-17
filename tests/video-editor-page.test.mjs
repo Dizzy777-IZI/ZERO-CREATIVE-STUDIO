@@ -665,6 +665,7 @@ test("Video Studio documents and guards keyboard shortcuts for timeline duplicat
   assert.match(editor, /duplicateTimelineClip\(selectedId\)/);
   assert.match(editor, /removeClip\(selectedId\)/);
   assert.match(editor, /isTextEntryTarget\(event\.target\)/);
+  assert.match(editor, /event\.repeat/);
   assert.match(editor, /if \(recording \|\| event\.isComposing/);
 });
 

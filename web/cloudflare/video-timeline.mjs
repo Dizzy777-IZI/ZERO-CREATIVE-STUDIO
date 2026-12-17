@@ -789,7 +789,7 @@ function isTextEntryTarget(target) {
   return ["input", "select", "textarea"].includes(tag) || target?.isContentEditable === true;
 }
 window.addEventListener("keydown", event => {
-  if (recording || event.isComposing || event.altKey || event.shiftKey || isTextEntryTarget(event.target)) return;
+  if (recording || event.isComposing || event.repeat || event.altKey || event.shiftKey || isTextEntryTarget(event.target)) return;
   const key = String(event.key || "").toLowerCase();
   if ((event.ctrlKey || event.metaKey) && key === "d") {
     if (!selectedClip()) return;

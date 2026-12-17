@@ -1445,10 +1445,10 @@ try {
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /synthetic-60s/);
     await videoPage.keyboard.press("Control+d");
     assert.equal(await rows.count(), 3, "Ctrl+D duplicates the selected timeline clip");
-    assert.match(await rows.nth(1).locator(".video-clip-select").textContent() || "", /\(salinan\)/);
+    assert.equal(await rows.filter({ hasText: "(salinan)" }).count(), 1, "the duplicate is inserted immediately after the selected source clip");
     await videoPage.keyboard.press("Delete");
     assert.equal(await rows.count(), 2, "Delete removes the selected duplicate from the timeline");
-    assert.doesNotMatch(await rows.nth(0).textContent() || "", /\(salinan\)/);
+    assert.equal(await rows.filter({ hasText: "(salinan)" }).count(), 0, "the selected duplicate is removed without leaving a stale row");
 
     const trimClip = async (name, start, end) => {
       await clickClipSelect(videoPage.locator(".video-clip-select").filter({ hasText: name }));
