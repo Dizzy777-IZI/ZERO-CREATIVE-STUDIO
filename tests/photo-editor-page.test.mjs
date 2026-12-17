@@ -347,6 +347,9 @@ test("photo editor pans an active crop with pointer drag and commits one undoabl
   elements.preview.listeners.pointerdown(pointer(7, 100, 100));
   assert.equal(elements.preview.capturedPointerId, 7, "drag captures the active pointer");
   windowListeners.pointermove(pointer(7, 120, 100));
+  elements.preview.listeners.lostpointercapture(pointer(7, 120, 100));
+  assert.equal(elements.preview.dataset.cropDragging, "true", "a canvas redraw may release capture without ending the drag");
+  windowListeners.pointermove(pointer(7, 125, 100));
   const draggedX = Number(elements.cropX.value);
   assert.ok(draggedX < 50, "dragging the image right selects a crop farther to the left");
   windowListeners.pointerup(pointer(7, 120, 100));
