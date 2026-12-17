@@ -142,18 +142,26 @@ function meanVolumeDb(ffmpegPath, mediaPath, startSeconds, durationSeconds) {
   const timestampMeasurement = parseVolumeResult(timestampResult, "timestamp-trimmed");
   if (timestampMeasurement.sampleCount > 0) return timestampMeasurement.meanVolumeDb;
 
-  // WebM pause/resume segments can make FFmpeg atrim select an empty timestamp
-  // window even when encoded packets cover it. Retry by seeking the input; if
-  // that also has no samples, keep the failure rather than weakening the dB gate.
-  const seekResult = spawnSync(ffmpegPath, [
+  // A WebM can expose packet timestamps that are not selected by atrim after
+  // pause/resume. Try output-side and input-side accurate seeking; if neither
+  // decodes samples, the original dB assertion remains a hard failure.
+  const outputSeekResult = spawnSync(ffmpegPath, [
     "-hide_banner", "-nostats", "-i", mediaPath, "-ss", String(startSeconds), "-t", String(durationSeconds),
     "-map", "0:a:0", "-vn", "-af", "volumedetect", "-f", "null", "-"
   ], { encoding: "utf8" });
-  const measurement = resolveVolumeMeasurement(timestampResult, seekResult);
+  const inputSeekResult = spawnSync(ffmpegPath, [
+    "-hide_banner", "-nostats", "-ss", String(startSeconds), "-i", mediaPath, "-t", String(durationSeconds),
+    "-map", "0:a:0", "-vn", "-af", "volumedetect", "-f", "null", "-"
+  ], { encoding: "utf8" });
+  const measurement = resolveVolumeMeasurement(timestampResult, [
+    { label: "output-seek-based", method: "output-seek-based", result: outputSeekResult },
+    { label: "input-seek-based", method: "input-seek-based", result: inputSeekResult }
+  ]);
   console.log(JSON.stringify({
     check: "audio-volume-seek-fallback",
     startSeconds,
     durationSeconds,
+    method: measurement.method,
     sampleCount: measurement.sampleCount,
     meanVolumeDb: measurement.meanVolumeDb
   }));
@@ -162,11 +170,11 @@ function meanVolumeDb(ffmpegPath, mediaPath, startSeconds, durationSeconds) {
 
 function meanVolumeDbSeek(ffmpegPath, mediaPath, startSeconds, durationSeconds) {
   const result = spawnSync(ffmpegPath, [
-    "-hide_banner", "-nostats", "-i", mediaPath, "-ss", String(startSeconds), "-t", String(durationSeconds),
+    "-hide_banner", "-nostats", "-ss", String(startSeconds), "-i", mediaPath, "-t", String(durationSeconds),
     "-map", "0:a:0", "-vn", "-af", "volumedetect", "-f", "null", "-"
   ], { encoding: "utf8" });
-  const measurement = parseVolumeResult(result, "seek-based");
-  assert.ok(measurement.sampleCount > 0, "FFmpeg seek-based measurement must decode audio samples: " + result.stderr);
+  const measurement = parseVolumeResult(result, "input-seek-based");
+  assert.ok(measurement.sampleCount > 0, "FFmpeg input-seek measurement must decode audio samples: " + result.stderr);
   return measurement.meanVolumeDb;
 }
 
@@ -1086,6 +1094,16 @@ try {
   const isolatedHeadStart=isolatedAudioStart+0.01;
   const isolatedMiddleStart=isolatedAudioStart+0.2;
   const isolatedTailStart=isolatedAudioBounds.end-0.05;
+  const isolatedPacketCoverage = {
+    head: getEncodedAudioPacketCoverage(isolatedMediaInfo, isolatedHeadStart, 0.04),
+    middle: getEncodedAudioPacketCoverage(isolatedMediaInfo, isolatedMiddleStart, 0.06),
+    tail: getEncodedAudioPacketCoverage(isolatedMediaInfo, isolatedTailStart, 0.035)
+  };
+  for (const [label, coverage] of Object.entries(isolatedPacketCoverage)) {
+    assert.ok(coverage.coveredSeconds > 0,
+      "single-clip " + label + " fade window must overlap encoded audio packets: " + JSON.stringify({ coverage, isolatedAudioBounds }));
+  }
+  console.log(JSON.stringify({ check: "single-clip-audio-packet-coverage", isolatedAudioBounds, isolatedPacketCoverage }));
   const isolatedHeadDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedHeadStart,0.04);
   const isolatedMiddleDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedMiddleStart,0.06);
   const isolatedTailDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedTailStart,0.035);

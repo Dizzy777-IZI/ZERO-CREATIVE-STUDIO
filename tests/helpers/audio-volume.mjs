@@ -15,11 +15,17 @@ export function parseVolumeResult(result, label = "audio") {
   };
 }
 
-export function resolveVolumeMeasurement(timestampResult, seekResult = null) {
+export function resolveVolumeMeasurement(timestampResult, seekResults = []) {
   const timestamp = parseVolumeResult(timestampResult, "timestamp-trimmed");
   if (timestamp.sampleCount > 0) return { ...timestamp, method: "timestamp-trimmed" };
-  if (!seekResult) throw new RangeError("Timestamp-trimmed audio window has no decoded samples and requires a seek-based check.");
-  const seek = parseVolumeResult(seekResult, "seek-based");
-  if (seek.sampleCount === 0) throw new RangeError("Neither timestamp-trimmed nor seek-based audio analysis decoded samples.");
-  return { ...seek, method: "seek-based-fallback" };
+  const attempts = [];
+  for (const attempt of seekResults) {
+    const measurement = parseVolumeResult(attempt.result, attempt.label);
+    attempts.push({ method: attempt.method || attempt.label, sampleCount: measurement.sampleCount });
+    if (measurement.sampleCount > 0) return { ...measurement, method: attempt.method || attempt.label };
+  }
+  throw new RangeError("No decoded audio samples in timestamp-trimmed or seek-based windows: " + JSON.stringify({
+    timestampTrimmed: timestamp.sampleCount,
+    seekAttempts: attempts
+  }));
 }
