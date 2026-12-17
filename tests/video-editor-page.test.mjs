@@ -757,6 +757,13 @@ test("per-clip audio fades validate, clamp on trim, split at the correct edge, a
     "replacing a source resets its fade settings");
 });
 
+test("Video Studio previews the sanitized WebM filename before export", () => {
+  assert.match(html, /id="exportFilenamePreview"[^>]*aria-live="polite"/);
+  assert.match(editor, /function updateExportFilenamePreview\(\)/);
+  assert.match(editor, /sanitizeVideoExportFilename\(exportFilenameInput\.value\)/);
+  assert.match(editor, /exportFilenameInput\.addEventListener\("input", updateExportFilenamePreview\)/);
+});
+
 test("video export filename sanitization strips path characters, known extensions, and reserved device names", () => {
   assert.equal(sanitizeVideoExportFilename("  Travel / Bali: Final.mp4  "), "Travel-Bali-Final");
   assert.equal(sanitizeVideoExportFilename("portrait_take.MOV"), "portrait_take");
