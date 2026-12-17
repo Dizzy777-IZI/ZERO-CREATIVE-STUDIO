@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
-import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, validateVideoExportFrameRate, isLocalBlobUrl, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, validateVideoExportFrameRate, isLocalBlobUrl, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile, formatClipVolumeDb } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -124,6 +124,19 @@ test("Video Studio schedules a complete fade envelope on playback and supports c
   assert.ok(editor.includes('textContent = "Duplikat"'));
   assert.ok(editor.includes("row.append(select, up, down, duplicate, remove)"));
   assert.ok(html.includes('id="fadeIn"')&&html.includes('id="fadeOut"'));
+});
+
+test("per-clip volume gain is displayed in decibels without changing stored volume", () => {
+  assert.equal(formatClipVolumeDb(1), "0.0 dB");
+  assert.equal(formatClipVolumeDb(0.5), "-6.0 dB");
+  assert.equal(formatClipVolumeDb(0.25), "-12.0 dB");
+  assert.equal(formatClipVolumeDb(0), "−∞ dB");
+  assert.equal(formatClipVolumeDb(0.75, true), "−∞ dB");
+  assert.throws(() => formatClipVolumeDb(-0.1), RangeError);
+  assert.throws(() => formatClipVolumeDb(1.1), RangeError);
+  assert.throws(() => formatClipVolumeDb(0.5, "true"), TypeError);
+  assert.match(html, /id="clipVolumeDb"/);
+  assert.ok(editor.includes("formatClipVolumeDb(percent / 100, Boolean(clip.muted))"));
 });
 
 test("per-clip mute silences preview/export envelopes without overwriting the saved volume", () => {

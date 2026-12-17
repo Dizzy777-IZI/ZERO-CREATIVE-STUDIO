@@ -1634,12 +1634,15 @@ try {
   await videoPage.locator(".video-clip-select").filter({ hasText: "synthetic-av" }).click();
   const clipMuteToggle = videoPage.locator("#toggleClipMute");
   assert.equal(await clipMuteToggle.getAttribute("aria-pressed"), "false", "a new clip must start unmuted");
+  assert.equal(await videoPage.locator("#clipVolumeDb").textContent(), "0.0 dB", "full source level is 0 dB");
   await clipMuteToggle.click();
   assert.equal(await clipMuteToggle.getAttribute("aria-pressed"), "true", "the selected clip mute toggle must enter its pressed state");
   assert.equal(await videoPage.locator("#clipVolume").inputValue(), "100", "muting must preserve the configured volume level");
+  assert.equal(await videoPage.locator("#clipVolumeDb").textContent(), "−∞ dB", "mute must report effective silence without changing saved gain");
   await clipMuteToggle.click();
   assert.equal(await clipMuteToggle.getAttribute("aria-pressed"), "false", "unmuting must restore the selected clip audio");
   assert.equal(await videoPage.locator("#clipVolume").inputValue(), "100", "unmuting must restore the previous volume without rewriting it");
+  assert.equal(await videoPage.locator("#clipVolumeDb").textContent(), "0.0 dB");
   await videoPage.locator("#startExact").fill("0.05");
   await videoPage.locator("#startExact").press("Tab");
   await videoPage.locator("#endExact").fill("0.55");
@@ -1651,6 +1654,8 @@ try {
   });
   assert.equal(await videoPage.locator("#clipVolume").inputValue(), "0",
     "the first audio clip can be muted independently");
+  assert.equal(await videoPage.locator("#clipVolumeDb").textContent(), "−∞ dB",
+    "zero source gain must display negative infinity decibels");
   const secondAudioChooserPromise = videoPage.waitForEvent("filechooser");
   await videoPage.locator("#addClip").click();
   const secondAudioChooser = await secondAudioChooserPromise;
@@ -1666,6 +1671,8 @@ try {
   await videoPage.locator("#endExact").press("Tab");
   assert.equal(await videoPage.locator("#clipVolume").inputValue(), "100",
     "a newly added clip starts at full volume");
+  assert.equal(await videoPage.locator("#clipVolumeDb").textContent(), "0.0 dB",
+    "a newly added clip reports its full-scale gain");
   await audioRows.nth(1).locator(".video-clip-select").click();
   assert.equal(await videoPage.locator("#clipVolume").inputValue(), "0",
     "each clip retains its own volume when selection changes");
