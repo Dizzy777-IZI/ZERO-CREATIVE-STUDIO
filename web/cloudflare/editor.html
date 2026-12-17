@@ -387,7 +387,9 @@
   cropXInput.addEventListener("change",()=>{if(recordHistory())announce("Posisi crop horizontal diperbarui.")});
   cropYInput.addEventListener("change",()=>{if(recordHistory())announce("Posisi crop vertikal diperbarui.")});
   canvas.addEventListener("pointerdown",startCropDrag);
-  canvas.addEventListener("lostpointercapture",finishCropDrag);
+  canvas.addEventListener("lostpointercapture",event=>{
+    if(cropDrag&&cropDrag.pointerId===event.pointerId)canvas.dataset.cropDragging="true";
+  });
   window.addEventListener("pointermove",moveCropDrag);
   window.addEventListener("pointerup",finishCropDrag);
   window.addEventListener("pointercancel",cancelCropDrag);
