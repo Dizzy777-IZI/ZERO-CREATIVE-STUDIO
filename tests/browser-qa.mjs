@@ -412,6 +412,22 @@ try {
     const rightCropPixel = await cropPixel();
     assert.ok(luma(rightCropPixel) > luma(leftCropPixel),
       "horizontal crop position 100 must select the right side of the source image");
+    await setCropPosition(50);
+    const cropCanvasBox = await imagePage.locator("#preview").boundingBox();
+    assert.ok(cropCanvasBox && cropCanvasBox.width > 0, "cropped preview must expose a draggable canvas");
+    assert.equal(await imagePage.locator("#preview").getAttribute("data-crop-draggable"), "true");
+    const dragStartX = cropCanvasBox.x + cropCanvasBox.width / 2;
+    const dragStartY = cropCanvasBox.y + cropCanvasBox.height / 2;
+    await imagePage.mouse.move(dragStartX, dragStartY);
+    await imagePage.mouse.down();
+    await imagePage.mouse.move(dragStartX + Math.max(18, cropCanvasBox.width * 0.08), dragStartY, { steps: 4 });
+    await imagePage.mouse.up();
+    const draggedCropX = Number(await imagePage.locator("#cropX").inputValue());
+    assert.ok(draggedCropX < 50, "dragging the preview right must pan the crop toward the left side of the source");
+    await imagePage.locator("#undo").click();
+    assert.equal(await imagePage.locator("#cropX").inputValue(), "50", "one drag must be one undoable crop edit");
+    await imagePage.locator("#redo").click();
+    assert.equal(Number(await imagePage.locator("#cropX").inputValue()), draggedCropX, "redo restores the dragged crop position");
 
     // Custom crop ratios must affect the real preview/export and remain undoable.
     await imagePage.locator("#cropRatio").selectOption("custom");
@@ -1150,6 +1166,8 @@ try {
     const expectedExportDimensions = calculateVideoExportDimensions(sourceExportDimensions.width, sourceExportDimensions.height, 1280);
     await videoPage.locator("#exportResolution").selectOption("1280");
     await videoPage.locator("#exportFilename").fill("Travel / Bali: Final.mp4");
+    assert.equal(await videoPage.locator("#exportFilenamePreview").textContent(), "Travel-Bali-Final.webm",
+      "Video Studio must preview the exact sanitized filename before export");
     // Attach a rejection handler immediately so a preceding assertion remains the
     // reported failure if the page is closed during test cleanup.
     const videoDownloadPromise = videoPage.waitForEvent("download", { timeout: 45000 })
