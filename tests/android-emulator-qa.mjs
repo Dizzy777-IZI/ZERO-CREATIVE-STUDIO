@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { chromium } from "playwright";
-import { findFirstRunAction, isFirstRunUiActive } from "./android-onboarding.mjs";
+import { findFirstRunAction, isFirstRunUiActive, shouldSendFirstRunFallback } from "./android-onboarding.mjs";
 
 function adb(args, options = {}) {
   return execFileSync("adb", args, {
@@ -169,13 +169,35 @@ async function dismissChromeFirstRunUi() {
       await new Promise(resolve => setTimeout(resolve, 1000));
       continue;
     }
+    if (shouldSendFirstRunFallback(resumed, firstRunFallbackKeySent)) {
+      adb(["shell", "input", "keyevent", "66"]);
+      firstRunFallbackKeySent = true;
+      console.log("ANDROID_FIRST_RUN_UI fallback=enter-after-ready");
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      continue;
+    }
     await new Promise(resolve => setTimeout(resolve, 800));
   }
   try {
     const hierarchy = readAndroidUiHierarchy();
     const resumed = await currentResumedActivity();
-    return !isFirstRunUiActive(hierarchy, resumed);
-  } catch {
+    const stillActive = isFirstRunUiActive(hierarchy, resumed);
+    if (stillActive) {
+      console.error("ANDROID_FIRST_RUN_UI_STILL_ACTIVE " + JSON.stringify({
+        resumedActivity: resumed,
+        hierarchy: hierarchy.slice(0, 16000)
+      }));
+      try {
+        const screenshot = execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 16 * 1024 * 1024 });
+        writeFileSync("/tmp/zero-android-emulator.png", screenshot);
+        console.log("ANDROID_FAILURE_SCREENSHOT captured");
+      } catch (error) {
+        console.error("Android onboarding screenshot failed: " + error.message);
+      }
+    }
+    return !stillActive;
+  } catch (error) {
+    console.error("ANDROID_FIRST_RUN_UI final diagnostics failed: " + error.message);
     return false;
   }
 }

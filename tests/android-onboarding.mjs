@@ -25,11 +25,20 @@ function attribute(node, name) {
   return match?.[1] ?? "";
 }
 
+function normalizeUiLabel(value) {
+  return String(value || "").replace(/\s+/g, " ").trim().toLocaleLowerCase("en-US").replace(/[.!…]+$/, "");
+}
+
+export function shouldSendFirstRunFallback(resumedActivity, alreadySent = false) {
+  return !alreadySent && /FirstRunActivity/.test(String(resumedActivity || ""));
+}
+
 export function findFirstRunAction(hierarchy) {
   const nodes = String(hierarchy || "").match(/<node\b[^>]*>/g) || [];
   for (const label of FIRST_RUN_ACTIONS) {
     for (const node of nodes) {
-      if (attribute(node, "text") !== label && attribute(node, "content-desc") !== label) continue;
+      if (normalizeUiLabel(attribute(node, "text")) !== normalizeUiLabel(label) &&
+          normalizeUiLabel(attribute(node, "content-desc")) !== normalizeUiLabel(label)) continue;
       const bounds = attribute(node, "bounds").match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/);
       if (!bounds) continue;
       const [, left, top, right, bottom] = bounds.map(Number);
