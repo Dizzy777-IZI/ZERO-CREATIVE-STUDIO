@@ -230,6 +230,15 @@ export function probeVideoMetadata(file, options = {}) {
   });
 }
 
+export function formatClipVolumeDb(volume, muted = false) {
+  if (!Number.isFinite(volume) || volume < 0 || volume > 1) {
+    throw new RangeError("Volume klip harus berupa angka antara 0 dan 1.");
+  }
+  if (typeof muted !== "boolean") throw new TypeError("Status mute harus berupa boolean.");
+  if (muted || volume === 0) return "−∞ dB";
+  return (20 * Math.log10(volume)).toFixed(1) + " dB";
+}
+
 export class VideoTimeline {
   constructor() {
     this.clips = [];

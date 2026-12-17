@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, validateVideoExportFrameRate, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile } from "./video-timeline-core.mjs"
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, validateVideoExportFrameRate, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile, formatClipVolumeDb } from "./video-timeline-core.mjs"
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -250,6 +250,8 @@ function syncTrimFields(clip) {
   const volumeLabel = $("clipVolumeValue");
   if (volumeControl) volumeControl.value = String(volumePercent);
   if (volumeLabel) volumeLabel.textContent = volumePercent + "%";
+  const volumeDbLabel = $("clipVolumeDb");
+  if (volumeDbLabel) volumeDbLabel.textContent = formatClipVolumeDb(clip.volume ?? 1, Boolean(clip.muted));
   const playbackRateControl = $("playbackRate");
   if (playbackRateControl) playbackRateControl.value = String(clip.playbackRate ?? 1);
   const fadeInControl = $("fadeIn"), fadeOutControl = $("fadeOut");
@@ -705,6 +707,8 @@ if (clipVolumeControl) {
     catch (error) { say(error.message); syncTrimFields(clip); return; }
     const volumeLabel = $("clipVolumeValue");
     if (volumeLabel) volumeLabel.textContent = percent + "%";
+    const volumeDbLabel = $("clipVolumeDb");
+    if (volumeDbLabel) volumeDbLabel.textContent = formatClipVolumeDb(percent / 100, Boolean(clip.muted));
     applyClipVolume(clip);
   });
   clipVolumeControl.addEventListener("change", renderTimeline);
