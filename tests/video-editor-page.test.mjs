@@ -548,9 +548,11 @@ test("preview fades use presented frames and export schedules a complete envelop
   assert.match(browserQa, /__zeroDestinationSamples/);
   assert.match(browserQa, /destinationFadeOutAttenuationDb/);
   assert.match(browserQa, /recorderStartedBeforePlaying/);
-  assert.match(browserQa, /atrim=start=/);
+  assert.match(browserQa, /aresample=48000:async=1,asetpts=PTS-STARTPTS/);
+  assert.match(browserQa, /meanPcmDb\(/);
   assert.match(browserQa, /"-map", "0:a:0"/);
-  assert.match(browserQa, /meanVolumeDbSeek/);
+  assert.match(browserQa, /getEncodedAudioPacketCoverage/);
+  assert.doesNotMatch(browserQa, /volumedetect|meanVolumeDbSeek/);
   const playHandlerStart = editor.indexOf('video.addEventListener("play"');
   const playingHandlerStart = editor.indexOf('video.addEventListener("playing"', playHandlerStart);
   assert.ok(playHandlerStart >= 0 && playingHandlerStart > playHandlerStart);
@@ -754,7 +756,7 @@ test("Chromium fade verification derives sample windows from actual timeline dur
   assert.match(browserQa, /fadeHeadStart/);
   assert.match(browserQa, /fadeMiddleStart/);
   assert.match(browserQa, /fadeTailStart/);
-  assert.match(browserQa, /meanVolumeDb\(ffmpegPath, audioIncludedPath, fadeHeadStart, fadeHeadDuration\)/);
+  assert.match(browserQa, /meanVolumeDb\(ffmpegPath, audioIncludedPath, fadeHeadStart, fadeHeadDuration, encodedAudioBounds\.start\)/);
   assert.doesNotMatch(browserQa, /meanVolumeDb\(ffmpegPath, audioIncludedPath, 1\.02, 0\.06\)/,
     "audio regression checks must not use stale absolute timeline offsets");
 });
