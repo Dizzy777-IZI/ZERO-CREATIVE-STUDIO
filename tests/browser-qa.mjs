@@ -1443,10 +1443,10 @@ try {
       "timeline reorder changes the playback sequence");
     await rows.nth(1).getByRole("button", { name: /Naikkan/ }).click();
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /synthetic-60s/);
-    await videoPage.locator("#clipList").press("Control+d");
+    await videoPage.keyboard.press("Control+d");
     assert.equal(await rows.count(), 3, "Ctrl+D duplicates the selected timeline clip");
     assert.match(await rows.nth(1).locator(".video-clip-select").textContent() || "", /\(salinan\)/);
-    await videoPage.locator("#clipList").press("Delete");
+    await videoPage.keyboard.press("Delete");
     assert.equal(await rows.count(), 2, "Delete removes the selected duplicate from the timeline");
     assert.doesNotMatch(await rows.nth(0).textContent() || "", /\(salinan\)/);
 
