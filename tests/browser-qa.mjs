@@ -629,6 +629,22 @@ try {
       Array.from(canvas.getContext("2d").getImageData(16, 48, 1, 1).data));
     assert.deepEqual(clippingPixelAfter, clippingPixelBefore,
       "clipping analysis must not modify the visible preview pixels");
+    await imagePage.locator("#analyzeHistogram").click();
+    assert.equal(await imagePage.locator("#histogramCanvas").isVisible(), true,
+      "the RGB histogram must be rendered from the current preview sample");
+    const histogramPixels = await imagePage.locator("#histogramCanvas").evaluate(canvas => {
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let painted = 0;
+      for (let index = 3; index < data.length; index += 4) if (data[index] > 0) painted++;
+      return { width: canvas.width, height: canvas.height, painted };
+    });
+    assert.deepEqual({ width: histogramPixels.width, height: histogramPixels.height }, { width: 256, height: 96 });
+    assert.ok(histogramPixels.painted > 0, "RGB histogram must draw visible channel bars");
+    assert.match(await imagePage.locator("#histogramSummary").textContent() || "", /piksel · 64 bin per kanal RGB/);
+    assert.equal(await imagePage.locator("#undo").isDisabled(), undoDisabledBeforeClipping,
+      "histogram analysis must not create an edit-history entry");
+    console.log(JSON.stringify({ check: "image-rgb-histogram-local-preview-only", ...histogramPixels,
+      summary: await imagePage.locator("#histogramSummary").textContent() }));
     await imagePage.locator("#brightness").evaluate(input => {
       input.value = "110";
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -636,6 +652,10 @@ try {
     });
     assert.match(await imagePage.locator("#clippingReport").textContent(), /jalankan analisis ulang/i,
       "an edit must invalidate the previous clipping report");
+    assert.equal(await imagePage.locator("#histogramCanvas").isVisible(), false,
+      "an edit must hide the stale histogram");
+    assert.match(await imagePage.locator("#histogramSummary").textContent() || "", /jalankan ulang histogram/i,
+      "an edit must require a fresh histogram sample");
     await imagePage.locator("#analyzeClipping").click();
     assert.match(await imagePage.locator("#clippingReport").textContent(), /Bayangan terpotong: 25\.0%/,
       "re-running the analysis must inspect the latest rendered preview");
@@ -1423,6 +1443,12 @@ try {
       "timeline reorder changes the playback sequence");
     await rows.nth(1).getByRole("button", { name: /Naikkan/ }).click();
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /synthetic-60s/);
+    await videoPage.locator("#clipList").press("Control+d");
+    assert.equal(await rows.count(), 3, "Ctrl+D duplicates the selected timeline clip");
+    assert.match(await rows.nth(1).locator(".video-clip-select").textContent() || "", /\(salinan\)/);
+    await videoPage.locator("#clipList").press("Delete");
+    assert.equal(await rows.count(), 2, "Delete removes the selected duplicate from the timeline");
+    assert.doesNotMatch(await rows.nth(0).textContent() || "", /\(salinan\)/);
 
     const trimClip = async (name, start, end) => {
       await clickClipSelect(videoPage.locator(".video-clip-select").filter({ hasText: name }));

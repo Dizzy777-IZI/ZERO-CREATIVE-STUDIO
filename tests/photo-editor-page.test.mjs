@@ -15,7 +15,7 @@ function extractInlineScript(markup) {
 
 function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/png", size: 128 }, blobTypeOverride = null) {
   const ids = [
-    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone", "analyzeClipping", "clippingReport",
+    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone", "analyzeClipping", "clippingReport", "analyzeHistogram", "histogramCanvas", "histogramSummary",
     "brightness", "brightnessValue", "contrast", "contrastValue",
     "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "resetComposition", "compositionGuide", "compositionGuides", "download"
   ];
@@ -41,6 +41,10 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   elements.compareOriginal.attributes["aria-pressed"] = "false";
   elements.compositionGuide.value = "off";
   elements.compositionGuides.hidden = true;
+  elements.histogramCanvas.width = 256;
+  elements.histogramCanvas.height = 96;
+  elements.histogramCanvas.hidden = true;
+  elements.histogramSummary.textContent = "Histogram belum dihitung.";
   elements.hue.value = "0";
   elements.hueValue.textContent = "0°";
   elements.warmth.value = "0";
@@ -71,6 +75,13 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   let gradientCalls = 0;
   const rotations = [];
   const translations = [];
+  const histogramDrawCalls = [];
+  const histogramContext = {
+    fillStyle: "",
+    clearRect(...args) { histogramDrawCalls.push({ type: "clear", args }); },
+    fillRect(...args) { histogramDrawCalls.push({ type: "fill", fillStyle: this.fillStyle, args }); }
+  };
+  elements.histogramCanvas.getContext = () => histogramContext;
   const context = {
     save() {},
     restore() {},
@@ -135,7 +146,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, getGradientCalls: () => gradientCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdSampleCanvases, createdImages, createdUrls, revokedUrls, rotations };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, getGradientCalls: () => gradientCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdSampleCanvases, createdImages, createdUrls, revokedUrls, rotations, histogramDrawCalls };
 }
 
 test("auto tone samples local pixels, applies bounded brightness/contrast, and supports undo/redo", () => {
@@ -175,6 +186,24 @@ test("clipping analysis reports shadow and highlight clipping without creating a
   elements.brightness.listeners.input();
   assert.match(elements.clippingReport.textContent, /jalankan analisis ulang/i,
     "a new preview render must invalidate the previous clipping report");
+});
+
+test("RGB histogram draws bounded local channel samples without changing pixels or edit history", () => {
+  const { elements, createdSampleCanvases, histogramDrawCalls } = runEditorWithCanvasFilter(true);
+  const historyBefore = elements.undo.disabled;
+  elements.analyzeHistogram.click();
+  assert.equal(elements.histogramCanvas.hidden, false);
+  assert.match(elements.histogramSummary.textContent, /14 piksel · 64 bin per kanal RGB/);
+  assert.equal(histogramDrawCalls.filter(call => call.type === "clear").length, 1);
+  assert.equal(histogramDrawCalls.filter(call => call.type === "fill").length, 42,
+    "14 visible grayscale samples must render 14 bars for each RGB channel");
+  assert.equal(elements.undo.disabled, historyBefore, "analysis must not add an edit-history entry");
+  assert.deepEqual([createdSampleCanvases[0].width, createdSampleCanvases[0].height], [1, 1],
+    "the temporary histogram sample canvas must release its bitmap");
+  elements.brightness.value = "110";
+  elements.brightness.listeners.input();
+  assert.equal(elements.histogramCanvas.hidden, true, "a changed preview must hide the stale histogram");
+  assert.match(elements.histogramSummary.textContent, /jalankan ulang histogram/i);
 });
 
 test("photo editor test harness extracts the inline script without parsing HTML", () => {

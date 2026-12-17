@@ -784,6 +784,25 @@ $("previewClip").addEventListener("click", () => {
 });
 $("reset").addEventListener("click", () => { const clip = selectedClip(); if (!clip) return; timeline.trim(clip.id, 0, Math.floor(clip.duration * 100) / 100); syncTrimFields(clip); renderTimeline(); loadClip(clip, { time: 0 }); say("Trim klip aktif dikembalikan ke durasi sumber."); });
 exportButton.addEventListener("click", exportTimeline);
+function isTextEntryTarget(target) {
+  const tag = String(target?.tagName || "").toLowerCase();
+  return ["input", "select", "textarea"].includes(tag) || target?.isContentEditable === true;
+}
+window.addEventListener("keydown", event => {
+  if (recording || event.isComposing || event.altKey || event.shiftKey || isTextEntryTarget(event.target)) return;
+  const key = String(event.key || "").toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && key === "d") {
+    if (!selectedClip()) return;
+    event.preventDefault();
+    duplicateTimelineClip(selectedId);
+    return;
+  }
+  if (!(event.ctrlKey || event.metaKey) && (key === "delete" || key === "backspace")) {
+    if (!selectedClip()) return;
+    event.preventDefault();
+    removeClip(selectedId);
+  }
+});
 window.addEventListener("beforeunload", () => {
   playbackSequence++; loadingSequence++; playingTimeline = false; cancelPendingAudioFrame(); video.pause(); stopFramePump();
   if (activeRecorder && activeRecorder.state !== "inactive") { try { activeRecorder.stop(); } catch {} }

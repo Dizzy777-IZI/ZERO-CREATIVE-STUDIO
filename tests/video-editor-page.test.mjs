@@ -657,6 +657,17 @@ test("audio export locks its option before asynchronous AudioContext resume", ()
     "audio setup failure must restore editor controls");
 });
 
+test("Video Studio documents and guards keyboard shortcuts for timeline duplication and deletion", () => {
+  assert.match(html, /aria-keyshortcuts="Control\+D Meta\+D Delete Backspace"/);
+  assert.match(html, /Pintasan timeline: Ctrl\/Cmd\+D/);
+  assert.match(editor, /function isTextEntryTarget\(target\)/);
+  assert.match(editor, /window\.addEventListener\("keydown", event =>/);
+  assert.match(editor, /duplicateTimelineClip\(selectedId\)/);
+  assert.match(editor, /removeClip\(selectedId\)/);
+  assert.match(editor, /isTextEntryTarget\(event\.target\)/);
+  assert.match(editor, /if \(recording \|\| event\.isComposing/);
+});
+
 test("export locks edits, releases capture resources, and never uploads media", () => {
   assert.match(editor, /setLocked\(true\)/);
   assert.match(editor, /setLocked\(false\)/);

@@ -68,7 +68,11 @@ async function runAppleEventsFallback() {
 }
 
 if (!driver) {
-  console.warn("Safari WebDriver could not create a session; trying the native Safari Apple Events smoke path.");
+  console.warn("Safari WebDriver could not create a session; restarting Safari before the native Apple Events fallback.");
+  try { execFileSync("pkill", ["-9", "-x", "Safari"], { stdio: "ignore" }); } catch {}
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  execFileSync("open", ["-a", "Safari"], { stdio: "ignore", timeout: 15000 });
+  await new Promise(resolve => setTimeout(resolve, 8000));
   try {
     await runAppleEventsFallback();
     console.log("PASS native Safari desktop route/layout/CSP smoke via Apple Events fallback; WebDriver session startup remains unavailable.");
