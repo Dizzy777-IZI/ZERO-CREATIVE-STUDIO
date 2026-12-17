@@ -7,6 +7,8 @@ const video = $("preview");
 const fileInput = $("videoFile");
 const clipList = $("clipList");
 const exportButton = $("export");
+const exportFilenameInput = $("exportFilename");
+const exportFilenamePreview = $("exportFilenamePreview");
 let selectedId = null;
 let importMode = "replace";
 let loadingSequence = 0;
@@ -29,6 +31,14 @@ let exportAudioEnabled = false;
 let sourceObjectUrls = new Set();
 
 function say(message) { $("status").textContent = message; }
+function updateExportFilenamePreview() {
+  if (!exportFilenameInput || !exportFilenamePreview) return;
+  exportFilenamePreview.textContent = sanitizeVideoExportFilename(exportFilenameInput.value) + ".webm";
+}
+if (exportFilenameInput) {
+  exportFilenameInput.addEventListener("input", updateExportFilenamePreview);
+  updateExportFilenamePreview();
+}
 function selectedClip() { return timeline.clips.find(clip => clip.id === selectedId) || null; }
 function safeName(name) { return String(name).replace(/[\u0000-\u001f\\/:*?"<>|]+/g, "_").slice(0, 100) || "video"; }
 
