@@ -32,6 +32,10 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     setAttribute(name, value) { this.attributes[name] = value; },
     getAttribute(name) { return this.attributes[name] ?? null; },
     addEventListener(type, callback) { this.listeners[type] = callback; },
+    getBoundingClientRect() { const width=200; const height=width*(this.height||1)/(this.width||1); return { left:0, top:0, width, height, right:width, bottom:height }; },
+    setPointerCapture(pointerId) { this.capturedPointerId=pointerId; },
+    hasPointerCapture(pointerId) { return this.capturedPointerId===pointerId; },
+    releasePointerCapture(pointerId) { if(this.capturedPointerId===pointerId)this.capturedPointerId=null; },
     click() { this.listeners.click?.({ target: this }); }
   }]));
   elements.compareOriginal.attributes["aria-pressed"] = "false";
@@ -327,6 +331,39 @@ test("photo export caps expanded arbitrary-angle geometry at 40 megapixels", () 
     "rotated export must never allocate more than the 40 MP output ceiling");
   assert.deepEqual([elements.preview.width, elements.preview.height], [2048, 2048],
     "preview remains within its separate 2048 px edge budget");
+});
+
+test("photo editor pans an active crop with pointer drag and commits one undoable state", () => {
+  const { elements, windowListeners } = runEditorWithCanvasFilter(true, {
+    type: "image/png", size: 128, naturalWidth: 4000, naturalHeight: 3000
+  });
+  assert.match(html, /data-crop-draggable="false"/);
+  elements.cropRatio.value = "0.5625";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.preview.dataset.cropDraggable, "true");
+  const pointer = (pointerId, clientX, clientY) => ({
+    pointerId, button: 0, isPrimary: true, clientX, clientY, preventDefault() {}
+  });
+  elements.preview.listeners.pointerdown(pointer(7, 100, 100));
+  assert.equal(elements.preview.capturedPointerId, 7, "drag captures the active pointer");
+  windowListeners.pointermove(pointer(7, 120, 100));
+  const draggedX = Number(elements.cropX.value);
+  assert.ok(draggedX < 50, "dragging the image right selects a crop farther to the left");
+  windowListeners.pointerup(pointer(7, 120, 100));
+  assert.equal(elements.preview.dataset.cropDragging, "false");
+  assert.equal(elements.preview.capturedPointerId, null);
+  elements.undo.click();
+  assert.equal(elements.cropX.value, "50", "one drag is recorded as one undoable edit");
+  elements.redo.click();
+  assert.equal(elements.cropX.value, String(draggedX), "redo restores the dragged crop position");
+
+  elements.preview.listeners.pointerdown(pointer(8, 100, 100));
+  windowListeners.pointermove(pointer(8, 80, 100));
+  windowListeners.pointercancel(pointer(8, 80, 100));
+  assert.equal(elements.cropX.value, String(draggedX), "pointer cancellation restores the crop position at drag start");
+  elements.cropRatio.value = "original";
+  elements.cropRatio.listeners.change({ target: elements.cropRatio });
+  assert.equal(elements.preview.dataset.cropDraggable, "false", "dragging is disabled when no crop area is removed");
 });
 
 test("photo editor adjusts crop position and preserves it through undo/redo", () => {
