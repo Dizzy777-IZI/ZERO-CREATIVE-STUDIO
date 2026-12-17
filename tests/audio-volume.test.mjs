@@ -1,65 +1,43 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseVolumeResult, resolveVolumeMeasurement } from "./helpers/audio-volume.mjs";
+import { meanPcmDb } from "./helpers/audio-volume.mjs";
 
-const ffmpeg = (stderr, status = 0) => ({ status, stderr });
+function pcmFromSamples(values) {
+  const buffer = Buffer.alloc(values.length * 2);
+  values.forEach((value, index) => buffer.writeInt16LE(value, index * 2));
+  return buffer;
+}
 
-test("timestamp-trimmed volume is preferred when decoded samples exist", () => {
-  const result = resolveVolumeMeasurement(
-    ffmpeg("[Parsed_volumedetect] n_samples: 1920\n[Parsed_volumedetect] mean_volume: -18.5 dB"),
-    [{ label: "output-seek-based", result: ffmpeg("[Parsed_volumedetect] n_samples: 960\n[Parsed_volumedetect] mean_volume: -30.0 dB") }]
-  );
-  assert.equal(result.method, "timestamp-trimmed");
-  assert.equal(result.sampleCount, 1920);
-  assert.equal(result.meanVolumeDb, -18.5);
+test("PCM mean level reports approximately 0 dB at full-scale positive samples", () => {
+  const result = meanPcmDb(pcmFromSamples([32767, 32767, 32767, 32767]), 0, 0.04, 100);
+  assert.equal(result.sampleCount, 4);
+  assert.ok(Math.abs(result.meanVolumeDb) < 0.001);
 });
 
-test("output-seek volume is used only when timestamp trimming decodes zero samples", () => {
-  const result = resolveVolumeMeasurement(
-    ffmpeg("[Parsed_volumedetect] n_samples: 0"),
-    [{ label: "output-seek-based", method: "output-seek-based", result: ffmpeg("[Parsed_volumedetect] n_samples: 960\n[Parsed_volumedetect] mean_volume: -24.0 dB") }]
-  );
-  assert.equal(result.method, "output-seek-based");
-  assert.equal(result.sampleCount, 960);
-  assert.equal(result.meanVolumeDb, -24);
+test("PCM mean level reports the expected attenuation at half and quarter amplitude", () => {
+  const half = meanPcmDb(pcmFromSamples([16384, 16384]), 0, 0.02, 100);
+  const quarter = meanPcmDb(pcmFromSamples([8192, 8192]), 0, 0.02, 100);
+  assert.ok(Math.abs(half.meanVolumeDb - (-6.02)) < 0.02);
+  assert.ok(Math.abs(quarter.meanVolumeDb - (-12.04)) < 0.02);
 });
 
-test("input-seek volume is tried when output seeking also decodes zero samples", () => {
-  const result = resolveVolumeMeasurement(
-    ffmpeg("[Parsed_volumedetect] n_samples: 0"),
-    [
-      { label: "output-seek-based", result: ffmpeg("[Parsed_volumedetect] n_samples: 0") },
-      { label: "input-seek-based", method: "input-seek-based", result: ffmpeg("[Parsed_volumedetect] n_samples: 480\n[Parsed_volumedetect] mean_volume: -21.0 dB") }
-    ]
-  );
-  assert.equal(result.method, "input-seek-based");
-  assert.equal(result.sampleCount, 480);
-  assert.equal(result.meanVolumeDb, -21);
-});
-
-test("valid digital silence with decoded samples remains negative infinity", () => {
-  const result = parseVolumeResult(ffmpeg("[Parsed_volumedetect] n_samples: 480\n[Parsed_volumedetect] mean_volume: -inf dB"));
-  assert.equal(result.sampleCount, 480);
+test("PCM mean level treats decoded digital silence as negative infinity", () => {
+  const result = meanPcmDb(pcmFromSamples([0, 0, 0, 0]), 0, 0.04, 100);
+  assert.equal(result.sampleCount, 4);
   assert.equal(result.meanVolumeDb, -Infinity);
 });
 
-test("empty timestamp and all seek windows remain a hard failure", () => {
-  assert.throws(() => resolveVolumeMeasurement(
-    ffmpeg("[Parsed_volumedetect] n_samples: 0"),
-    [
-      { label: "output-seek-based", result: ffmpeg("[Parsed_volumedetect] n_samples: 0") },
-      { label: "input-seek-based", result: ffmpeg("[Parsed_volumedetect] n_samples: 0") }
-    ]
-  ), /No decoded audio samples/);
+test("PCM measurement selects only the requested sample-time window", () => {
+  const result = meanPcmDb(pcmFromSamples([32767, 32767, 32767, 32767, 32767, 16384, 16384, 0, 0, 0]), 0.5, 0.2, 10);
+  assert.equal(result.sampleCount, 2);
+  assert.ok(Math.abs(result.meanVolumeDb - (-6.02)) < 0.02);
 });
 
-test("a failed FFmpeg process is not hidden by a seek fallback", () => {
-  assert.throws(() => resolveVolumeMeasurement(
-    ffmpeg("decoder failed", 1),
-    [{ label: "output-seek-based", result: ffmpeg("[Parsed_volumedetect] n_samples: 960\n[Parsed_volumedetect] mean_volume: -24 dB") }]
-  ), /timestamp-trimmed volume analysis failed/);
-});
-
-test("missing sample counts are rejected instead of inferred", () => {
-  assert.throws(() => parseVolumeResult(ffmpeg("[Parsed_volumedetect] mean_volume: -20 dB")), /did not report decoded audio samples/);
+test("PCM measurement rejects invalid windows, sample rates, empty ranges, and odd byte lengths", () => {
+  const pcm = pcmFromSamples([1, 2, 3, 4]);
+  assert.throws(() => meanPcmDb(pcm, -0.1, 0.2, 10), RangeError);
+  assert.throws(() => meanPcmDb(pcm, 0, 0, 10), RangeError);
+  assert.throws(() => meanPcmDb(pcm, 0, 0.2, 0), RangeError);
+  assert.throws(() => meanPcmDb(pcm, 10, 1, 10), RangeError);
+  assert.throws(() => meanPcmDb(Buffer.from([1, 2, 3]), 0, 0.1, 10), RangeError);
 });

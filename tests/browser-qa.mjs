@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { getEncodedAudioBounds, getEncodedAudioPacketCoverage } from "./helpers/ffprobe-audio.mjs";
-import { parseVolumeResult, resolveVolumeMeasurement } from "./helpers/audio-volume.mjs";
+import { meanPcmDb } from "./helpers/audio-volume.mjs";
 import { calculateTimelineExportDurationMs, calculateVideoExportDimensions } from "../web/cloudflare/video-timeline-core.mjs";
 
 const base = (process.env.ZERO_PREVIEW_URL || "https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev").replace(/\/+$/, "");
@@ -134,47 +134,38 @@ async function makeSolidPng(page, width, height) {
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
 }
 
-function meanVolumeDb(ffmpegPath, mediaPath, startSeconds, durationSeconds) {
-  const filter = `atrim=start=${Number(startSeconds).toFixed(6)}:duration=${Number(durationSeconds).toFixed(6)},asetpts=PTS-STARTPTS,volumedetect`;
-  const timestampResult = spawnSync(ffmpegPath, [
-    "-hide_banner", "-nostats", "-i", mediaPath, "-map", "0:a:0", "-af", filter, "-f", "null", "-"
-  ], { encoding: "utf8" });
-  const timestampMeasurement = parseVolumeResult(timestampResult, "timestamp-trimmed");
-  if (timestampMeasurement.sampleCount > 0) return timestampMeasurement.meanVolumeDb;
+const AUDIO_PCM_SAMPLE_RATE = 48000;
+const decodedAudioPcmCache = new Map();
 
-  // A WebM can expose packet timestamps that are not selected by atrim after
-  // pause/resume. Try output-side and input-side accurate seeking; if neither
-  // decodes samples, the original dB assertion remains a hard failure.
-  const outputSeekResult = spawnSync(ffmpegPath, [
-    "-hide_banner", "-nostats", "-i", mediaPath, "-ss", String(startSeconds), "-t", String(durationSeconds),
-    "-map", "0:a:0", "-vn", "-af", "volumedetect", "-f", "null", "-"
-  ], { encoding: "utf8" });
-  const inputSeekResult = spawnSync(ffmpegPath, [
-    "-hide_banner", "-nostats", "-ss", String(startSeconds), "-i", mediaPath, "-t", String(durationSeconds),
-    "-map", "0:a:0", "-vn", "-af", "volumedetect", "-f", "null", "-"
-  ], { encoding: "utf8" });
-  const measurement = resolveVolumeMeasurement(timestampResult, [
-    { label: "output-seek-based", method: "output-seek-based", result: outputSeekResult },
-    { label: "input-seek-based", method: "input-seek-based", result: inputSeekResult }
-  ]);
+function decodeAudioPcm(ffmpegPath, mediaPath) {
+  if (decodedAudioPcmCache.has(mediaPath)) return decodedAudioPcmCache.get(mediaPath);
+  const result = spawnSync(ffmpegPath, [
+    "-hide_banner", "-nostats", "-i", mediaPath, "-map", "0:a:0", "-vn",
+    "-af", "aresample=48000:async=1,asetpts=PTS-STARTPTS",
+    "-ac", "1", "-ar", String(AUDIO_PCM_SAMPLE_RATE), "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"
+  ], { maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(result.status, 0, result.stderr?.toString("utf8") || "FFmpeg could not decode the exported audio stream.");
+  assert.ok(result.stdout?.length > 0, "FFmpeg must decode PCM samples from the exported audio stream.");
+  decodedAudioPcmCache.set(mediaPath, result.stdout);
+  return result.stdout;
+}
+
+function meanVolumeDb(ffmpegPath, mediaPath, startSeconds, durationSeconds, streamStartSeconds = 0) {
+  const relativeStart = startSeconds - streamStartSeconds;
+  const measurement = meanPcmDb(
+    decodeAudioPcm(ffmpegPath, mediaPath),
+    relativeStart,
+    durationSeconds,
+    AUDIO_PCM_SAMPLE_RATE
+  );
   console.log(JSON.stringify({
-    check: "audio-volume-seek-fallback",
+    check: "decoded-audio-pcm-window",
     startSeconds,
     durationSeconds,
-    method: measurement.method,
+    streamStartSeconds,
     sampleCount: measurement.sampleCount,
     meanVolumeDb: measurement.meanVolumeDb
   }));
-  return measurement.meanVolumeDb;
-}
-
-function meanVolumeDbSeek(ffmpegPath, mediaPath, startSeconds, durationSeconds) {
-  const result = spawnSync(ffmpegPath, [
-    "-hide_banner", "-nostats", "-ss", String(startSeconds), "-i", mediaPath, "-t", String(durationSeconds),
-    "-map", "0:a:0", "-vn", "-af", "volumedetect", "-f", "null", "-"
-  ], { encoding: "utf8" });
-  const measurement = parseVolumeResult(result, "input-seek-based");
-  assert.ok(measurement.sampleCount > 0, "FFmpeg input-seek measurement must decode audio samples: " + result.stderr);
   return measurement.meanVolumeDb;
 }
 
@@ -1104,12 +1095,9 @@ try {
       "single-clip " + label + " fade window must overlap encoded audio packets: " + JSON.stringify({ coverage, isolatedAudioBounds }));
   }
   console.log(JSON.stringify({ check: "single-clip-audio-packet-coverage", isolatedAudioBounds, isolatedPacketCoverage }));
-  const isolatedHeadDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedHeadStart,0.04);
-  const isolatedMiddleDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedMiddleStart,0.06);
-  const isolatedTailDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedTailStart,0.035);
-  const seekHeadDb=meanVolumeDbSeek(ffmpegPath,isolatedFadePath,isolatedHeadStart,0.04);
-  const seekMiddleDb=meanVolumeDbSeek(ffmpegPath,isolatedFadePath,isolatedMiddleStart,0.06);
-  const seekTailDb=meanVolumeDbSeek(ffmpegPath,isolatedFadePath,isolatedTailStart,0.035);
+  const isolatedHeadDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedHeadStart,0.04,isolatedAudioBounds.start);
+  const isolatedMiddleDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedMiddleStart,0.06,isolatedAudioBounds.start);
+  const isolatedTailDb=meanVolumeDb(ffmpegPath,isolatedFadePath,isolatedTailStart,0.035,isolatedAudioBounds.start);
   const isolatedSchedulerTrace=await isolatedFadePage.evaluate(()=>({
     audioParams:window.__zeroAudioParamTrace.slice(-40),
     videoEvents:window.__zeroVideoEventTrace,
@@ -1166,7 +1154,6 @@ try {
     headWindow:{start:isolatedHeadStart,duration:0.04,meanDb:isolatedHeadDb},
     middleWindow:{start:isolatedMiddleStart,duration:0.06,meanDb:isolatedMiddleDb},
     tailWindow:{start:isolatedTailStart,duration:0.035,meanDb:isolatedTailDb},
-    seekBasedWindows:{headDb:seekHeadDb,middleDb:seekMiddleDb,tailDb:seekTailDb},
     fadeInAttenuationDb:Number((isolatedMiddleDb-isolatedHeadDb).toFixed(2)),
     fadeOutAttenuationDb:Number((isolatedMiddleDb-isolatedTailDb).toFixed(2)),
     fadeEnvelopeScheduled,primedValuePreserved,noTargetAutomationBeforeEnvelope,liveFadeInAttenuationDb,liveFadeOutAttenuationDb,
@@ -1882,13 +1869,11 @@ try {
   // Opus may omit packets for a fully muted segment (DTX). Treat an empty
   // packet window as digital silence only for this explicitly muted clip;
   // audible and fade windows above must have encoded packet coverage.
-  const mutedClipMeanDb = audioPacketCoverage.muted.ratio < 0.05
-    ? -Infinity
-    : meanVolumeDb(ffmpegPath, audioIncludedPath, 0.45, 0.2);
-  const audibleClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.75, 0.35);
-  const fadeHeadMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeHeadStart, fadeHeadDuration);
-  const fadeMiddleMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeMiddleStart, fadeMiddleDuration);
-  const fadeTailMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeTailStart, fadeTailDuration);
+  const mutedClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.45, 0.2, encodedAudioBounds.start);
+  const audibleClipMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, 0.75, 0.35, encodedAudioBounds.start);
+  const fadeHeadMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeHeadStart, fadeHeadDuration, encodedAudioBounds.start);
+  const fadeMiddleMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeMiddleStart, fadeMiddleDuration, encodedAudioBounds.start);
+  const fadeTailMeanDb = meanVolumeDb(ffmpegPath, audioIncludedPath, fadeTailStart, fadeTailDuration, encodedAudioBounds.start);
   console.log(JSON.stringify({
     check: "video-per-clip-audio-volume-and-fades-export",
     mutedClipMeanDb, audibleClipMeanDb, fadeHeadMeanDb, fadeMiddleMeanDb, fadeTailMeanDb, audioPacketCoverage,

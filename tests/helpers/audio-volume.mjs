@@ -1,31 +1,29 @@
-export function parseVolumeResult(result, label = "audio") {
-  const stderr = String(result?.stderr ?? "");
-  if (result?.status !== 0) {
-    throw new Error("FFmpeg " + label + " volume analysis failed: " + (stderr || "process did not exit successfully"));
+export function meanPcmDb(pcm, startSeconds, durationSeconds, sampleRate = 48000) {
+  if (!pcm || typeof pcm.byteLength !== "number") throw new TypeError("PCM audio buffer is required.");
+  if (!Number.isFinite(startSeconds) || startSeconds < 0 ||
+      !Number.isFinite(durationSeconds) || durationSeconds <= 0 ||
+      !Number.isInteger(sampleRate) || sampleRate <= 0) {
+    throw new RangeError("PCM measurement window and sample rate must be valid.");
   }
-  const sampleMatch = stderr.match(/\bn_samples:\s*(\d+)\b/i);
-  if (!sampleMatch) throw new Error("FFmpeg " + label + " output did not report decoded audio samples: " + stderr);
-  const sampleCount = Number(sampleMatch[1]);
-  if (sampleCount === 0) return { sampleCount: 0, meanVolumeDb: null };
-  const volumeMatch = stderr.match(/mean_volume:\s*(-?inf|[-\d.]+)\s*dB/i);
-  if (!volumeMatch) throw new Error("FFmpeg " + label + " output did not report mean volume: " + stderr);
+  const bytes = pcm instanceof Uint8Array ? pcm : new Uint8Array(pcm);
+  if (bytes.byteLength % 2 !== 0) throw new RangeError("16-bit PCM buffer must contain complete samples.");
+  const totalSamples = bytes.byteLength / 2;
+  const startIndex = Math.floor(startSeconds * sampleRate);
+  const endIndex = Math.min(totalSamples, Math.ceil((startSeconds + durationSeconds) * sampleRate));
+  if (startIndex >= totalSamples || endIndex <= startIndex) {
+    throw new RangeError("PCM measurement window contains no decoded samples.");
+  }
+  let sumAbsolute = 0;
+  for (let index = startIndex; index < endIndex; index++) {
+    const offset = index * 2;
+    const unsigned = bytes[offset] | (bytes[offset + 1] << 8);
+    const signed = unsigned >= 0x8000 ? unsigned - 0x10000 : unsigned;
+    sumAbsolute += Math.abs(signed / 32768);
+  }
+  const sampleCount = endIndex - startIndex;
+  const meanAbsolute = sumAbsolute / sampleCount;
   return {
     sampleCount,
-    meanVolumeDb: volumeMatch[1].toLowerCase() === "-inf" ? -Infinity : Number(volumeMatch[1])
+    meanVolumeDb: meanAbsolute === 0 ? -Infinity : 20 * Math.log10(meanAbsolute)
   };
-}
-
-export function resolveVolumeMeasurement(timestampResult, seekResults = []) {
-  const timestamp = parseVolumeResult(timestampResult, "timestamp-trimmed");
-  if (timestamp.sampleCount > 0) return { ...timestamp, method: "timestamp-trimmed" };
-  const attempts = [];
-  for (const attempt of seekResults) {
-    const measurement = parseVolumeResult(attempt.result, attempt.label);
-    attempts.push({ method: attempt.method || attempt.label, sampleCount: measurement.sampleCount });
-    if (measurement.sampleCount > 0) return { ...measurement, method: attempt.method || attempt.label };
-  }
-  throw new RangeError("No decoded audio samples in timestamp-trimmed or seek-based windows: " + JSON.stringify({
-    timestampTrimmed: timestamp.sampleCount,
-    seekAttempts: attempts
-  }));
 }
