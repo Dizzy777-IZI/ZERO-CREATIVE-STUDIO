@@ -509,7 +509,8 @@ test("preview and export traverse the same ordered trim snapshot and export real
   assert.match(editor, /setTrimFromPlayhead/);
   assert.match(editor, /video\.currentTime >= clip\.end/);
   assert.match(editor, /await waitForMetadata\(clip\)[\s\S]*?await seekVideo\(clip\.start\)[\s\S]*?await Promise\.race\(\[video\.play\(\), recorderFailure\]\)/);
-  assert.match(editor, /canvas\.captureStream\(30\)/);
+  assert.match(editor, /canvas\.captureStream\(frameRate\)/);
+  assert.match(editor, /validateVideoExportFrameRate\(Number\(\$\("exportFrameRate"\)\.value\)\)/);
   assert.match(editor, /new MediaRecorder\(videoStream, \{ mimeType: mime \}\)/);
   assert.match(editor, /sanitizeVideoExportFilename\(\$\("exportFilename"\)\.value\)\}\.webm/);
   assert.match(editor, /drawImage\(video/);

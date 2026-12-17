@@ -26,7 +26,12 @@ test("large-image processing has explicit byte and decoded-pixel ceilings", () =
   assert.match(image, /HISTORY_LIMIT=40/);
   assert.match(image, /MAX_PREVIEW_EDGE=2048/);
   assert.match(image, /function drawEditedImage\(/);
-  assert.doesNotMatch(image, /getImageData\s*\(|putImageData\s*\(/);
+  assert.doesNotMatch(image, /putImageData\s*\(/);
+  assert.equal((image.match(/getImageData\s*\(/g) || []).length, 1,
+    "only bounded Auto tone analysis may read sampled pixels");
+  assert.match(image, /const scale=Math.min\(1,256\/Math.max\(sourceImage\.naturalWidth,sourceImage\.naturalHeight\)\)/);
+  assert.match(image, /sampleCanvas\.width=width;sampleCanvas\.height=height/);
+  assert.match(image, /sampleCanvas\.width=1;sampleCanvas\.height=1/);
 });
 
 test("image source replacement and page exit release decoded source and canvas resources", () => {
