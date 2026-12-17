@@ -54,11 +54,13 @@ jobs:
                 grep -Fq 'id="clipVolume"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="toggleClipMute"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFilename"' /tmp/zero-video-editor.html &&
+                grep -Fq 'id="exportFilenamePreview"' /tmp/zero-video-editor.html &&
                 grep -Fq 'const includeAudio = $("includeAudio").checked' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="jpegBackground"' /tmp/zero-editor.html &&
                 grep -Fq 'id="warmth"' /tmp/zero-editor.html &&
                 grep -Fq 'tahan tombol Backslash untuk melihat foto asli' /tmp/zero-editor.html &&
                 grep -Fq 'id="hue"' /tmp/zero-editor.html &&
+                grep -Fq 'data-crop-draggable="false"' /tmp/zero-editor.html &&
                 grep -Fq 'targetContext.fillStyle=backgroundColor' /tmp/zero-editor.html &&
                 grep -Fq '.editor-field input[type=color]{display:block;width:100%;min-height:38px' /tmp/zero-studio.css &&
                 grep -Fq 'MAX_PREVIEW_EDGE=2048' /tmp/zero-editor.html &&
