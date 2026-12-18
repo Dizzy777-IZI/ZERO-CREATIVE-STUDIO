@@ -32,6 +32,10 @@ test("Cloudflare Worker config routes HTML through the hardened Worker while sta
     "static JS/CSS/image assets must not invoke the Worker unnecessarily");
 });
 
+test("transitive WebSocket dependency is pinned to a published patched release", () => {
+  assert.equal(pkg.overrides.ws, "8.23.3");
+});
+
 test("Cloudflare deploy and preview scripts use the pinned local Wrangler dependency", () => {
   assert.equal(pkg.scripts.test, "node --test");
   assert.equal(pkg.scripts.build, "wrangler deploy --dry-run");
