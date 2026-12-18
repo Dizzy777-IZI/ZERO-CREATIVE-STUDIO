@@ -15,7 +15,7 @@ function extractInlineScript(markup) {
 
 function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/png", size: 128 }, blobTypeOverride = null) {
   const ids = [
-    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone", "analyzeClipping", "clippingReport", "analyzeHistogram", "histogramCanvas", "histogramSummary",
+    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone", "analyzeClipping", "clippingOverlay", "clippingReport", "analyzeHistogram", "histogramCanvas", "histogramSummary",
     "brightness", "brightnessValue", "contrast", "contrastValue",
     "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "resetComposition", "compositionGuide", "compositionGuides", "download"
   ];
@@ -43,6 +43,10 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   elements.compositionGuides.hidden = true;
   elements.histogramCanvas.width = 256;
   elements.histogramCanvas.height = 96;
+  elements.clippingOverlay.width = 1;
+  elements.clippingOverlay.height = 1;
+  elements.clippingOverlay.hidden = true;
+  elements.clippingOverlay.setAttribute("aria-hidden", "true");
   elements.histogramCanvas.hidden = true;
   elements.histogramSummary.textContent = "Histogram belum dihitung.";
   elements.hue.value = "0";
@@ -76,6 +80,10 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   const rotations = [];
   const translations = [];
   const histogramDrawCalls = [];
+  const clippingOverlayDrawCalls = [];
+  const clippingOverlayPixelBuffers = [];
+  const clippingOverlayContext = { clearRect() {}, drawImage(...args) { clippingOverlayDrawCalls.push(args); } };
+  elements.clippingOverlay.getContext = () => clippingOverlayContext;
   const histogramContext = {
     fillStyle: "",
     clearRect(...args) { histogramDrawCalls.push({ type: "clear", args }); },
@@ -123,7 +131,12 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
         const exportContext = { fillStyle: "#000000", save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, createRadialGradient() { gradientCalls += 1; return { addColorStop() {} }; }, fillRect(...args) { exportFillCalls.push({ fillStyle: this.fillStyle, args }); }, drawImage(...args) { exportDrawCalls.push(args); } };
         const sampleValues = [0, ...Array.from({ length: 12 }, (_, index) => 20 + index * 12), 255];
         const sampleData = new Uint8ClampedArray(sampleValues.flatMap(value => [value, value, value, 255]));
-        const sampleContext = { drawImage() {}, getImageData() { return { data: sampleData }; } };
+        const sampleContext = {
+          drawImage() {},
+          getImageData() { return { data: sampleData }; },
+          createImageData(width, height) { return { width, height, data: new Uint8ClampedArray(width * height * 4) }; },
+          putImageData(imageData) { clippingOverlayPixelBuffers.push(imageData.data.slice()); }
+        };
         const exportCanvas = { width: 0, height: 0, getContext(type, options) {
           if (options?.willReadFrequently) { createdSampleCanvases.push(this); return sampleContext; }
           createdExportCanvases.push(this); return exportContext;
@@ -146,7 +159,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   });
   elements.photo.files = [initialFile];
   elements.photo.listeners.change();
-  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, getGradientCalls: () => gradientCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdSampleCanvases, createdImages, createdUrls, revokedUrls, rotations, histogramDrawCalls };
+  return { elements, context, windowListeners, getDrawCalls: () => drawCalls, getGradientCalls: () => gradientCalls, scales, translations, downloads, exportCalls, exportDrawCalls, exportFillCalls, createdExportCanvases, createdSampleCanvases, createdImages, createdUrls, revokedUrls, rotations, histogramDrawCalls, clippingOverlayDrawCalls, clippingOverlayPixelBuffers };
 }
 
 test("auto tone samples local pixels, applies bounded brightness/contrast, and supports undo/redo", () => {
@@ -173,19 +186,44 @@ test("auto tone is disabled when Canvas 2D filters are unavailable", () => {
   assert.equal(elements.autoTone.disabled, true);
 });
 
-test("clipping analysis reports shadow and highlight clipping without creating an edit", () => {
-  const { elements, createdSampleCanvases } = runEditorWithCanvasFilter(true);
+test("clipping analysis reports shadow and highlight clipping and toggles a preview-only overlay without creating an edit", () => {
+  const { elements, createdSampleCanvases, clippingOverlayDrawCalls, clippingOverlayPixelBuffers, exportDrawCalls } =
+    runEditorWithCanvasFilter(true, { type: "image/png", size: 128, naturalWidth: 7, naturalHeight: 2 });
   const historyBefore = elements.undo.disabled;
+  assert.equal(elements.clippingOverlay.hidden, true);
   elements.analyzeClipping.click();
   assert.match(elements.clippingReport.textContent, /Bayangan terpotong: 7\.1%/);
   assert.match(elements.clippingReport.textContent, /Sorotan terpotong: 7\.1%/);
+  assert.equal(elements.clippingOverlay.hidden, false);
+  assert.equal(elements.clippingOverlay.getAttribute("aria-hidden"), "false");
+  assert.equal(elements.analyzeClipping.getAttribute("aria-pressed"), "true");
+  assert.equal(elements.analyzeClipping.textContent, "Sembunyikan overlay clipping");
+  assert.deepEqual([elements.clippingOverlay.width, elements.clippingOverlay.height], [7, 2]);
+  assert.deepEqual([...clippingOverlayPixelBuffers.at(-1).slice(0, 4)], [40, 120, 255, 170],
+    "shadow clipping is marked blue in the independent overlay bitmap");
+  assert.deepEqual([...clippingOverlayPixelBuffers.at(-1).slice(-4)], [255, 70, 48, 170],
+    "highlight clipping is marked red in the independent overlay bitmap");
+  assert.equal(clippingOverlayDrawCalls.length, 1, "the sampled overlay is drawn above the preview");
   assert.equal(elements.undo.disabled, historyBefore, "analysis must not add an undoable edit");
-  assert.deepEqual([createdSampleCanvases[0].width, createdSampleCanvases[0].height], [1, 1],
-    "the temporary clipping-analysis canvas must release its bitmap");
+  elements.download.click();
+  assert.equal(exportDrawCalls.some(args => args[0] === elements.clippingOverlay), false,
+    "the preview-only overlay must never be composited into an export canvas");
+  elements.analyzeClipping.click();
+  assert.equal(elements.clippingOverlay.hidden, true, "the same control hides the overlay");
+  assert.deepEqual([elements.clippingOverlay.width, elements.clippingOverlay.height], [1, 1],
+    "hiding the overlay releases its backing bitmap");
+  assert.equal(elements.analyzeClipping.getAttribute("aria-pressed"), "false");
+  elements.analyzeClipping.click();
+  assert.equal(elements.clippingOverlay.hidden, false);
   elements.brightness.value = "110";
   elements.brightness.listeners.input();
+  assert.equal(elements.clippingOverlay.hidden, true, "a changed preview invalidates the previous overlay");
+  assert.equal(elements.clippingOverlay.getAttribute("aria-hidden"), "true");
   assert.match(elements.clippingReport.textContent, /jalankan analisis ulang/i,
     "a new preview render must invalidate the previous clipping report");
+  assert.equal(elements.undo.disabled, historyBefore, "overlay analysis must not create an edit-history entry");
+  assert.deepEqual([createdSampleCanvases[0].width, createdSampleCanvases[0].height], [1, 1],
+    "the temporary clipping-analysis canvas must release its bitmap");
 });
 
 test("RGB histogram draws bounded local channel samples without changing pixels or edit history", () => {
