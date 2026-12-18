@@ -771,8 +771,8 @@ test("Chromium fade verification derives sample windows from actual timeline dur
   assert.match(browserQa, /fadeHeadStart/);
   assert.match(browserQa, /fadeMiddleStart/);
   assert.match(browserQa, /fadeTailStart/);
-  assert.match(browserQa, /fadeClipTiming\\.duration - fadeOutSeconds \\* 0\\.5/);
-  assert.match(browserQa, /fadeOutSeconds \\* 0\\.2/);
+  assert.match(browserQa, /fadeClipTiming\.duration - fadeOutSeconds \* 0\.5/);
+  assert.match(browserQa, /fadeOutSeconds \* 0\.2/);
   assert.match(browserQa, /Opus DTX/);
   assert.match(browserQa, /meanVolumeDb\(ffmpegPath, audioIncludedPath, fadeHeadStart, fadeHeadDuration, encodedAudioBounds\.start\)/);
   assert.doesNotMatch(browserQa, /meanVolumeDb\(ffmpegPath, audioIncludedPath, 1\.02, 0\.06\)/,
