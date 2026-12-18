@@ -36,6 +36,14 @@ test("transitive WebSocket dependency is pinned to a published patched release",
   assert.equal(pkg.overrides.ws, "8.23.3");
 });
 
+test("ZAP baseline uses the supported legacy mode with diagnostics when AF summary output is unavailable", () => {
+  const start = browserWorkflow.indexOf("  zap-baseline-dast:");
+  const end = browserWorkflow.indexOf("\n  ", start + 4);
+  const zapJob = browserWorkflow.slice(start, end < 0 ? undefined : end);
+  assert.ok(zapJob.includes('cmd_options: "-m 2 --autooff -d"'));
+  assert.ok(zapJob.includes("fail_action: false"));
+});
+
 test("Cloudflare deploy and preview scripts use the pinned local Wrangler dependency", () => {
   assert.equal(pkg.scripts.test, "node --test");
   assert.equal(pkg.scripts.build, "wrangler deploy --dry-run");
