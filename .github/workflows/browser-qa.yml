@@ -68,6 +68,7 @@ jobs:
                 grep -Fq 'targetContext.fillStyle=backgroundColor' /tmp/zero-editor.html &&
                 grep -Fq '.editor-field input[type=color]{display:block;width:100%;min-height:38px' /tmp/zero-studio.css &&
                 grep -Fq '.clipping-overlay{position:absolute;inset:0;' /tmp/zero-studio.css &&
+                grep -Fq '.video-clip-select{display:block;flex:1 1 100%;min-width:0;width:100%;max-width:100%;margin-bottom:5px;' /tmp/zero-studio.css &&
                 grep -Fq 'MAX_PREVIEW_EDGE=2048' /tmp/zero-editor.html &&
                 grep -Fq 'id="playbackRate"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="fadeIn"' /tmp/zero-video-editor.html &&
