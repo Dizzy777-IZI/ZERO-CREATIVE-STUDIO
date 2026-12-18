@@ -26,7 +26,7 @@ test("large-image processing has explicit byte and decoded-pixel ceilings", () =
   assert.match(image, /HISTORY_LIMIT=40/);
   assert.match(image, /MAX_PREVIEW_EDGE=2048/);
   assert.match(image, /function drawEditedImage\(/);
-  const imagePixelWriteContexts = [...image.matchAll(/([A-Za-z_$][\\w$]*)\\.putImageData\\s*\\(/g)].map(match => match[1]);
+  const imagePixelWriteContexts = [...image.matchAll(/([A-Za-z_$][\w$]*)\.putImageData\s*\(/g)].map(match => match[1]);
   assert.deepEqual(imagePixelWriteContexts, ["sampleContext"],
     "only the bounded diagnostic sample canvas may write false-colour overlay pixels");
   assert.equal((image.match(/getImageData\s*\(/g) || []).length, 3,
