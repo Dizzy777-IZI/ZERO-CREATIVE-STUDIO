@@ -54,6 +54,9 @@ test("Browser QA waits for the current Image and multi-clip Video Preview assets
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/video-timeline-core.mjs"',
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/studio.css"',
     'grep -Fq \'id="cropX"\' /tmp/zero-editor.html',
+    'grep -Fq \'id="clippingOverlay"\' /tmp/zero-editor.html',
+    'grep -Fq \'Alt+ArrowUp Alt+ArrowDown\' /tmp/zero-video-editor.html',
+    'grep -Fq \'timeline.move(selectedId, offset)\' /tmp/zero-video-timeline.mjs',
     'grep -Fq \'.editor-field input[type=color]{display:block;width:100%;min-height:38px\' /tmp/zero-studio.css',
     'grep -Fq \'id="jpegBackground"\' /tmp/zero-editor.html',
     "targetContext.fillStyle=backgroundColor",
@@ -73,7 +76,7 @@ test("Android emulator installs the Ubuntu PulseAudio runtime dependency", () =>
 test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => {
   const imagePage=readFileSync(new URL("../web/cloudflare/editor.html",import.meta.url),"utf8");
   for(const marker of [
-    'id="cropX"','id="cropY"','id="jpegBackground"','id="jpegBackgroundField"','id="resetColor"','id="resetComposition"','id="autoTone"','function calculateAutoTone(imageData)',
+    'id="cropX"','id="cropY"','id="clippingOverlay"','Tampilkan overlay clipping','id="jpegBackground"','id="jpegBackgroundField"','id="resetColor"','id="resetComposition"','id="autoTone"','function calculateAutoTone(imageData)',
     'id="hue"','id="warmth"','hue-rotate','sepia','MAX_PREVIEW_EDGE=2048',
     'function currentEditState(){return {brightness:Number(document.getElementById("brightness").value)',
     "function syncCropPositionControls(geometry)","cropOffsetX*scaleX",
@@ -82,7 +85,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
   ]) assert.ok(imagePage.includes(marker),"Image editor must contain "+marker);
   const videoPage=readFileSync(new URL("../web/cloudflare/video-editor.html",import.meta.url),"utf8");
   for(const marker of ['id="timeline"','id="clipList"','id="addClip"','id="startExact"','id="endExact"',
-    'id="splitAtPlayhead"','id="playbackRate"','id="fadeIn"','id="fadeOut"','id="toggleClipMute"','id="exportFrameRate"','Fade-in audio','Fade-out audio']) {
+    'id="splitAtPlayhead"','id="playbackRate"','Alt+ArrowUp Alt+ArrowDown','id="fadeIn"','id="fadeOut"','id="toggleClipMute"','id="exportFrameRate"','Fade-in audio','Fade-out audio']) {
     assert.ok(videoPage.includes(marker),"Video editor must contain "+marker);
   }
   const videoModule=readFileSync(new URL("../web/cloudflare/video-timeline.mjs",import.meta.url),"utf8");
@@ -96,7 +99,7 @@ test("Cloudflare Preview smoke checks Image and multi-clip Video assets", () => 
     "const curveStart = now + 0.005","gain.setValueAtTime(points[0].gain, curveStart)","gain.linearRampToValueAtTime(point.gain, time)",
     "function schedulePreviewAudio(clip, sourceTime)","function scheduleAudioOnPresentedFrame(clip)",
     "function scheduleExportAudioOnPlaying(clip)","scheduleExportAudioOnPlaying(activeExportClip)",
-    "function duplicateTimelineClip(clipId)","timeline.duplicate(clipId)",
+    "function duplicateTimelineClip(clipId)","timeline.duplicate(clipId)","timeline.move(selectedId, offset)",
     "video.requestVideoFrameCallback","metadata?.mediaTime","gainNode.gain.setTargetAtTime(volume, now, 0.02)",
     "function splitSelectedAtPlayhead()","function releaseSourceUrl(url)","timeline.split(clip.id, playhead)",
     "timeline.setPlaybackRate","clip.playbackRate","timeline.totalDuration()","timeline.snapshot()",
