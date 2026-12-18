@@ -26,7 +26,9 @@ test("large-image processing has explicit byte and decoded-pixel ceilings", () =
   assert.match(image, /HISTORY_LIMIT=40/);
   assert.match(image, /MAX_PREVIEW_EDGE=2048/);
   assert.match(image, /function drawEditedImage\(/);
-  assert.doesNotMatch(image, /putImageData\s*\(/);
+  const imagePixelWriteContexts = [...image.matchAll(/([A-Za-z_$][\\w$]*)\\.putImageData\\s*\\(/g)].map(match => match[1]);
+  assert.deepEqual(imagePixelWriteContexts, ["sampleContext"],
+    "only the bounded diagnostic sample canvas may write false-colour overlay pixels");
   assert.equal((image.match(/getImageData\s*\(/g) || []).length, 3,
     "only bounded Auto tone, clipping analysis, and RGB histogram may read sampled pixels");
   assert.match(image, /const scale=Math.min\(1,256\/Math.max\(sourceImage\.naturalWidth,sourceImage\.naturalHeight\)\)/);
@@ -44,7 +46,7 @@ test("image source replacement and page exit release decoded source and canvas r
   assert.match(cleanup, /releaseImage\(sourceImage\);sourceImage=null/);
   assert.match(cleanup, /releaseImage\(pendingImage\);pendingImage=null/);
   assert.match(cleanup, /URL\.revokeObjectURL\(sourceUrl\)/);
-  assert.match(image, /releaseSource\(\);renderedGeometry=null;editHistory=\[\].*canvas\.width=1;canvas\.height=1/);
+  assert.match(image, /releaseSource\(\);invalidateClippingOverlay\(\);renderedGeometry=null;editHistory=\[\].*canvas\.width=1;canvas\.height=1/);
   assert.match(image, /beforeunload[\s\S]*?releaseSource\(\);renderedGeometry=null;canvas\.width=1;canvas\.height=1/);
 });
 
