@@ -1012,7 +1012,9 @@ test("photo editor history stores bounded edit settings rather than pixel snapsh
   assert.match(html, /editHistory=editHistory\.slice\(0,historyIndex\+1\)/);
   assert.match(html, /cropX,cropY/);
   assert.match(html, /a\.cropX===b\.cropX&&a\.cropY===b\.cropY/);
-  assert.doesNotMatch(html, /putImageData\s*\(/);
+  const imagePixelWriteContexts = [...html.matchAll(/([A-Za-z_$][\\w$]*)\\.putImageData\\s*\\(/g)].map(match => match[1]);
+  assert.deepEqual(imagePixelWriteContexts, ["sampleContext"],
+    "the diagnostic overlay may write only to its temporary bounded sample canvas, never the edit or export canvas");
   assert.equal((html.match(/getImageData\s*\(/g) || []).length, 3,
     "history stores edit settings; only bounded Auto tone, clipping analysis, and RGB histogram read sampled pixels");
   assert.match(html, /const scale=Math.min\(1,256\/Math.max\(canvas\.width,canvas\.height\)\)/);
