@@ -789,8 +789,18 @@ function isTextEntryTarget(target) {
   return ["input", "select", "textarea"].includes(tag) || target?.isContentEditable === true;
 }
 window.addEventListener("keydown", event => {
-  if (recording || event.isComposing || event.repeat || event.altKey || event.shiftKey || isTextEntryTarget(event.target)) return;
+  if (recording || event.isComposing || event.repeat || event.shiftKey || isTextEntryTarget(event.target)) return;
   const key = String(event.key || "").toLowerCase();
+  if (event.altKey) {
+    if (event.ctrlKey || event.metaKey || (key !== "arrowup" && key !== "arrowdown") || !selectedClip()) return;
+    const offset = key === "arrowup" ? -1 : 1;
+    event.preventDefault();
+    if (!timeline.move(selectedId, offset)) return;
+    renderTimeline();
+    updateDuration();
+    say("Klip dipindahkan ke urutan " + (timeline.clips.findIndex(clip => clip.id === selectedId) + 1) + ".");
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && key === "d") {
     if (!selectedClip()) return;
     event.preventDefault();
