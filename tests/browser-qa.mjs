@@ -1889,10 +1889,18 @@ try {
   const fadeMiddleStart = fadeClipStart +
     (fadeInSeconds + fadePlateauSeconds / 2 - fadeMiddleDuration * fadeClipTiming.playbackRate / 2) /
     fadeClipTiming.playbackRate;
+  // Measure the middle of fade-out before Opus DTX can omit near-silent tail packets.
   const fadeTailStart = fadeClipStart +
-    (fadeClipTiming.duration - fadeOutSeconds * 0.25) / fadeClipTiming.playbackRate;
-  const fadeTailDuration = Math.min(0.04, fadeOutSeconds * 0.15 / fadeClipTiming.playbackRate);
+    (fadeClipTiming.duration - fadeOutSeconds * 0.5) / fadeClipTiming.playbackRate;
+  const fadeTailDuration = Math.min(0.04, fadeOutSeconds * 0.2 / fadeClipTiming.playbackRate);
   const fadeClipOutputEnd = fadeClipStart + fadeClipDuration;
+  console.log(JSON.stringify({
+    check: "fade-tail-packet-window",
+    encodedAudioBounds,
+    fadeTailStart,
+    fadeTailDuration,
+    coverage: getEncodedAudioPacketCoverage(audioPacketInfo, fadeTailStart, fadeTailDuration)
+  }));
   const audioPacketCoverage = {
     muted: getEncodedAudioPacketCoverage(audioPacketInfo, 0.45, 0.2),
     audible: getEncodedAudioPacketCoverage(audioPacketInfo, 0.75, 0.35),
