@@ -35,7 +35,7 @@
 <p class="editor-hint">Pratinjau dibatasi hingga 2048 px untuk menghemat memori; ekspor tetap dirender dari gambar sumber.</p>
 <div class="canvas-stage" id="stage">
 <div class="empty-state" id="empty"><div class="empty-icon" aria-hidden="true">▧</div><h2>Belum ada foto</h2><p>Impor foto dari perangkat untuk mulai mengoreksi. File tetap berada di browser.</p></div>
-<div class="editor-preview-frame"><canvas id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto" aria-describedby="status" data-crop-draggable="false" data-crop-dragging="false" hidden>Pratinjau hasil edit foto.</canvas><div id="compositionGuides" class="composition-guides" data-guide="off" aria-hidden="true" hidden></div></div>
+<div class="editor-preview-frame"><canvas id="preview" class="editor-canvas" role="img" aria-label="Pratinjau hasil edit foto" aria-describedby="status" data-crop-draggable="false" data-crop-dragging="false" hidden>Pratinjau hasil edit foto.</canvas><canvas id="clippingOverlay" class="clipping-overlay" aria-hidden="true" hidden></canvas><div id="compositionGuides" class="composition-guides" data-guide="off" aria-hidden="true" hidden></div></div>
 </div>
 <p class="editor-status" id="status" role="status" aria-live="polite"></p>
 </div>
@@ -57,7 +57,7 @@
 <div class="editor-field"><label for="hue">Hue <span class="editor-value" id="hueValue">0°</span></label><input id="hue" type="range" min="-180" max="180" step="1" value="0"><p class="editor-hint">Geser rona warna hingga 180°. Perubahan diterapkan pada pratinjau dan ekspor serta tersimpan di riwayat.</p></div>
 <div class="editor-field"><label for="warmth">Kehangatan <span class="editor-value" id="warmthValue">0%</span></label><input id="warmth" type="range" min="0" max="40" step="1" value="0"><p class="editor-hint">Tambahkan nuansa hangat secara bertahap. 0% mempertahankan warna asli; efek masuk ke pratinjau, ekspor, dan riwayat.</p></div>
 <div class="editor-field"><button id="autoTone" class="button" type="button">Auto tone</button><p class="editor-hint">Analisis rentang tonal foto secara lokal pada sampel maksimal 256 px; hanya kecerahan dan kontras yang disesuaikan, dan hasilnya dapat dibatalkan.</p></div>
-<div class="editor-field"><button id="analyzeClipping" class="button" type="button">Periksa clipping</button><p class="editor-hint" id="clippingReport" role="status" aria-live="polite">Periksa piksel bayangan dan sorotan yang mendekati batas hitam atau putih pada pratinjau aktif.</p><p class="editor-hint">Analisis lokal memakai sampel maksimal 256 px dan tidak mengubah foto atau riwayat edit.</p></div>
+<div class="editor-field"><button id="analyzeClipping" class="button" type="button" aria-pressed="false">Tampilkan overlay clipping</button><p class="editor-hint" id="clippingReport" role="status" aria-live="polite">Tampilkan bayangan terpotong (biru) dan sorotan terpotong (merah) pada pratinjau; klik lagi untuk menyembunyikan overlay.</p><p class="editor-hint">Analisis lokal memakai sampel maksimal 256 px dan tidak mengubah foto atau riwayat edit.</p></div>
 <div class="editor-field"><button id="analyzeHistogram" class="button" type="button">Tampilkan histogram RGB</button><canvas id="histogramCanvas" width="256" height="96" role="img" aria-label="Histogram kanal merah, hijau, dan biru" aria-describedby="histogramSummary" hidden></canvas><p class="editor-hint" id="histogramSummary" role="status" aria-live="polite">Histogram belum dihitung. Analisis memakai sampel pratinjau lokal maksimal 256 px.</p></div>
 </div>
 <div class="editor-section">
@@ -103,7 +103,7 @@
   const HISTORY_LIMIT=40;
   let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,straightenAngle=0,flipX=false,flipY=false,cropRatio="original",cropMode="original",customCropWidth=1,customCropHeight=1,cropX=50,cropY=50,loadSequence=0,editHistory=[],historyIndex=-1,renderedGeometry=null,compareKeyActive=false,compareWasPressedBeforeKey=false,cropDrag=null;
   const autoToneButton=document.getElementById("autoTone");
-  const analyzeClippingButton=document.getElementById("analyzeClipping"),clippingReport=document.getElementById("clippingReport"),analyzeHistogramButton=document.getElementById("analyzeHistogram"),histogramCanvas=document.getElementById("histogramCanvas"),histogramSummary=document.getElementById("histogramSummary");
+  const analyzeClippingButton=document.getElementById("analyzeClipping"),clippingOverlay=document.getElementById("clippingOverlay"),clippingReport=document.getElementById("clippingReport"),analyzeHistogramButton=document.getElementById("analyzeHistogram"),histogramCanvas=document.getElementById("histogramCanvas"),histogramSummary=document.getElementById("histogramSummary");
   const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
   autoToneButton.disabled=!supportsCanvasFilter;
   const filterSupport=document.getElementById("filterSupport");
@@ -111,6 +111,7 @@
   sliders.forEach(name=>{document.getElementById(name).disabled=!supportsCanvasFilter});
   function announce(message){status.textContent=message}
   function invalidateHistogram(){if(!histogramCanvas||!histogramSummary)return;histogramCanvas.hidden=true;histogramSummary.textContent=sourceImage?"Pratinjau berubah; jalankan ulang histogram.":"Histogram belum dihitung."}
+  function invalidateClippingOverlay(){if(!clippingOverlay)return;clippingOverlay.hidden=true;clippingOverlay.setAttribute("aria-hidden","true");clippingOverlay.width=1;clippingOverlay.height=1;analyzeClippingButton.setAttribute("aria-pressed","false");analyzeClippingButton.textContent="Tampilkan overlay clipping"}
   function updateCompositionGuide(){
     const selector=document.getElementById("compositionGuide"),overlay=document.getElementById("compositionGuides");
     if(!selector||!overlay)return;
@@ -326,7 +327,7 @@
   }
   function render(){
     if(!sourceImage)return false;
-    clippingReport.textContent="Pratinjau berubah; jalankan analisis ulang untuk hasil terbaru.";invalidateHistogram();
+    clippingReport.textContent="Pratinjau berubah; jalankan analisis ulang untuk hasil terbaru.";invalidateClippingOverlay();invalidateHistogram();
     compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
     try{
       const geometry=getOutputGeometry(),scale=Math.min(1,MAX_PREVIEW_EDGE/Math.max(geometry.outputWidth,geometry.outputHeight));
@@ -346,7 +347,7 @@
     if(!file.size){announce("File foto kosong dan tidak dapat diproses.");fileInput.value="";return}
     if(file.size>MAX_BYTES){announce("File melebihi batas 30 MB untuk versi awal.");fileInput.value="";return}
     const sequence=++loadSequence;
-    releaseSource();renderedGeometry=null;editHistory=[];historyIndex=-1;syncHistoryButtons();canvas.width=1;canvas.height=1;canvas.hidden=true;controls.hidden=true;empty.hidden=false;updateCompositionGuide();
+    releaseSource();invalidateClippingOverlay();renderedGeometry=null;editHistory=[];historyIndex=-1;syncHistoryButtons();canvas.width=1;canvas.height=1;canvas.hidden=true;controls.hidden=true;empty.hidden=false;updateCompositionGuide();
     const url=URL.createObjectURL(file);sourceUrl=url;
     const image=new Image();pendingImage=image;
     image.onload=()=>{
@@ -404,6 +405,7 @@
   });
   analyzeClippingButton.addEventListener("click",()=>{
     if(!sourceImage||canvas.hidden)return;
+    if(!clippingOverlay.hidden){invalidateClippingOverlay();announce("Overlay clipping disembunyikan.");return}
     const sampleCanvas=document.createElement("canvas");
     try{
       const scale=Math.min(1,256/Math.max(canvas.width,canvas.height));
@@ -413,10 +415,30 @@
       const sampleContext=sampleCanvas.getContext("2d",{willReadFrequently:true});
       if(!sampleContext)throw new Error("Canvas sampel tidak tersedia.");
       sampleContext.drawImage(canvas,0,0,width,height);
-      const result=calculateClippingReport(sampleContext.getImageData(0,0,width,height));
+      const imageData=sampleContext.getImageData(0,0,width,height);
+      const result=calculateClippingReport(imageData);
       clippingReport.textContent="Bayangan terpotong: "+result.shadowPercent.toFixed(1)+"% · Sorotan terpotong: "+result.highlightPercent.toFixed(1)+"% ("+result.sampleCount.toLocaleString("id-ID")+" piksel)";
-      announce("Analisis clipping selesai pada sampel pratinjau lokal.");
+      const overlayData=sampleContext.createImageData(width,height);
+      const pixels=imageData.data,overlayPixels=overlayData.data;
+      for(let index=0;index+3<Math.min(pixels.length,overlayPixels.length);index+=4){
+        if(pixels[index+3]<16)continue;
+        const luminance=pixels[index]*0.2126+pixels[index+1]*0.7152+pixels[index+2]*0.0722;
+        if(luminance<=4){overlayPixels[index]=40;overlayPixels[index+1]=120;overlayPixels[index+2]=255;overlayPixels[index+3]=170}
+        else if(luminance>=251){overlayPixels[index]=255;overlayPixels[index+1]=70;overlayPixels[index+2]=48;overlayPixels[index+3]=170}
+      }
+      sampleContext.putImageData(overlayData,0,0);
+      clippingOverlay.width=width;clippingOverlay.height=height;
+      const overlayContext=clippingOverlay.getContext("2d");
+      if(!overlayContext)throw new Error("Canvas overlay clipping tidak tersedia.");
+      overlayContext.clearRect(0,0,width,height);
+      overlayContext.drawImage(sampleCanvas,0,0);
+      clippingOverlay.hidden=false;
+      clippingOverlay.setAttribute("aria-hidden","false");
+      analyzeClippingButton.setAttribute("aria-pressed","true");
+      analyzeClippingButton.textContent="Sembunyikan overlay clipping";
+      announce("Overlay clipping ditampilkan pada sampel pratinjau lokal; biru menandai bayangan dan merah menandai sorotan.");
     }catch(error){
+      invalidateClippingOverlay();
       clippingReport.textContent="Analisis gagal: "+error.message;
       announce("Analisis clipping tidak dapat dijalankan: "+error.message);
     }finally{
@@ -456,6 +478,7 @@
   });
   compareButton.addEventListener("click",()=>{
     if(!sourceImage)return;
+    invalidateClippingOverlay();
     const showOriginal=compareButton.getAttribute("aria-pressed")!=="true";
     compareButton.setAttribute("aria-pressed",String(showOriginal));
     compareButton.textContent=showOriginal?"Lihat hasil edit":"Bandingkan asli";
@@ -652,7 +675,7 @@
       },requestedType,requestedType==="image/png"?undefined:quality);
     }catch(error){releaseTemporaryExportCanvas();announce("Ekspor gagal: "+error.message)}
   });
-  window.addEventListener("beforeunload",()=>{loadSequence++;releaseSource();renderedGeometry=null;canvas.width=1;canvas.height=1});
+  window.addEventListener("beforeunload",()=>{loadSequence++;invalidateClippingOverlay();releaseSource();renderedGeometry=null;canvas.width=1;canvas.height=1});
 })();
 
 </script>
