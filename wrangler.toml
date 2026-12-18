@@ -2,8 +2,9 @@ name = "zero-creative-studio"
 main = "src/cloudflare/worker.js"
 compatibility_date = "2026-11-27"
 workers_dev = true
+previews = {}
 
 [assets]
 directory = "./web/cloudflare"
 binding = "ASSETS"
-run_worker_first = true
+run_worker_first = ["/", "/*.html", "/studio", "/editor", "/video-editor", "/prompt-studio"]
