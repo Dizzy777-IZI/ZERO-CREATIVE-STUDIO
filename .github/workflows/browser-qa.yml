@@ -55,6 +55,7 @@ jobs:
                 grep -Fq 'id="clipVolume"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="clipVolumeDb"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="toggleClipMute"' /tmp/zero-video-editor.html &&
+                grep -Fq 'Alt+ArrowUp Alt+ArrowDown' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFilename"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFilenamePreview"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFrameRate"' /tmp/zero-video-editor.html &&
@@ -66,6 +67,7 @@ jobs:
                 grep -Fq 'data-crop-draggable="false"' /tmp/zero-editor.html &&
                 grep -Fq 'targetContext.fillStyle=backgroundColor' /tmp/zero-editor.html &&
                 grep -Fq '.editor-field input[type=color]{display:block;width:100%;min-height:38px' /tmp/zero-studio.css &&
+                grep -Fq '.clipping-overlay{position:absolute;inset:0;' /tmp/zero-studio.css &&
                 grep -Fq 'MAX_PREVIEW_EDGE=2048' /tmp/zero-editor.html &&
                 grep -Fq 'id="playbackRate"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="fadeIn"' /tmp/zero-video-editor.html &&
@@ -92,11 +94,14 @@ jobs:
                 grep -Fq 'scheduleExportAudioOnPlaying(activeExportClip)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'function duplicateTimelineClip(clipId)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'timeline.duplicate(clipId)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'timeline.move(selectedId, offset)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="resetColor"' /tmp/zero-editor.html &&
                 grep -Fq 'id="resetComposition"' /tmp/zero-editor.html &&
                 grep -Fq 'id="compositionGuide"' /tmp/zero-editor.html &&
                 grep -Fq 'id="autoTone"' /tmp/zero-editor.html &&
                 grep -Fq 'id="analyzeClipping"' /tmp/zero-editor.html &&
+                grep -Fq 'id="clippingOverlay"' /tmp/zero-editor.html &&
+                grep -Fq 'Tampilkan overlay clipping' /tmp/zero-editor.html &&
                 grep -Fq 'function calculateClippingReport(imageData)' /tmp/zero-editor.html &&
                 grep -Fq 'function calculateAutoTone(imageData)' /tmp/zero-editor.html &&
                 grep -Fq 'id="compositionGuides"' /tmp/zero-editor.html &&
