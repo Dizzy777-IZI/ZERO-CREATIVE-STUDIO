@@ -38,8 +38,7 @@ test("transitive WebSocket dependency is pinned to a published patched release",
 
 test("ZAP baseline uses the supported legacy mode with diagnostics when AF summary output is unavailable", () => {
   const start = browserWorkflow.indexOf("  zap-baseline-dast:");
-  const end = browserWorkflow.indexOf("\n  ", start + 4);
-  const zapJob = browserWorkflow.slice(start, end < 0 ? undefined : end);
+  const zapJob = browserWorkflow.slice(start).split(/\n(?=  [a-z0-9_-]+:\s*$)/)[0];
   assert.ok(zapJob.includes('cmd_options: "-m 2 --autooff -d"'));
   assert.ok(zapJob.includes("fail_action: false"));
 });
