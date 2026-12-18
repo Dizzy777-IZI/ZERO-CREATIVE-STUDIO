@@ -629,6 +629,23 @@ try {
       Array.from(canvas.getContext("2d").getImageData(16, 48, 1, 1).data));
     assert.deepEqual(clippingPixelAfter, clippingPixelBefore,
       "clipping analysis must not modify the visible preview pixels");
+    assert.equal(await imagePage.locator("#clippingOverlay").isVisible(), true,
+      "clipping analysis must show its independent preview overlay");
+    assert.equal(await imagePage.locator("#analyzeClipping").getAttribute("aria-pressed"), "true");
+    const clippingOverlayStats = await imagePage.locator("#clippingOverlay").evaluate(canvas => {
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let shadows = 0, highlights = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index + 3] > 0 && data[index] < 120 && data[index + 2] > 180) shadows++;
+        if (data[index + 3] > 0 && data[index] > 180 && data[index + 1] < 120) highlights++;
+      }
+      return { width: canvas.width, height: canvas.height, shadows, highlights };
+    });
+    assert.ok(clippingOverlayStats.shadows > 0 && clippingOverlayStats.highlights > 0,
+      "the overlay must identify both shadow and highlight clipping pixels");
+    await imagePage.locator("#analyzeClipping").click();
+    assert.equal(await imagePage.locator("#clippingOverlay").isVisible(), false,
+      "the clipping overlay must be dismissible without changing the photo");
     await imagePage.locator("#analyzeHistogram").click();
     assert.equal(await imagePage.locator("#histogramCanvas").isVisible(), true,
       "the RGB histogram must be rendered from the current preview sample");
@@ -1438,6 +1455,13 @@ try {
     const secondName = await rows.nth(1).locator(".video-clip-select").textContent();
     assert.match(firstName || "", /synthetic-60s/);
     assert.match(secondName || "", /second-scene/);
+    await clickClipSelect(rows.nth(1).locator(".video-clip-select"));
+    await videoPage.keyboard.press("Alt+ArrowUp");
+    assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /second-scene/,
+      "Alt+ArrowUp moves the selected clip earlier in the sequence");
+    await videoPage.keyboard.press("Alt+ArrowDown");
+    assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /synthetic-60s/,
+      "Alt+ArrowDown restores the original sequence");
     await rows.nth(0).getByRole("button", { name: /Turunkan/ }).click();
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /second-scene/,
       "timeline reorder changes the playback sequence");
