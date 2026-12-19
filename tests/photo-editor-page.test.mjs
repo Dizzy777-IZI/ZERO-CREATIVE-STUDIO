@@ -15,7 +15,7 @@ function extractInlineScript(markup) {
 
 function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/png", size: 128 }, blobTypeOverride = null) {
   const ids = [
-    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone", "analyzeClipping", "clippingOverlay", "clippingReport", "analyzeHistogram", "histogramCanvas", "histogramSummary",
+    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone", "analyzeClipping", "clippingOverlay", "clippingReport", "clippingThreshold", "clippingThresholdValue", "analyzeHistogram", "histogramCanvas", "histogramSummary",
     "brightness", "brightnessValue", "contrast", "contrastValue",
     "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "resetComposition", "compositionGuide", "compositionGuides", "download"
   ];
@@ -24,7 +24,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     dataset: {},
     hidden: false,
     disabled: false,
-    value: ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : id === "straightenAngle" ? "0" : ["customCropWidth", "customCropHeight"].includes(id) ? "1" : ["cropX", "cropY"].includes(id) ? "50" : "",
+    value: id === "clippingThreshold" ? "4" : ["brightness", "contrast", "saturation"].includes(id) ? "100" : id === "cropRatio" ? "original" : id === "straightenAngle" ? "0" : ["customCropWidth", "customCropHeight"].includes(id) ? "1" : ["cropX", "cropY"].includes(id) ? "50" : "",
     files: [],
     textContent: "",
     listeners: {},
@@ -47,6 +47,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   elements.clippingOverlay.height = 1;
   elements.clippingOverlay.hidden = true;
   elements.clippingOverlay.setAttribute("aria-hidden", "true");
+  elements.clippingThresholdValue.textContent = "4";
   elements.histogramCanvas.hidden = true;
   elements.histogramSummary.textContent = "Histogram belum dihitung.";
   elements.hue.value = "0";
@@ -224,6 +225,22 @@ test("clipping analysis reports shadow and highlight clipping and toggles a prev
   assert.equal(elements.undo.disabled, historyBefore, "overlay analysis must not create an edit-history entry");
   assert.deepEqual([createdSampleCanvases[0].width, createdSampleCanvases[0].height], [1, 1],
     "the temporary clipping-analysis canvas must release its bitmap");
+});
+
+test("clipping sensitivity detects near-clipped pixels and invalidates a stale overlay when changed", () => {
+  const { elements, clippingOverlayPixelBuffers } = runEditorWithCanvasFilter(true);
+  elements.clippingThreshold.value = "24";
+  elements.clippingThreshold.listeners.input();
+  assert.equal(elements.clippingThresholdValue.textContent, "24");
+  elements.analyzeClipping.click();
+  assert.match(elements.clippingReport.textContent, /Bayangan terpotong: 14\.3%/);
+  assert.match(elements.clippingReport.textContent, /ambang ≤24 \/ ≥231/);
+  assert.deepEqual([...clippingOverlayPixelBuffers.at(-1).slice(4, 8)], [40, 120, 255, 170],
+    "a near-black sample must be marked when the sensitivity threshold includes it");
+  elements.clippingThreshold.value = "8";
+  elements.clippingThreshold.listeners.input();
+  assert.equal(elements.clippingOverlay.hidden, true, "changing sensitivity must hide the stale overlay");
+  assert.match(elements.clippingReport.textContent, /Ambang clipping berubah/i);
 });
 
 test("RGB histogram draws bounded local channel samples without changing pixels or edit history", () => {
