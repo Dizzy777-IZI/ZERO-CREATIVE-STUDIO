@@ -301,6 +301,15 @@ export class VideoTimeline {
     return true;
   }
 
+  moveTo(id, targetIndex) {
+    const currentIndex = this.clips.findIndex(item => item.id === id);
+    if (currentIndex < 0 || !Number.isInteger(targetIndex) ||
+        targetIndex < 0 || targetIndex >= this.clips.length || targetIndex === currentIndex) return false;
+    const [clip] = this.clips.splice(currentIndex, 1);
+    this.clips.splice(targetIndex, 0, clip);
+    return true;
+  }
+
   trim(id, start, end) {
     const clip = this.clips.find(item => item.id === id);
     if (!clip) throw new RangeError("Klip tidak ditemukan.");
