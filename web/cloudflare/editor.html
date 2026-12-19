@@ -57,7 +57,7 @@
 <div class="editor-field"><label for="hue">Hue <span class="editor-value" id="hueValue">0°</span></label><input id="hue" type="range" min="-180" max="180" step="1" value="0"><p class="editor-hint">Geser rona warna hingga 180°. Perubahan diterapkan pada pratinjau dan ekspor serta tersimpan di riwayat.</p></div>
 <div class="editor-field"><label for="warmth">Kehangatan <span class="editor-value" id="warmthValue">0%</span></label><input id="warmth" type="range" min="0" max="40" step="1" value="0"><p class="editor-hint">Tambahkan nuansa hangat secara bertahap. 0% mempertahankan warna asli; efek masuk ke pratinjau, ekspor, dan riwayat.</p></div>
 <div class="editor-field"><button id="autoTone" class="button" type="button">Auto tone</button><p class="editor-hint">Analisis rentang tonal foto secara lokal pada sampel maksimal 256 px; hanya kecerahan dan kontras yang disesuaikan, dan hasilnya dapat dibatalkan.</p></div>
-<div class="editor-field"><button id="analyzeClipping" class="button" type="button" aria-pressed="false">Tampilkan overlay clipping</button><p class="editor-hint" id="clippingReport" role="status" aria-live="polite">Tampilkan bayangan terpotong (biru) dan sorotan terpotong (merah) pada pratinjau; klik lagi untuk menyembunyikan overlay.</p><p class="editor-hint">Analisis lokal memakai sampel maksimal 256 px dan tidak mengubah foto atau riwayat edit.</p></div>
+<div class="editor-field"><button id="analyzeClipping" class="button" type="button" aria-pressed="false">Tampilkan overlay clipping</button><p class="editor-hint" id="clippingReport" role="status" aria-live="polite">Tampilkan bayangan terpotong (biru) dan sorotan terpotong (merah) pada pratinjau; klik lagi untuk menyembunyikan overlay.</p><div class="editor-field"><label for="clippingThreshold">Sensitivitas clipping <span class="editor-value" id="clippingThresholdValue">4</span></label><input id="clippingThreshold" type="range" min="0" max="32" step="1" value="4"><p class="editor-hint">0 menandai hitam/putih murni; nilai lebih tinggi juga mendeteksi piksel yang mendekati batas.</p></div><p class="editor-hint">Analisis lokal memakai sampel maksimal 256 px dan tidak mengubah foto atau riwayat edit.</p></div>
 <div class="editor-field"><button id="analyzeHistogram" class="button" type="button">Tampilkan histogram RGB</button><canvas id="histogramCanvas" width="256" height="96" role="img" aria-label="Histogram kanal merah, hijau, dan biru" aria-describedby="histogramSummary" hidden></canvas><p class="editor-hint" id="histogramSummary" role="status" aria-live="polite">Histogram belum dihitung. Analisis memakai sampel pratinjau lokal maksimal 256 px.</p></div>
 </div>
 <div class="editor-section">
@@ -103,7 +103,7 @@
   const HISTORY_LIMIT=40;
   let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,straightenAngle=0,flipX=false,flipY=false,cropRatio="original",cropMode="original",customCropWidth=1,customCropHeight=1,cropX=50,cropY=50,loadSequence=0,editHistory=[],historyIndex=-1,renderedGeometry=null,compareKeyActive=false,compareWasPressedBeforeKey=false,cropDrag=null;
   const autoToneButton=document.getElementById("autoTone");
-  const analyzeClippingButton=document.getElementById("analyzeClipping"),clippingOverlay=document.getElementById("clippingOverlay"),clippingReport=document.getElementById("clippingReport"),analyzeHistogramButton=document.getElementById("analyzeHistogram"),histogramCanvas=document.getElementById("histogramCanvas"),histogramSummary=document.getElementById("histogramSummary");
+  const analyzeClippingButton=document.getElementById("analyzeClipping"),clippingOverlay=document.getElementById("clippingOverlay"),clippingReport=document.getElementById("clippingReport"),clippingThresholdInput=document.getElementById("clippingThreshold"),clippingThresholdValue=document.getElementById("clippingThresholdValue"),analyzeHistogramButton=document.getElementById("analyzeHistogram"),histogramCanvas=document.getElementById("histogramCanvas"),histogramSummary=document.getElementById("histogramSummary");
   const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
   autoToneButton.disabled=!supportsCanvasFilter;
   const filterSupport=document.getElementById("filterSupport");
@@ -181,19 +181,20 @@
     const contrast=Math.max(75,Math.min(160,Math.round(90/((brightness/100)*(spread/255)))));
     return {brightness,contrast,low,high,sampleCount:total};
   }
-  function calculateClippingReport(imageData){
+  function calculateClippingReport(imageData,threshold=4){
     const data=imageData?.data;
     if(!data||typeof data.length!=="number"||data.length<8||data.length%4!==0)throw new TypeError("Sampel piksel foto tidak valid.");
+    if(!Number.isInteger(threshold)||threshold<0||threshold>32)throw new RangeError("Ambang clipping harus berupa bilangan bulat 0–32.");
     let total=0,shadows=0,highlights=0;
     for(let index=0;index<data.length;index+=4){
       if(data[index+3]<16)continue;
       const luminance=data[index]*0.2126+data[index+1]*0.7152+data[index+2]*0.0722;
-      if(luminance<=4)shadows++;
-      if(luminance>=251)highlights++;
+      if(luminance<=threshold)shadows++;
+      if(luminance>=255-threshold)highlights++;
       total++;
     }
     if(total<2)throw new RangeError("Sampel foto tidak memiliki cukup piksel yang terlihat.");
-    return {shadowPercent:shadows/total*100,highlightPercent:highlights/total*100,sampleCount:total};
+    return {shadowPercent:shadows/total*100,highlightPercent:highlights/total*100,sampleCount:total,shadowThreshold:threshold,highlightThreshold:255-threshold};
   }
   function calculateRgbHistogram(imageData,bins=64){
     const data=imageData?.data;
@@ -403,6 +404,15 @@
     if(recordHistory())announce("Auto tone lokal diterapkan: kecerahan "+adjustments.brightness+"%, kontras "+adjustments.contrast+"%. Perubahan dapat dibatalkan.");
     else announce("Auto tone tidak mengubah pengaturan karena foto sudah berada pada rentang yang sama.");
   });
+  clippingThresholdValue.textContent=clippingThresholdInput.value;
+  clippingThresholdInput.addEventListener("input",()=>{
+    const threshold=Number(clippingThresholdInput.value);
+    clippingThresholdValue.textContent=String(threshold);
+    if(!clippingOverlay.hidden){
+      invalidateClippingOverlay();
+      clippingReport.textContent="Ambang clipping berubah; jalankan ulang analisis.";
+    }
+  });
   analyzeClippingButton.addEventListener("click",()=>{
     if(!sourceImage||canvas.hidden)return;
     if(!clippingOverlay.hidden){invalidateClippingOverlay();announce("Overlay clipping disembunyikan.");return}
@@ -416,15 +426,16 @@
       if(!sampleContext)throw new Error("Canvas sampel tidak tersedia.");
       sampleContext.drawImage(canvas,0,0,width,height);
       const imageData=sampleContext.getImageData(0,0,width,height);
-      const result=calculateClippingReport(imageData);
-      clippingReport.textContent="Bayangan terpotong: "+result.shadowPercent.toFixed(1)+"% · Sorotan terpotong: "+result.highlightPercent.toFixed(1)+"% ("+result.sampleCount.toLocaleString("id-ID")+" piksel)";
+      const threshold=Number(clippingThresholdInput.value);
+      const result=calculateClippingReport(imageData,threshold);
+      clippingReport.textContent="Bayangan terpotong: "+result.shadowPercent.toFixed(1)+"% · Sorotan terpotong: "+result.highlightPercent.toFixed(1)+"% ("+result.sampleCount.toLocaleString("id-ID")+" piksel; ambang ≤"+result.shadowThreshold+" / ≥"+result.highlightThreshold+")";
       const overlayData=sampleContext.createImageData(width,height);
       const pixels=imageData.data,overlayPixels=overlayData.data;
       for(let index=0;index+3<Math.min(pixels.length,overlayPixels.length);index+=4){
         if(pixels[index+3]<16)continue;
         const luminance=pixels[index]*0.2126+pixels[index+1]*0.7152+pixels[index+2]*0.0722;
-        if(luminance<=4){overlayPixels[index]=40;overlayPixels[index+1]=120;overlayPixels[index+2]=255;overlayPixels[index+3]=170}
-        else if(luminance>=251){overlayPixels[index]=255;overlayPixels[index+1]=70;overlayPixels[index+2]=48;overlayPixels[index+3]=170}
+        if(luminance<=threshold){overlayPixels[index]=40;overlayPixels[index+1]=120;overlayPixels[index+2]=255;overlayPixels[index+3]=170}
+        else if(luminance>=255-threshold){overlayPixels[index]=255;overlayPixels[index+1]=70;overlayPixels[index+2]=48;overlayPixels[index+3]=170}
       }
       sampleContext.putImageData(overlayData,0,0);
       clippingOverlay.width=width;clippingOverlay.height=height;
