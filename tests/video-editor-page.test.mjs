@@ -97,12 +97,34 @@ test("video export frame-rate validation accepts only 24, 30, or 60 fps", () => 
   }
 });
 
+test("VideoTimeline moveTo repositions a clip absolutely while preserving the order of other clips", () => {
+  const timeline = new VideoTimeline();
+  const first = timeline.add(clip("move-first.webm"));
+  const second = timeline.add(clip("move-second.webm"));
+  const third = timeline.add(clip("move-third.webm"));
+  const fourth = timeline.add(clip("move-fourth.webm"));
+  assert.equal(timeline.moveTo(third.id, 0), true);
+  assert.deepEqual(timeline.snapshot().map(item => item.id), [third.id, first.id, second.id, fourth.id]);
+  assert.equal(timeline.moveTo(third.id, 3), true);
+  assert.deepEqual(timeline.snapshot().map(item => item.id), [first.id, second.id, fourth.id, third.id]);
+  assert.equal(timeline.moveTo(third.id, 3), false, "moving to the current index is a no-op");
+  assert.equal(timeline.moveTo("missing", 0), false);
+  for (const index of [-1, 4, 1.5, NaN, Infinity]) assert.equal(timeline.moveTo(third.id, index), false);
+});
+
 test("Video Studio exposes, validates, and locks the selected export frame rate", () => {
   assert.match(html, /id="exportFrameRate"/);
   for (const value of ["24", "30", "60"]) assert.ok(html.includes(`<option value="${value}"`));
   assert.ok(editor.includes('validateVideoExportFrameRate(Number($("exportFrameRate").value))'));
   assert.ok(editor.includes("videoStream = canvas.captureStream(frameRate)"));
   assert.match(editor, /"exportFrameRate"/);
+});
+
+test("Video Studio exposes absolute timeline reorder shortcuts", () => {
+  assert.match(html, /Alt\+Home Alt\+End/);
+  assert.match(html, /Alt\+Home\/End/);
+  assert.ok(editor.includes('key === "home" || key === "end"'));
+  assert.ok(editor.includes("timeline.moveTo(selectedId, targetIndex)"));
 });
 
 test("Video Studio exposes and locks the selected export resolution", () => {
