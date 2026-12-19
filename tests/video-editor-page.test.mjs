@@ -680,7 +680,7 @@ test("audio export locks its option before asynchronous AudioContext resume", ()
 });
 
 test("Video Studio documents and guards keyboard shortcuts for timeline duplication and deletion", () => {
-  assert.match(html, /aria-keyshortcuts="Control\+D Meta\+D Delete Backspace Alt\+ArrowUp Alt\+ArrowDown"/);
+  assert.match(html, /aria-keyshortcuts="Control\+D Meta\+D Delete Backspace Alt\+ArrowUp Alt\+ArrowDown Alt\+Home Alt\+End"/);
   assert.match(html, /Pintasan timeline: Ctrl\/Cmd\+D[\s\S]*Alt\+↑\/↓/);
   assert.match(editor, /function isTextEntryTarget\(target\)/);
   assert.match(editor, /window\.addEventListener\("keydown", event =>/);
