@@ -179,7 +179,7 @@ jobs:
         run: node tests/cross-browser-qa.mjs
   safari-native-qa:
     if: github.event_name != 'pull_request' || github.event.pull_request.number == 25
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 25
     env:
       ZERO_PREVIEW_URL: https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev
@@ -217,6 +217,7 @@ jobs:
           set -euo pipefail
           echo "::group::macOS version"
           sw_vers
+          uname -m
           echo "::endgroup::"
           echo "::group::Safari version"
           defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString || true
