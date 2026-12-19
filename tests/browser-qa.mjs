@@ -1462,6 +1462,12 @@ try {
     await videoPage.keyboard.press("Alt+ArrowDown");
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /synthetic-60s/,
       "Alt+ArrowDown restores the original sequence");
+    await videoPage.keyboard.press("Alt+Home");
+    assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /second-scene/,
+      "Alt+Home moves the selected clip to the start of the timeline");
+    await videoPage.keyboard.press("Alt+End");
+    assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /synthetic-60s/,
+      "Alt+End moves the selected clip to the end of the timeline");
     await rows.nth(0).getByRole("button", { name: /Turunkan/ }).click();
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /second-scene/,
       "timeline reorder changes the playback sequence");
