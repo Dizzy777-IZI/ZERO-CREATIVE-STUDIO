@@ -792,7 +792,17 @@ window.addEventListener("keydown", event => {
   if (recording || event.isComposing || event.repeat || event.shiftKey || isTextEntryTarget(event.target)) return;
   const key = String(event.key || "").toLowerCase();
   if (event.altKey) {
-    if (event.ctrlKey || event.metaKey || (key !== "arrowup" && key !== "arrowdown") || !selectedClip()) return;
+    if (event.ctrlKey || event.metaKey || !selectedClip()) return;
+    if (key === "home" || key === "end") {
+      const targetIndex = key === "home" ? 0 : timeline.clips.length - 1;
+      event.preventDefault();
+      if (!timeline.moveTo(selectedId, targetIndex)) return;
+      renderTimeline();
+      updateDuration();
+      say(key === "home" ? "Klip dipindahkan ke awal timeline." : "Klip dipindahkan ke akhir timeline.");
+      return;
+    }
+    if (key !== "arrowup" && key !== "arrowdown") return;
     const offset = key === "arrowup" ? -1 : 1;
     event.preventDefault();
     if (!timeline.move(selectedId, offset)) return;
