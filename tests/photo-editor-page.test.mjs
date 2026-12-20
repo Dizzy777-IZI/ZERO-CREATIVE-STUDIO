@@ -130,7 +130,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
       if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
       if (tag === "canvas") {
         const exportContext = { fillStyle: "#000000", save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, createRadialGradient() { gradientCalls += 1; return { addColorStop() {} }; }, fillRect(...args) { exportFillCalls.push({ fillStyle: this.fillStyle, args }); }, drawImage(...args) { exportDrawCalls.push(args); } };
-        const samplePixels = [[0,0,0], ...Array.from({ length: 12 }, (_, index) => [20 + index * 17, 230 - index * 13, 10 + index * 19]), [255,255,255]];
+        const samplePixels = [[0,0,0],[8,8,8], ...Array.from({ length: 10 }, (_, index) => [25 + index * 17, 225 - index * 13, 15 + index * 19]), [247,247,247],[255,255,255]];
         const sampleData = new Uint8ClampedArray(samplePixels.flatMap(([red,green,blue]) => [red,green,blue,255]));
         const sampleContext = {
           drawImage() {},
