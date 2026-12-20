@@ -130,8 +130,8 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
       if (tag === "a") return { click() { downloads.push({ href: this.href, download: this.download }); } };
       if (tag === "canvas") {
         const exportContext = { fillStyle: "#000000", save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, createRadialGradient() { gradientCalls += 1; return { addColorStop() {} }; }, fillRect(...args) { exportFillCalls.push({ fillStyle: this.fillStyle, args }); }, drawImage(...args) { exportDrawCalls.push(args); } };
-        const sampleValues = [0, ...Array.from({ length: 12 }, (_, index) => 20 + index * 12), 255];
-        const sampleData = new Uint8ClampedArray(sampleValues.flatMap(value => [value, value, value, 255]));
+        const samplePixels = [[0,0,0], ...Array.from({ length: 12 }, (_, index) => [20 + index * 17, 230 - index * 13, 10 + index * 19]), [255,255,255]];
+        const sampleData = new Uint8ClampedArray(samplePixels.flatMap(([red,green,blue]) => [red,green,blue,255]));
         const sampleContext = {
           drawImage() {},
           getImageData() { return { data: sampleData }; },
@@ -243,15 +243,17 @@ test("clipping sensitivity detects near-clipped pixels and invalidates a stale o
   assert.match(elements.clippingReport.textContent, /Ambang clipping berubah/i);
 });
 
-test("RGB histogram draws bounded local channel samples without changing pixels or edit history", () => {
+test("RGB and luminance histogram draw bounded local samples without changing pixels or edit history", () => {
   const { elements, createdSampleCanvases, histogramDrawCalls } = runEditorWithCanvasFilter(true);
   const historyBefore = elements.undo.disabled;
   elements.analyzeHistogram.click();
   assert.equal(elements.histogramCanvas.hidden, false);
-  assert.match(elements.histogramSummary.textContent, /14 piksel · 64 bin per kanal RGB/);
+  assert.match(elements.histogramSummary.textContent, /14 piksel · 64 bin per kanal RGB \+ luminance/);
   assert.equal(histogramDrawCalls.filter(call => call.type === "clear").length, 1);
-  assert.equal(histogramDrawCalls.filter(call => call.type === "fill").length, 42,
-    "14 visible grayscale samples must render 14 bars for each RGB channel");
+  assert.equal(histogramDrawCalls.filter(call => call.type === "fill").length, 56,
+    "14 visible chromatic samples must render 14 bars for each RGB channel and luminance");
+  assert.equal(histogramDrawCalls.filter(call => call.type === "fill" && call.fillStyle === "#e5e7eb").length, 14,
+    "the independent luminance row must render one bar for every sampled luminance bin");
   assert.equal(elements.undo.disabled, historyBefore, "analysis must not add an edit-history entry");
   assert.deepEqual([createdSampleCanvases[0].width, createdSampleCanvases[0].height], [1, 1],
     "the temporary histogram sample canvas must release its bitmap");
@@ -1033,7 +1035,7 @@ test("photo editor history stores bounded edit settings rather than pixel snapsh
   assert.deepEqual(imagePixelWriteContexts, ["sampleContext"],
     "the diagnostic overlay may write only to its temporary bounded sample canvas, never the edit or export canvas");
   assert.equal((html.match(/getImageData\s*\(/g) || []).length, 3,
-    "history stores edit settings; only bounded Auto tone, clipping analysis, and RGB histogram read sampled pixels");
+    "history stores edit settings; only bounded Auto tone, clipping analysis, and RGB/luminance histogram read sampled pixels");
   assert.match(html, /const scale=Math.min\(1,256\/Math.max\(canvas\.width,canvas\.height\)\)/);
   assert.equal((html.match(/sampleCanvas\.width=1;sampleCanvas\.height=1/g) || []).length, 3);
   assert.match(html, /a\.hue===b\.hue/);

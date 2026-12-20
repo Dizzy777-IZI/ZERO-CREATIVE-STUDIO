@@ -56,6 +56,7 @@ jobs:
                 grep -Fq 'id="clipVolumeDb"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="toggleClipMute"' /tmp/zero-video-editor.html &&
                 grep -Fq 'Alt+ArrowUp Alt+ArrowDown' /tmp/zero-video-editor.html &&
+                grep -Fq '[ untuk klip sebelumnya dan ] untuk klip berikutnya' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFilename"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFilenamePreview"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="exportFrameRate"' /tmp/zero-video-editor.html &&
@@ -103,7 +104,7 @@ jobs:
                 grep -Fq 'id="analyzeClipping"' /tmp/zero-editor.html &&
                 grep -Fq 'id="clippingOverlay"' /tmp/zero-editor.html &&
                 grep -Fq 'Tampilkan overlay clipping' /tmp/zero-editor.html &&
-                grep -Fq 'function calculateClippingReport(imageData)' /tmp/zero-editor.html &&
+                grep -Fq 'function calculateClippingReport(imageData,threshold=4)' 'Tampilkan histogram RGB + luminance' 'function calculateRgbHistogram(imageData,bins=64)' /tmp/zero-editor.html &&
                 grep -Fq 'function calculateAutoTone(imageData)' /tmp/zero-editor.html &&
                 grep -Fq 'id="compositionGuides"' /tmp/zero-editor.html &&
                 grep -Fq 'id="centerCrop"' /tmp/zero-editor.html &&
@@ -179,7 +180,7 @@ jobs:
         run: node tests/cross-browser-qa.mjs
   safari-native-qa:
     if: github.event_name != 'pull_request' || github.event.pull_request.number == 25
-    runs-on: macos-26
+    runs-on: macos-26-arm64
     timeout-minutes: 25
     env:
       ZERO_PREVIEW_URL: https://feat-zero-studio-workspace-shell-zero-creative-studio.jayagitasuryacandra98.workers.dev
@@ -198,8 +199,6 @@ jobs:
           defaults write com.apple.Safari IncludeDevelopMenu -bool true
           defaults write com.apple.Safari AllowRemoteAutomation -bool true
           defaults read com.apple.Safari AllowRemoteAutomation
-          defaults write com.apple.Safari AllowJavaScriptFromAppleEvents -bool true
-          defaults read com.apple.Safari AllowJavaScriptFromAppleEvents
           /usr/bin/safaridriver --version
       - name: Wait for current PR preview
         shell: bash
@@ -223,13 +222,6 @@ jobs:
           defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString || true
           safaridriver --version
           echo "::endgroup::"
-      - name: Warm up native Safari before WebDriver session creation
-        shell: bash
-        run: |
-          set -euo pipefail
-          open -a Safari
-          osascript -e 'tell application "Safari" to activate'
-          pgrep -x Safari >/dev/null
       - name: Diagnose Preview HTTP headers before Safari QA
         shell: bash
         run: |
@@ -239,9 +231,37 @@ jobs:
             curl --silent --show-error --location --max-redirs 5 --max-time 30 --dump-header - --output /dev/null "$ZERO_PREVIEW_URL$route"
             echo "::endgroup::"
           done
-      - name: Run native Safari desktop smoke tests
+      - name: Run native Safari desktop smoke tests with driver diagnostics
         timeout-minutes: 8
-        run: node tests/safari-native-qa.mjs
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/safaridriver.log"
+          safaridriver --diagnose --port 4444 >"$log" 2>&1 &
+          driver_pid=$!
+          cleanup() {
+            kill "$driver_pid" 2>/dev/null || true
+            wait "$driver_pid" 2>/dev/null || true
+            echo "::group::SafariDriver diagnostic log"
+            cat "$log" || true
+            echo "::endgroup::"
+          }
+          trap cleanup EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --show-error --fail --max-time 2 http://127.0.0.1:4444/status -o "$RUNNER_TEMP/safari-status.json"; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$driver_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if [[ "$ready" != "1" ]]; then
+            cat "$log" || true
+            echo "::error::Native SafariDriver did not expose its local WebDriver status endpoint."
+            exit 1
+          fi
+          SAFARI_WEBDRIVER_URL=http://127.0.0.1:4444 node tests/safari-native-qa.mjs
 
   android-emulator-qa:
     if: github.event_name != 'pull_request' || github.event.pull_request.number == 25

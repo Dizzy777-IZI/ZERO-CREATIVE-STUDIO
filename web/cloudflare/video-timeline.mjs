@@ -811,6 +811,16 @@ window.addEventListener("keydown", event => {
     say("Klip dipindahkan ke urutan " + (timeline.clips.findIndex(clip => clip.id === selectedId) + 1) + ".");
     return;
   }
+  if (!event.altKey && !event.ctrlKey && !event.metaKey && (key === "[" || key === "]")) {
+    const currentIndex = timeline.clips.findIndex(clip => clip.id === selectedId);
+    if (currentIndex < 0) return;
+    const nextIndex = currentIndex + (key === "[" ? -1 : 1);
+    event.preventDefault();
+    if (nextIndex < 0 || nextIndex >= timeline.clips.length) return;
+    selectClip(timeline.clips[nextIndex].id, true);
+    say(key === "[" ? "Klip sebelumnya dipilih." : "Klip berikutnya dipilih.");
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && key === "d") {
     if (!selectedClip()) return;
     event.preventDefault();

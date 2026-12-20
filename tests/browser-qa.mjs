@@ -653,14 +653,19 @@ try {
       const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
       let painted = 0;
       for (let index = 3; index < data.length; index += 4) if (data[index] > 0) painted++;
-      return { width: canvas.width, height: canvas.height, painted };
+      let luminancePixels = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index] > 220 && data[index + 1] > 220 && data[index + 2] > 220 && data[index + 3] > 0) luminancePixels++;
+      }
+      return { width: canvas.width, height: canvas.height, painted, luminancePixels };
     });
     assert.deepEqual({ width: histogramPixels.width, height: histogramPixels.height }, { width: 256, height: 96 });
-    assert.ok(histogramPixels.painted > 0, "RGB histogram must draw visible channel bars");
-    assert.match(await imagePage.locator("#histogramSummary").textContent() || "", /piksel · 64 bin per kanal RGB/);
+    assert.ok(histogramPixels.painted > 0, "RGB and luminance histogram must draw visible channel bars");
+    assert.ok(histogramPixels.luminancePixels > 0, "the separate luminance row must be visible in the rendered histogram");
+    assert.match(await imagePage.locator("#histogramSummary").textContent() || "", /piksel · 64 bin per kanal RGB \+ luminance/);
     assert.equal(await imagePage.locator("#undo").isDisabled(), undoDisabledBeforeClipping,
       "histogram analysis must not create an edit-history entry");
-    console.log(JSON.stringify({ check: "image-rgb-histogram-local-preview-only", ...histogramPixels,
+    console.log(JSON.stringify({ check: "image-rgb-luminance-histogram-local-preview-only", ...histogramPixels,
       summary: await imagePage.locator("#histogramSummary").textContent() }));
     await imagePage.locator("#brightness").evaluate(input => {
       input.value = "110";
@@ -1468,6 +1473,12 @@ try {
     await videoPage.keyboard.press("Alt+End");
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /synthetic-60s/,
       "Alt+End moves the selected clip to the end of the timeline");
+    await videoPage.keyboard.press("[");
+    assert.equal(await rows.nth(0).locator(".video-clip-select").getAttribute("aria-pressed"), "true",
+      "[ selects the previous clip without changing timeline order");
+    await videoPage.keyboard.press("]");
+    assert.equal(await rows.nth(1).locator(".video-clip-select").getAttribute("aria-pressed"), "true",
+      "] selects the next clip without changing timeline order");
     await rows.nth(0).getByRole("button", { name: /Turunkan/ }).click();
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /second-scene/,
       "timeline reorder changes the playback sequence");

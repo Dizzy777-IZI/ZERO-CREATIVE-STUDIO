@@ -58,7 +58,7 @@
 <div class="editor-field"><label for="warmth">Kehangatan <span class="editor-value" id="warmthValue">0%</span></label><input id="warmth" type="range" min="0" max="40" step="1" value="0"><p class="editor-hint">Tambahkan nuansa hangat secara bertahap. 0% mempertahankan warna asli; efek masuk ke pratinjau, ekspor, dan riwayat.</p></div>
 <div class="editor-field"><button id="autoTone" class="button" type="button">Auto tone</button><p class="editor-hint">Analisis rentang tonal foto secara lokal pada sampel maksimal 256 px; hanya kecerahan dan kontras yang disesuaikan, dan hasilnya dapat dibatalkan.</p></div>
 <div class="editor-field"><button id="analyzeClipping" class="button" type="button" aria-pressed="false">Tampilkan overlay clipping</button><p class="editor-hint" id="clippingReport" role="status" aria-live="polite">Tampilkan bayangan terpotong (biru) dan sorotan terpotong (merah) pada pratinjau; klik lagi untuk menyembunyikan overlay.</p><div class="editor-field"><label for="clippingThreshold">Sensitivitas clipping <span class="editor-value" id="clippingThresholdValue">4</span></label><input id="clippingThreshold" type="range" min="0" max="32" step="1" value="4"><p class="editor-hint">0 menandai hitam/putih murni; nilai lebih tinggi juga mendeteksi piksel yang mendekati batas.</p></div><p class="editor-hint">Analisis lokal memakai sampel maksimal 256 px dan tidak mengubah foto atau riwayat edit.</p></div>
-<div class="editor-field"><button id="analyzeHistogram" class="button" type="button">Tampilkan histogram RGB</button><canvas id="histogramCanvas" width="256" height="96" role="img" aria-label="Histogram kanal merah, hijau, dan biru" aria-describedby="histogramSummary" hidden></canvas><p class="editor-hint" id="histogramSummary" role="status" aria-live="polite">Histogram belum dihitung. Analisis memakai sampel pratinjau lokal maksimal 256 px.</p></div>
+<div class="editor-field"><button id="analyzeHistogram" class="button" type="button">Tampilkan histogram RGB + luminance</button><canvas id="histogramCanvas" width="256" height="96" role="img" aria-label="Histogram kanal merah, hijau, biru, dan luminance" aria-describedby="histogramSummary" hidden></canvas><p class="editor-hint" id="histogramSummary" role="status" aria-live="polite">Histogram belum dihitung. Analisis memakai sampel pratinjau lokal maksimal 256 px.</p></div>
 </div>
 <div class="editor-section">
 <h3>Komposisi</h3>
@@ -200,17 +200,19 @@
     const data=imageData?.data;
     if(!data||typeof data.length!=="number"||data.length<8||data.length%4!==0)throw new TypeError("Sampel piksel foto tidak valid.");
     if(!Number.isInteger(bins)||bins<16||bins>256)throw new RangeError("Jumlah bin histogram harus berupa bilangan bulat 16–256.");
-    const red=new Uint32Array(bins),green=new Uint32Array(bins),blue=new Uint32Array(bins);
+    const red=new Uint32Array(bins),green=new Uint32Array(bins),blue=new Uint32Array(bins),luminance=new Uint32Array(bins);
     let sampleCount=0;
     for(let index=0;index<data.length;index+=4){
       if(data[index+3]<16)continue;
       red[Math.min(bins-1,Math.floor(data[index]*bins/256))]++;
       green[Math.min(bins-1,Math.floor(data[index+1]*bins/256))]++;
       blue[Math.min(bins-1,Math.floor(data[index+2]*bins/256))]++;
+      const light=data[index]*0.2126+data[index+1]*0.7152+data[index+2]*0.0722;
+      luminance[Math.min(bins-1,Math.floor(light*bins/256))]++;
       sampleCount++;
     }
     if(sampleCount<2)throw new RangeError("Sampel foto tidak memiliki cukup piksel yang terlihat.");
-    return {red,green,blue,sampleCount,bins};
+    return {red,green,blue,luminance,sampleCount,bins};
   }
   function drawRgbHistogram(context,targetCanvas,histogram){
     const width=targetCanvas.width,height=targetCanvas.height;
@@ -219,7 +221,8 @@
     const rows=[
       {values:histogram.red,color:"#ef4444"},
       {values:histogram.green,color:"#22c55e"},
-      {values:histogram.blue,color:"#3b82f6"}
+      {values:histogram.blue,color:"#3b82f6"},
+      {values:histogram.luminance,color:"#e5e7eb"}
     ];
     const rowHeight=height/rows.length,barWidth=width/histogram.bins;
     rows.forEach((row,rowIndex)=>{
@@ -470,8 +473,8 @@
       const histogramContext=histogramCanvas.getContext("2d");
       drawRgbHistogram(histogramContext,histogramCanvas,histogram);
       histogramCanvas.hidden=false;
-      histogramSummary.textContent=histogram.sampleCount.toLocaleString("id-ID")+" piksel · "+histogram.bins+" bin per kanal RGB.";
-      announce("Histogram RGB dihitung dari pratinjau lokal tanpa mengubah foto atau riwayat edit.");
+      histogramSummary.textContent=histogram.sampleCount.toLocaleString("id-ID")+" piksel · "+histogram.bins+" bin per kanal RGB + luminance.";
+      announce("Histogram RGB dan luminance dihitung dari pratinjau lokal tanpa mengubah foto atau riwayat edit.");
     }catch(error){
       histogramCanvas.hidden=true;
       histogramSummary.textContent="Histogram gagal: "+error.message;

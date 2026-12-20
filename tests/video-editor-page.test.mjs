@@ -127,6 +127,14 @@ test("Video Studio exposes absolute timeline reorder shortcuts", () => {
   assert.ok(editor.includes("timeline.moveTo(selectedId, targetIndex)"));
 });
 
+test("Video Studio exposes adjacent clip selection shortcuts", () => {
+  assert.match(html, /aria-keyshortcuts="[^"]*\[ \]"/);
+  assert.match(html, /\[ untuk klip sebelumnya dan \] untuk klip berikutnya/);
+  assert.ok(editor.includes('key === "[" || key === "]"'));
+  assert.ok(editor.includes('selectClip(timeline.clips[nextIndex].id, true)'));
+  assert.ok(editor.includes('key === "[" ? "Klip sebelumnya dipilih." : "Klip berikutnya dipilih."'));
+});
+
 test("Video Studio exposes and locks the selected export resolution", () => {
   assert.match(html, /id="exportResolution"/);
   assert.match(html, /option value="1920" selected/);
