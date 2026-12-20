@@ -1906,10 +1906,11 @@ try {
   const fadeMiddleStart = fadeClipStart +
     (fadeInSeconds + fadePlateauSeconds / 2 - fadeMiddleDuration * fadeClipTiming.playbackRate / 2) /
     fadeClipTiming.playbackRate;
-  // Measure the middle of fade-out before Opus DTX can omit near-silent tail packets.
+  // Measure the final 70–85% of fade-out: enough attenuation to verify the export,
+  // while staying ahead of the near-silent tail where Opus DTX may omit packets.
   const fadeTailStart = fadeClipStart +
-    (fadeClipTiming.duration - fadeOutSeconds * 0.5) / fadeClipTiming.playbackRate;
-  const fadeTailDuration = Math.min(0.04, fadeOutSeconds * 0.2 / fadeClipTiming.playbackRate);
+    (fadeClipTiming.duration - fadeOutSeconds * 0.3) / fadeClipTiming.playbackRate;
+  const fadeTailDuration = Math.min(0.04, fadeOutSeconds * 0.15 / fadeClipTiming.playbackRate);
   const fadeClipOutputEnd = fadeClipStart + fadeClipDuration;
   console.log(JSON.stringify({
     check: "fade-tail-packet-window",

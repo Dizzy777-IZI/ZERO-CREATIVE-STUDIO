@@ -104,7 +104,9 @@ jobs:
                 grep -Fq 'id="analyzeClipping"' /tmp/zero-editor.html &&
                 grep -Fq 'id="clippingOverlay"' /tmp/zero-editor.html &&
                 grep -Fq 'Tampilkan overlay clipping' /tmp/zero-editor.html &&
-                grep -Fq 'function calculateClippingReport(imageData,threshold=4)' 'Tampilkan histogram RGB + luminance' 'function calculateRgbHistogram(imageData,bins=64)' /tmp/zero-editor.html &&
+                grep -Fq 'function calculateClippingReport(imageData,threshold=4)' /tmp/zero-editor.html &&
+                grep -Fq 'Tampilkan histogram RGB + luminance' /tmp/zero-editor.html &&
+                grep -Fq 'function calculateRgbHistogram(imageData,bins=64)' /tmp/zero-editor.html &&
                 grep -Fq 'function calculateAutoTone(imageData)' /tmp/zero-editor.html &&
                 grep -Fq 'id="compositionGuides"' /tmp/zero-editor.html &&
                 grep -Fq 'id="centerCrop"' /tmp/zero-editor.html &&
