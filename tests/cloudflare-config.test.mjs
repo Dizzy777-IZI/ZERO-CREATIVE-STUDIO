@@ -57,7 +57,7 @@ test("Cloudflare deploy and preview scripts use the pinned local Wrangler depend
   assert.equal(pkg.engines.node, ">=22.12.0");
 });
 
-test("Browser QA waits for the current Image and multi-clip Video Preview assets", () => {
+test("Browser QA waits for the current Image and drag-reorder Video Preview assets", () => {
   for (const marker of [
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/editor.html"',
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/video-editor.html"',
@@ -66,9 +66,13 @@ test("Browser QA waits for the current Image and multi-clip Video Preview assets
     'curl --silent --show-error --fail --location --max-redirs 5 --max-time 15 "$ZERO_PREVIEW_URL/studio.css"',
     'grep -Fq \'id="cropX"\' /tmp/zero-editor.html',
     'grep -Fq \'id="clippingOverlay"\' /tmp/zero-editor.html',
-    'grep -Fq \'.video-clip-select{display:block;flex:1 1 100%;min-width:0;width:100%;max-width:100%;margin-bottom:5px;\' /tmp/zero-studio.css',
+    'grep -Fq \'id="sampleColor"\' /tmp/zero-editor.html',
+    'grep -Fq \'id="sampleColorReadout"\' /tmp/zero-editor.html',
+    'grep -Fq \'.video-clip-select{display:block;flex:1 1 calc(100% - 38px);min-width:0;width:calc(100% - 38px);max-width:calc(100% - 38px);margin-bottom:5px;\' /tmp/zero-studio.css',
     'grep -Fq \'Alt+ArrowUp Alt+ArrowDown\' /tmp/zero-video-editor.html',
     'grep -Fq \'timeline.move(selectedId, offset)\' /tmp/zero-video-timeline.mjs',
+    'grep -Fq \'className = "video-clip-drag"\' /tmp/zero-video-timeline.mjs',
+    'grep -Fq \'calculateTimelineDropIndex\' /tmp/zero-video-timeline.mjs',
     'grep -Fq \'.editor-field input[type=color]{display:block;width:100%;min-height:38px\' /tmp/zero-studio.css',
     'grep -Fq \'id="jpegBackground"\' /tmp/zero-editor.html',
     "targetContext.fillStyle=backgroundColor",
