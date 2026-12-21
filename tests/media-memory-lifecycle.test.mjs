@@ -29,8 +29,9 @@ test("large-image processing has explicit byte and decoded-pixel ceilings", () =
   const imagePixelWriteContexts = [...image.matchAll(/([A-Za-z_$][\w$]*)\.putImageData\s*\(/g)].map(match => match[1]);
   assert.deepEqual(imagePixelWriteContexts, ["sampleContext"],
     "only the bounded diagnostic sample canvas may write false-colour overlay pixels");
-  assert.equal((image.match(/getImageData\s*\(/g) || []).length, 3,
-    "only bounded Auto tone, clipping analysis, and RGB histogram may read sampled pixels");
+  assert.equal((image.match(/getImageData\s*\(/g) || []).length, 4,
+    "only bounded Auto tone, clipping analysis, RGB histogram, and a one-pixel eyedropper read preview pixels");
+  assert.match(image, /ctx\.getImageData\(x,y,1,1\)/, "the eyedropper reads exactly one rendered preview pixel");
   assert.match(image, /const scale=Math.min\(1,256\/Math.max\(sourceImage\.naturalWidth,sourceImage\.naturalHeight\)\)/);
   assert.match(image, /const scale=Math.min\(1,256\/Math.max\(canvas\.width,canvas\.height\)\)/);
   assert.match(image, /sampleCanvas\.width=width;sampleCanvas\.height=height/);
