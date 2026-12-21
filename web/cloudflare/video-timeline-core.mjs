@@ -239,6 +239,13 @@ export function formatClipVolumeDb(volume, muted = false) {
   return (20 * Math.log10(volume)).toFixed(1) + " dB";
 }
 
+export function calculateTimelineDropIndex(sourceIndex,targetIndex,afterTarget,length){
+  if(!Number.isInteger(length)||length<1||!Number.isInteger(sourceIndex)||!Number.isInteger(targetIndex)||sourceIndex<0||targetIndex<0||sourceIndex>=length||targetIndex>=length||typeof afterTarget!=="boolean")return -1;
+  const insertionIndex=targetIndex+(afterTarget?1:0);
+  const finalIndex=insertionIndex-(sourceIndex<insertionIndex?1:0);
+  return Math.max(0,Math.min(length-1,finalIndex));
+}
+
 export class VideoTimeline {
   constructor() {
     this.clips = [];

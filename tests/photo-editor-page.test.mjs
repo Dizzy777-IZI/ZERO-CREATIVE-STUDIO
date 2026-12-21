@@ -15,7 +15,7 @@ function extractInlineScript(markup) {
 
 function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/png", size: 128 }, blobTypeOverride = null) {
   const ids = [
-    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone", "analyzeClipping", "clippingOverlay", "clippingReport", "clippingThreshold", "clippingThresholdValue", "analyzeHistogram", "histogramCanvas", "histogramSummary",
+    "photo", "preview", "empty", "controls", "status", "filterSupport", "autoTone", "analyzeClipping", "clippingOverlay", "clippingReport", "clippingThreshold", "clippingThresholdValue", "analyzeHistogram", "histogramCanvas", "histogramSummary", "sampleColor", "sampleColorReadout",
     "brightness", "brightnessValue", "contrast", "contrastValue",
     "saturation", "saturationValue", "hue", "hueValue", "warmth", "warmthValue", "vignette", "vignetteValue", "straightenAngle", "straightenAngleValue", "cropRatio", "customCropControls", "customCropWidth", "customCropHeight", "customCropSummary", "cropPositionControls", "centerCrop", "cropX", "cropY", "cropXValue", "cropYValue", "canvasDimensions", "exportFormat", "exportFilename", "exportSize", "exportDimensions", "customExportSizeField", "customExportEdge", "customExportEdgeValue", "exportQuality", "exportQualityField", "exportQualityValue", "jpegBackground", "jpegBackgroundField", "compareOriginal", "undo", "redo", "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "reset", "resetColor", "resetComposition", "compositionGuide", "compositionGuides", "download"
   ];
@@ -50,6 +50,9 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
   elements.clippingThresholdValue.textContent = "4";
   elements.histogramCanvas.hidden = true;
   elements.histogramSummary.textContent = "Histogram belum dihitung.";
+  elements.sampleColor.setAttribute("aria-pressed", "false");
+  elements.sampleColorReadout.hidden = true;
+  elements.sampleColorReadout.textContent = "Belum ada warna dipilih.";
   elements.hue.value = "0";
   elements.hueValue.textContent = "0°";
   elements.warmth.value = "0";
@@ -98,6 +101,7 @@ function runEditorWithCanvasFilter(supportsFilter, initialFile = { type: "image/
     rotate(angle) { rotations.push(angle); },
     scale(x, y) { scales.push([x, y]); },
     drawImage() { drawCalls += 1; },
+    getImageData() { return { data: new Uint8ClampedArray([17, 34, 51, 255]) }; },
     createRadialGradient() { gradientCalls += 1; return { addColorStop() {} }; },
     fillRect() {}
   };
@@ -1034,8 +1038,8 @@ test("photo editor history stores bounded edit settings rather than pixel snapsh
   const imagePixelWriteContexts = [...html.matchAll(/([A-Za-z_$][\w$]*)\.putImageData\s*\(/g)].map(match => match[1]);
   assert.deepEqual(imagePixelWriteContexts, ["sampleContext"],
     "the diagnostic overlay may write only to its temporary bounded sample canvas, never the edit or export canvas");
-  assert.equal((html.match(/getImageData\s*\(/g) || []).length, 3,
-    "history stores edit settings; only bounded Auto tone, clipping analysis, and RGB/luminance histogram read sampled pixels");
+  assert.equal((html.match(/getImageData\s*\(/g) || []).length, 4,
+    "history stores edit settings; only bounded Auto tone, clipping analysis, RGB/luminance histogram, and one-pixel eyedropper read preview pixels");
   assert.match(html, /const scale=Math.min\(1,256\/Math.max\(canvas\.width,canvas\.height\)\)/);
   assert.equal((html.match(/sampleCanvas\.width=1;sampleCanvas\.height=1/g) || []).length, 3);
   assert.match(html, /a\.hue===b\.hue/);
@@ -1158,6 +1162,32 @@ test("photo editor centers an offset crop without changing its ratio and support
   assert.equal(elements.cropX.value, "90", "undo restores the previous crop position");
   elements.redo.click();
   assert.equal(elements.cropX.value, "50", "redo restores the centered crop");
+});
+
+test("photo eyedropper reads one preview pixel without changing history or export and invalidates stale samples", () => {
+  const { elements, createdExportCanvases } = runEditorWithCanvasFilter(true);
+  assert.equal(elements.sampleColorReadout.hidden, true);
+  elements.sampleColor.click();
+  assert.equal(elements.sampleColor.getAttribute("aria-pressed"), "true");
+  assert.equal(elements.preview.dataset.colorSampling, "true");
+  let prevented = false;
+  elements.preview.listeners.pointerdown({ clientX: 50, clientY: 50, button: 0, isPrimary: true, preventDefault() { prevented = true; } });
+  assert.equal(prevented, true, "sampling consumes the pointer action instead of starting crop dragging");
+  assert.equal(elements.sampleColorReadout.hidden, false);
+  assert.ok(elements.sampleColorReadout.textContent.includes("#112233"));
+  assert.ok(elements.sampleColorReadout.textContent.includes("RGB(17, 34, 51)"));
+  assert.ok(elements.sampleColorReadout.textContent.includes("X 2, Y 2"));
+  assert.equal(elements.sampleColor.getAttribute("aria-pressed"), "false", "sampling is a one-shot action");
+  assert.equal(elements.preview.dataset.colorSampling, "false");
+  assert.equal(elements.undo.disabled, true, "sampling must not add an undoable edit");
+  elements.download.click();
+  assert.ok(createdExportCanvases.length > 0, "sampling does not block a normal export");
+  elements.sampleColor.click();
+  assert.equal(elements.sampleColor.getAttribute("aria-pressed"), "true");
+  elements.brightness.value = "110";
+  elements.brightness.listeners.input();
+  assert.equal(elements.sampleColorReadout.hidden, true, "a new render invalidates the previous sampled color");
+  assert.equal(elements.sampleColor.getAttribute("aria-pressed"), "false", "a new render exits sampling mode");
 });
 
 test("composition guides are preview-only, accessible, and do not enter export history", () => {

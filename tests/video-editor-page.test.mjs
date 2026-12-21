@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getEncodedAudioBounds } from "./helpers/ffprobe-audio.mjs";
-import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, validateVideoExportFrameRate, isLocalBlobUrl, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile, formatClipVolumeDb } from "../web/cloudflare/video-timeline-core.mjs";
+import { ACCEPTED_VIDEO_TYPES, AUDIO_CAPTURE_TAIL_PADDING_MS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateTimelineDropIndex, calculateVideoExportDimensions, validateVideoExportFrameRate, isLocalBlobUrl, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile, formatClipVolumeDb } from "../web/cloudflare/video-timeline-core.mjs";
 
 const html = readFileSync(new URL("../web/cloudflare/video-editor.html", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../web/cloudflare/video-timeline.mjs", import.meta.url), "utf8");
@@ -112,6 +112,18 @@ test("VideoTimeline moveTo repositions a clip absolutely while preserving the or
   for (const index of [-1, 4, 1.5, NaN, Infinity]) assert.equal(timeline.moveTo(third.id, index), false);
 });
 
+test("timeline drop index accounts for source removal and before/after targets", () => {
+  assert.equal(calculateTimelineDropIndex(0, 2, false, 4), 1, "dropping before a later row compensates for source removal");
+  assert.equal(calculateTimelineDropIndex(0, 2, true, 4), 2, "dropping after a later row lands after the target");
+  assert.equal(calculateTimelineDropIndex(3, 0, false, 4), 0, "dropping before an earlier row moves to its index");
+  assert.equal(calculateTimelineDropIndex(3, 0, true, 4), 1, "dropping after an earlier row lands immediately after it");
+  assert.equal(calculateTimelineDropIndex(2, 2, false, 4), 2, "dropping on itself is a no-op");
+  assert.equal(calculateTimelineDropIndex(2, 2, true, 4), 2, "dropping after itself is a no-op");
+  for (const args of [[-1, 0, false, 4], [0, 4, false, 4], [0, 0, 0, 4], [0, 0, false, 0], [0, 0, false, 1.5]]) {
+    assert.equal(calculateTimelineDropIndex(...args), -1, "invalid drag coordinates are rejected");
+  }
+});
+
 test("Video Studio exposes, validates, and locks the selected export frame rate", () => {
   assert.match(html, /id="exportFrameRate"/);
   for (const value of ["24", "30", "60"]) assert.ok(html.includes(`<option value="${value}"`));
@@ -125,6 +137,16 @@ test("Video Studio exposes absolute timeline reorder shortcuts", () => {
   assert.match(html, /Alt\+Home\/End/);
   assert.ok(editor.includes('key === "home" || key === "end"'));
   assert.ok(editor.includes("timeline.moveTo(selectedId, targetIndex)"));
+});
+
+test("Video Studio exposes accessible pointer drag-and-drop timeline reordering", () => {
+  assert.match(html, /Seret pegangan ⋮⋮ untuk mengurutkan dengan mouse/);
+  assert.ok(editor.includes('className = "video-clip-drag"'));
+  assert.ok(editor.includes("dragHandle.draggable = true"));
+  assert.ok(editor.includes('row.addEventListener("dragover"'));
+  assert.ok(editor.includes('row.addEventListener("drop"'));
+  assert.ok(editor.includes("calculateTimelineDropIndex(sourceIndex, targetIndex, afterTarget, timeline.clips.length)"));
+  assert.ok(editor.includes("timeline.moveTo(sourceId, dropIndex)"));
 });
 
 test("Video Studio exposes adjacent clip selection shortcuts", () => {
@@ -152,7 +174,7 @@ test("Video Studio schedules a complete fade envelope on playback and supports c
   assert.ok(editor.includes("function duplicateTimelineClip(clipId)"));
   assert.ok(editor.includes("timeline.duplicate(clipId)"));
   assert.ok(editor.includes('textContent = "Duplikat"'));
-  assert.ok(editor.includes("row.append(select, up, down, duplicate, remove)"));
+  assert.ok(editor.includes("row.append(dragHandle, select, up, down, duplicate, remove)"));
   assert.ok(html.includes('id="fadeIn"')&&html.includes('id="fadeOut"'));
 });
 

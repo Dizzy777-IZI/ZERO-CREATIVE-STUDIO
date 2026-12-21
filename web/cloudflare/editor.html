@@ -59,6 +59,7 @@
 <div class="editor-field"><button id="autoTone" class="button" type="button">Auto tone</button><p class="editor-hint">Analisis rentang tonal foto secara lokal pada sampel maksimal 256 px; hanya kecerahan dan kontras yang disesuaikan, dan hasilnya dapat dibatalkan.</p></div>
 <div class="editor-field"><button id="analyzeClipping" class="button" type="button" aria-pressed="false">Tampilkan overlay clipping</button><p class="editor-hint" id="clippingReport" role="status" aria-live="polite">Tampilkan bayangan terpotong (biru) dan sorotan terpotong (merah) pada pratinjau; klik lagi untuk menyembunyikan overlay.</p><div class="editor-field"><label for="clippingThreshold">Sensitivitas clipping <span class="editor-value" id="clippingThresholdValue">4</span></label><input id="clippingThreshold" type="range" min="0" max="32" step="1" value="4"><p class="editor-hint">0 menandai hitam/putih murni; nilai lebih tinggi juga mendeteksi piksel yang mendekati batas.</p></div><p class="editor-hint">Analisis lokal memakai sampel maksimal 256 px dan tidak mengubah foto atau riwayat edit.</p></div>
 <div class="editor-field"><button id="analyzeHistogram" class="button" type="button">Tampilkan histogram RGB + luminance</button><canvas id="histogramCanvas" width="256" height="96" role="img" aria-label="Histogram kanal merah, hijau, biru, dan luminance" aria-describedby="histogramSummary" hidden></canvas><p class="editor-hint" id="histogramSummary" role="status" aria-live="polite">Histogram belum dihitung. Analisis memakai sampel pratinjau lokal maksimal 256 px.</p></div>
+<div class="editor-field"><button id="sampleColor" class="button" type="button" aria-pressed="false">Ambil warna dari pratinjau</button><p class="editor-hint">Aktifkan lalu klik satu titik pada foto untuk membaca warna piksel hasil edit. Pengambilan warna hanya membaca pratinjau dan tidak mengubah foto, riwayat, atau ekspor.</p><p class="editor-hint" id="sampleColorReadout" role="status" aria-live="polite" hidden>Belum ada warna dipilih.</p></div>
 </div>
 <div class="editor-section">
 <h3>Komposisi</h3>
@@ -101,9 +102,9 @@
   const MAX_BYTES=30*1024*1024,MAX_PIXELS=40_000_000,MAX_EXPORT_PIXELS=40_000_000,MAX_PREVIEW_EDGE=2048;
   const fileInput=document.getElementById("photo"),canvas=document.getElementById("preview"),ctx=canvas.getContext("2d"),empty=document.getElementById("empty"),controls=document.getElementById("controls"),status=document.getElementById("status"),sliders=["brightness","contrast","saturation","hue","warmth"],compareButton=document.getElementById("compareOriginal"),undoButton=document.getElementById("undo"),redoButton=document.getElementById("redo"),cropPositionControls=document.getElementById("cropPositionControls"),cropXInput=document.getElementById("cropX"),cropYInput=document.getElementById("cropY"),cropXValue=document.getElementById("cropXValue"),cropYValue=document.getElementById("cropYValue");
   const HISTORY_LIMIT=40;
-  let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,straightenAngle=0,flipX=false,flipY=false,cropRatio="original",cropMode="original",customCropWidth=1,customCropHeight=1,cropX=50,cropY=50,loadSequence=0,editHistory=[],historyIndex=-1,renderedGeometry=null,compareKeyActive=false,compareWasPressedBeforeKey=false,cropDrag=null;
+  let sourceImage=null,pendingImage=null,sourceUrl=null,rotation=0,straightenAngle=0,flipX=false,flipY=false,cropRatio="original",cropMode="original",customCropWidth=1,customCropHeight=1,cropX=50,cropY=50,loadSequence=0,editHistory=[],historyIndex=-1,renderedGeometry=null,compareKeyActive=false,compareWasPressedBeforeKey=false,cropDrag=null,colorSamplingActive=false;
   const autoToneButton=document.getElementById("autoTone");
-  const analyzeClippingButton=document.getElementById("analyzeClipping"),clippingOverlay=document.getElementById("clippingOverlay"),clippingReport=document.getElementById("clippingReport"),clippingThresholdInput=document.getElementById("clippingThreshold"),clippingThresholdValue=document.getElementById("clippingThresholdValue"),analyzeHistogramButton=document.getElementById("analyzeHistogram"),histogramCanvas=document.getElementById("histogramCanvas"),histogramSummary=document.getElementById("histogramSummary");
+  const analyzeClippingButton=document.getElementById("analyzeClipping"),clippingOverlay=document.getElementById("clippingOverlay"),clippingReport=document.getElementById("clippingReport"),clippingThresholdInput=document.getElementById("clippingThreshold"),clippingThresholdValue=document.getElementById("clippingThresholdValue"),analyzeHistogramButton=document.getElementById("analyzeHistogram"),histogramCanvas=document.getElementById("histogramCanvas"),histogramSummary=document.getElementById("histogramSummary"),sampleColorButton=document.getElementById("sampleColor"),sampleColorReadout=document.getElementById("sampleColorReadout");
   const supportsCanvasFilter=Boolean(ctx&&"filter" in ctx);
   autoToneButton.disabled=!supportsCanvasFilter;
   const filterSupport=document.getElementById("filterSupport");
@@ -111,6 +112,36 @@
   sliders.forEach(name=>{document.getElementById(name).disabled=!supportsCanvasFilter});
   function announce(message){status.textContent=message}
   function invalidateHistogram(){if(!histogramCanvas||!histogramSummary)return;histogramCanvas.hidden=true;histogramSummary.textContent=sourceImage?"Pratinjau berubah; jalankan ulang histogram.":"Histogram belum dihitung."}
+  function setColorSampling(active){
+    colorSamplingActive=Boolean(active)&&Boolean(sourceImage)&&!canvas.hidden;
+    sampleColorButton.setAttribute("aria-pressed",String(colorSamplingActive));
+    sampleColorButton.textContent=colorSamplingActive?"Klik pratinjau untuk mengambil warna":"Ambil warna dari pratinjau";
+    canvas.dataset.colorSampling=String(colorSamplingActive);
+  }
+  function invalidateColorSample(){
+    setColorSampling(false);
+    sampleColorReadout.hidden=true;
+    sampleColorReadout.textContent="Belum ada warna dipilih.";
+  }
+  function samplePreviewColor(event){
+    if(!colorSamplingActive||!sourceImage||canvas.hidden)return false;
+    const rect=canvas.getBoundingClientRect();
+    if(!rect||rect.width<=0||rect.height<=0||!Number.isFinite(event.clientX)||!Number.isFinite(event.clientY))return false;
+    const x=Math.max(0,Math.min(canvas.width-1,Math.floor((event.clientX-rect.left)*canvas.width/rect.width)));
+    const y=Math.max(0,Math.min(canvas.height-1,Math.floor((event.clientY-rect.top)*canvas.height/rect.height)));
+    try{
+      const pixel=ctx.getImageData(x,y,1,1).data;
+      if(!pixel||pixel.length<4)throw new Error("Piksel pratinjau tidak tersedia.");
+      const red=pixel[0],green=pixel[1],blue=pixel[2],alpha=pixel[3];
+      const hex="#"+[red,green,blue].map(value=>value.toString(16).padStart(2,"0")).join("").toUpperCase();
+      sampleColorReadout.textContent=hex+" · RGB("+red+", "+green+", "+blue+") · X "+(x+1)+", Y "+(y+1)+(alpha<255?" · Alpha "+alpha:"");
+      sampleColorReadout.hidden=false;
+      setColorSampling(false);
+      if(typeof event.preventDefault==="function")event.preventDefault();
+      announce("Warna "+hex+" diambil dari pratinjau tanpa mengubah foto.");
+      return true;
+    }catch(error){announce("Warna tidak dapat dibaca dari pratinjau: "+error.message);return false}
+  }
   function invalidateClippingOverlay(){if(!clippingOverlay)return;clippingOverlay.hidden=true;clippingOverlay.setAttribute("aria-hidden","true");clippingOverlay.width=1;clippingOverlay.height=1;analyzeClippingButton.setAttribute("aria-pressed","false");analyzeClippingButton.textContent="Tampilkan overlay clipping"}
   function updateCompositionGuide(){
     const selector=document.getElementById("compositionGuide"),overlay=document.getElementById("compositionGuides");
@@ -120,7 +151,7 @@
     overlay.hidden=!visible;overlay.setAttribute("aria-hidden",String(!visible));
   }
   function releaseImage(image){if(!image)return;image.onload=null;image.onerror=null;if(typeof image.close==="function"){try{image.close()}catch{}}else{try{image.removeAttribute("src")}catch{try{image.src=""}catch{}}}}
-  function releaseSource(){if(sourceImage){releaseImage(sourceImage);sourceImage=null}if(pendingImage){releaseImage(pendingImage);pendingImage=null}if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
+  function releaseSource(){invalidateColorSample();if(sourceImage){releaseImage(sourceImage);sourceImage=null}if(pendingImage){releaseImage(pendingImage);pendingImage=null}if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl=null}}
   function currentEditState(){return {brightness:Number(document.getElementById("brightness").value),contrast:Number(document.getElementById("contrast").value),saturation:Number(document.getElementById("saturation").value),hue:Number(document.getElementById("hue").value),warmth:Number(document.getElementById("warmth").value),vignette:Number(document.getElementById("vignette").value),rotation,straightenAngle,flipX,flipY,cropRatio,cropMode,customCropWidth,customCropHeight,cropX,cropY}}
   function sameEditState(a,b){return a&&b&&a.brightness===b.brightness&&a.contrast===b.contrast&&a.saturation===b.saturation&&a.hue===b.hue&&a.warmth===b.warmth&&a.vignette===b.vignette&&a.rotation===b.rotation&&a.straightenAngle===b.straightenAngle&&a.flipX===b.flipX&&a.flipY===b.flipY&&a.cropRatio===b.cropRatio&&a.cropMode===b.cropMode&&a.customCropWidth===b.customCropWidth&&a.customCropHeight===b.customCropHeight&&a.cropX===b.cropX&&a.cropY===b.cropY}
   function syncHistoryButtons(){undoButton.disabled=!sourceImage||historyIndex<=0;redoButton.disabled=!sourceImage||historyIndex<0||historyIndex>=editHistory.length-1}
@@ -287,6 +318,7 @@
     }catch{}
   }
   function startCropDrag(event){
+    if(colorSamplingActive){if(event.isPrimary===false||(event.button!==undefined&&event.button!==0))return;samplePreviewColor(event);return}
     if(!sourceImage||!renderedGeometry||canvas.hidden||canvas.dataset.cropDraggable!=="true"||
       compareButton.getAttribute("aria-pressed")==="true"||event.isPrimary===false||
       (event.button!==undefined&&event.button!==0))return;
@@ -331,6 +363,7 @@
   }
   function render(){
     if(!sourceImage)return false;
+    invalidateColorSample();
     clippingReport.textContent="Pratinjau berubah; jalankan analisis ulang untuk hasil terbaru.";invalidateClippingOverlay();invalidateHistogram();
     compareButton.setAttribute("aria-pressed","false");compareButton.textContent="Bandingkan asli";
     try{
@@ -458,6 +491,11 @@
     }finally{
       sampleCanvas.width=1;sampleCanvas.height=1;
     }
+  });
+  sampleColorButton.addEventListener("click",()=>{
+    if(!sourceImage||canvas.hidden){announce("Buka foto sebelum mengambil warna.");return}
+    if(colorSamplingActive){setColorSampling(false);announce("Mode pemilih warna dimatikan.");return}
+    setColorSampling(true);announce("Mode pemilih warna aktif. Klik satu titik pada pratinjau.");
   });
   analyzeHistogramButton.addEventListener("click",()=>{
     if(!sourceImage||canvas.hidden)return;

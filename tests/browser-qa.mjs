@@ -288,9 +288,21 @@ try {
     assert.equal(await imagePage.locator("#compositionGuides").getAttribute("data-guide"), "center");
     await imagePage.locator("#compositionGuide").selectOption("off");
     assert.equal(await imagePage.locator("#compositionGuides").isVisible(), false);
+    await imagePage.locator("#sampleColor").click();
+    await imagePage.locator("#preview").click({ position: { x: 512, y: 384 } });
+    const sampledColor = await imagePage.locator("#sampleColorReadout").textContent();
+    assert.match(sampledColor || "", /#[0-9A-F]{6}/,
+      "Image Studio eyedropper must return a six-digit color from the rendered preview");
+    assert.ok((sampledColor || "").includes("RGB("), "eyedropper reports the RGB triplet");
+    assert.ok((sampledColor || "").includes("X ") && (sampledColor || "").includes(", Y "),
+      "eyedropper reports one-based preview coordinates");
+    assert.equal(await imagePage.locator("#sampleColor").getAttribute("aria-pressed"), "false",
+      "eyedropper is a one-shot preview action");
     const neutralTonePixel = await imagePage.locator("#preview").evaluate(canvas =>
       Array.from(canvas.getContext("2d").getImageData(1024, 768, 1, 1).data));
     await imagePage.locator("#autoTone").click();
+    assert.equal(await imagePage.locator("#sampleColorReadout").isVisible(), false,
+      "a changed preview invalidates the previous eyedropper result");
     const autoToneSettings = await imagePage.evaluate(() => ({
       brightness: Number(document.querySelector("#brightness").value),
       contrast: Number(document.querySelector("#contrast").value),
@@ -1460,6 +1472,16 @@ try {
     const secondName = await rows.nth(1).locator(".video-clip-select").textContent();
     assert.match(firstName || "", /synthetic-60s/);
     assert.match(secondName || "", /second-scene/);
+    const secondRowBox = await rows.nth(1).boundingBox();
+    assert.ok(secondRowBox, "second clip row must have a measurable drop target");
+    await rows.nth(0).locator(".video-clip-drag").dragTo(rows.nth(1), {
+      targetPosition: { x: 12, y: Math.max(1, Math.floor(secondRowBox.height * 0.8)) }
+    });
+    assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /second-scene/,
+      "dragging the first clip after the second row must reorder the playback sequence");
+    await rows.nth(1).locator(".video-clip-drag").dragTo(rows.nth(0), { targetPosition: { x: 12, y: 1 } });
+    assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /synthetic-60s/,
+      "dragging the original first clip before the second row restores the initial order");
     await clickClipSelect(rows.nth(1).locator(".video-clip-select"));
     await videoPage.keyboard.press("Alt+ArrowUp");
     assert.match(await rows.nth(0).locator(".video-clip-select").textContent() || "", /second-scene/,

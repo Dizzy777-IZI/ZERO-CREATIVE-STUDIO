@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateVideoExportDimensions, validateVideoExportFrameRate, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile, formatClipVolumeDb } from "./video-timeline-core.mjs"
+import { ACCEPTED_VIDEO_TYPES, MAX_AUDIO_FADE_SECONDS, MAX_VIDEO_BYTES, VideoTimeline, buildAudioFadeAutomation, buildAudioFadeCurve, calculateTimelineExportDurationMs, calculateTimelineDropIndex, calculateVideoExportDimensions, validateVideoExportFrameRate, probeVideoMetadata, sanitizeVideoExportFilename, validateVideoFile, formatClipVolumeDb } from "./video-timeline-core.mjs"
 export { VideoTimeline, validateVideoFile };
 
 const timeline = new VideoTimeline();
@@ -10,6 +10,7 @@ const exportButton = $("export");
 const exportFilenameInput = $("exportFilename");
 const exportFilenamePreview = $("exportFilenamePreview");
 let selectedId = null;
+let draggedClipId = null;
 let importMode = "replace";
 let loadingSequence = 0;
 let playbackSequence = 0;
@@ -188,6 +189,58 @@ function renderTimeline() {
     const row = document.createElement("li");
     row.className = "video-clip-row" + (clip.id === selectedId ? " is-selected" : "");
     row.dataset.clipId = clip.id;
+    const dragHandle = document.createElement("button");
+    dragHandle.type = "button";
+    dragHandle.className = "video-clip-drag";
+    dragHandle.textContent = "⋮⋮";
+    dragHandle.title = "Seret untuk mengurutkan";
+    dragHandle.setAttribute("aria-label", `Seret ${clip.name} untuk mengurutkan`);
+    dragHandle.draggable = true;
+    dragHandle.disabled = recording;
+    dragHandle.addEventListener("dragstart", event => {
+      if (recording) { event.preventDefault(); return; }
+      draggedClipId = clip.id;
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", clip.id);
+      }
+      row.classList.add("is-dragging");
+    });
+    dragHandle.addEventListener("dragend", () => {
+      draggedClipId = null;
+      for (const item of clipList.querySelectorAll(".video-clip-row")) {
+        item.classList.remove("is-dragging");
+        delete item.dataset.dropPosition;
+      }
+    });
+    row.addEventListener("dragover", event => {
+      if (recording || !draggedClipId || draggedClipId === clip.id) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      const rect = row.getBoundingClientRect();
+      row.dataset.dropPosition = event.clientY >= rect.top + rect.height / 2 ? "after" : "before";
+    });
+    row.addEventListener("dragleave", event => {
+      if (!row.contains(event.relatedTarget)) delete row.dataset.dropPosition;
+    });
+    row.addEventListener("drop", event => {
+      if (recording || !draggedClipId) return;
+      event.preventDefault();
+      const sourceId = draggedClipId;
+      const sourceIndex = timeline.clips.findIndex(item => item.id === sourceId);
+      const targetIndex = timeline.clips.findIndex(item => item.id === clip.id);
+      const rect = row.getBoundingClientRect();
+      const afterTarget = row.dataset.dropPosition
+        ? row.dataset.dropPosition === "after"
+        : event.clientY >= rect.top + rect.height / 2;
+      const dropIndex = calculateTimelineDropIndex(sourceIndex, targetIndex, afterTarget, timeline.clips.length);
+      draggedClipId = null;
+      delete row.dataset.dropPosition;
+      if (dropIndex < 0 || !timeline.moveTo(sourceId, dropIndex)) return;
+      renderTimeline();
+      updateDuration();
+      say("Urutan klip diperbarui dengan drag-and-drop.");
+    });
     const select = document.createElement("button");
     select.type = "button";
     select.className = "video-clip-select";
@@ -207,7 +260,7 @@ function renderTimeline() {
     const remove = document.createElement("button");
     remove.type = "button"; remove.textContent = "Hapus"; remove.setAttribute("aria-label", `Hapus ${clip.name}`); remove.disabled = recording;
     remove.addEventListener("click", () => removeClip(clip.id));
-    row.append(select, up, down, duplicate, remove);
+    row.append(dragHandle, select, up, down, duplicate, remove);
     clipList.append(row);
   });
   $("timeline").hidden = timeline.clips.length === 0;
@@ -220,6 +273,7 @@ function renderTimeline() {
   if (splitButton) splitButton.disabled = recording || !selectedClip();
   updateDuration();
 }
+
 
 function duplicateTimelineClip(clipId) {
   if (recording) return null;
