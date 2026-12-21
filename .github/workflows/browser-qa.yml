@@ -69,7 +69,7 @@ jobs:
                 grep -Fq 'targetContext.fillStyle=backgroundColor' /tmp/zero-editor.html &&
                 grep -Fq '.editor-field input[type=color]{display:block;width:100%;min-height:38px' /tmp/zero-studio.css &&
                 grep -Fq '.clipping-overlay{position:absolute;inset:0;' /tmp/zero-studio.css &&
-                grep -Fq '.video-clip-select{display:block;flex:1 1 100%;min-width:0;width:100%;max-width:100%;margin-bottom:5px;' /tmp/zero-studio.css &&
+                grep -Fq '.video-clip-select{display:block;flex:1 1 calc(100% - 38px);min-width:0;width:calc(100% - 38px);max-width:calc(100% - 38px);margin-bottom:5px;' /tmp/zero-studio.css &&
                 grep -Fq 'MAX_PREVIEW_EDGE=2048' /tmp/zero-editor.html &&
                 grep -Fq 'id="playbackRate"' /tmp/zero-video-editor.html &&
                 grep -Fq 'id="fadeIn"' /tmp/zero-video-editor.html &&
@@ -97,6 +97,9 @@ jobs:
                 grep -Fq 'function duplicateTimelineClip(clipId)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'timeline.duplicate(clipId)' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'timeline.move(selectedId, offset)' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'className = "video-clip-drag"' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'dragHandle.draggable = true' /tmp/zero-video-timeline.mjs &&
+                grep -Fq 'calculateTimelineDropIndex' /tmp/zero-video-timeline.mjs &&
                 grep -Fq 'id="resetColor"' /tmp/zero-editor.html &&
                 grep -Fq 'id="resetComposition"' /tmp/zero-editor.html &&
                 grep -Fq 'id="compositionGuide"' /tmp/zero-editor.html &&
@@ -107,6 +110,8 @@ jobs:
                 grep -Fq 'function calculateClippingReport(imageData,threshold=4)' /tmp/zero-editor.html &&
                 grep -Fq 'Tampilkan histogram RGB + luminance' /tmp/zero-editor.html &&
                 grep -Fq 'function calculateRgbHistogram(imageData,bins=64)' /tmp/zero-editor.html &&
+                grep -Fq 'id="sampleColor"' /tmp/zero-editor.html &&
+                grep -Fq 'id="sampleColorReadout"' /tmp/zero-editor.html &&
                 grep -Fq 'function calculateAutoTone(imageData)' /tmp/zero-editor.html &&
                 grep -Fq 'id="compositionGuides"' /tmp/zero-editor.html &&
                 grep -Fq 'id="centerCrop"' /tmp/zero-editor.html &&
@@ -128,7 +133,8 @@ jobs:
                 grep -Fq 'setMuted(id, muted)' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'sanitizeVideoExportFilename' /tmp/zero-video-timeline-core.mjs &&
                 grep -Fq 'duplicate(id)' /tmp/zero-video-timeline-core.mjs &&
-                grep -Fq '.video-clip-row{display:flex;flex-wrap:wrap' /tmp/zero-studio.css; then
+                grep -Fq '.video-clip-row{display:flex;flex-wrap:wrap' /tmp/zero-studio.css &&
+                grep -Fq '.video-clip-row[data-drop-position="before"]' /tmp/zero-studio.css; then
                 ready=1
                 break
               fi
