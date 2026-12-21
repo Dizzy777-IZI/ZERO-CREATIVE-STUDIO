@@ -79,6 +79,15 @@ class RoutingPolicyTests(unittest.TestCase):
         self.assertFalse(decision.allowed)
         self.assertEqual(decision.engine, Engine.NONE)
 
+    def test_explicit_none_engine_never_selects_an_available_engine(self):
+        decision = choose_engine(
+            JobRequest(Operation.IMAGE_GENERATION, Classification.PUBLIC, True, Engine.NONE),
+            self.local, self.cloud,
+        )
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.engine, Engine.NONE)
+        self.assertFalse(decision.requires_cloud_upload)
+
 
 if __name__ == "__main__":
     unittest.main()

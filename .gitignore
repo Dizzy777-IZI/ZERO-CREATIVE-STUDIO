@@ -1,0 +1,11 @@
+# Dependencies and generated build output
+node_modules/
+.wrangler/
+dist/
+
+# Local development secrets (never commit)
+.dev.vars*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
